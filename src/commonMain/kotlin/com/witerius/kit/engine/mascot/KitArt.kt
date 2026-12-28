@@ -74,7 +74,11 @@ object KitArt : CharacterArt {
                             DirectionWay.LEFT -> Offset(-4f, 0f)
                             DirectionWay.RIGHT -> Offset(4f, 0f)
                             DirectionWay.TOP -> Offset(0f, -3f)
-                            else -> Offset(0f, 1f)
+                            DirectionWay.DOWN -> Offset(0f, 1f)
+                            DirectionWay.TOP_LEFT -> Offset(-3f, -2f)
+                            DirectionWay.TOP_RIGHT -> Offset(3f, -2f)
+                            DirectionWay.DOWN_LEFT -> Offset(-3f, 1f)
+                            DirectionWay.DOWN_RIGHT -> Offset(3f, 1f)
                         }
                         for (x in listOf(44f, 65f)) {
                             val eye = Offset(x, 33f) + gaze

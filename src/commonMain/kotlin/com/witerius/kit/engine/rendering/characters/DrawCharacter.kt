@@ -43,7 +43,12 @@ fun DrawScope.drawCharacter(
     if (sizePx <= 0f) return
     val direction = art.viewFor(character.directionWay)
 
-    if (animation != CharacterAnimation.IDLE || frameIndex != 0 || progress != 0f) {
+    if (batch != null && art is AtlasArt) {
+        art.draw(this, batch, position, sizePx, direction, frameIndex, animation, progress)
+        return
+    }
+
+    if (art is AtlasArt || animation != CharacterAnimation.IDLE || frameIndex != 0 || progress != 0f) {
         batch?.flush(this)
         art.draw(this.asKitDrawScope(), position, sizePx, direction, frameIndex, animation, progress)
         return

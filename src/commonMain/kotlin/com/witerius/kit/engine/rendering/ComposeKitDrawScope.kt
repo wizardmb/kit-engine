@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.IntRect
 
 fun DrawScope.asKitDrawScope(): KitDrawScope = ComposeKitDrawScope(this)
 
@@ -35,6 +36,10 @@ private class ComposeKitDrawScope(private val target: DrawScope) : KitDrawScope 
 
     override fun drawImage(image: ImageBitmap, topLeft: Offset) =
         target.drawImage(image, topLeft)
+
+    override fun drawImageRegion(
+        image: ImageBitmap, source: IntRect, topLeft: Offset, size: Size, mirrored: Boolean
+    ) = target.drawImageRegion(image, source, topLeft, size, mirrored)
 
     override fun translate(left: Float, top: Float, block: KitDrawScope.() -> Unit) =
         target.translate(left, top) { block(this@ComposeKitDrawScope) }

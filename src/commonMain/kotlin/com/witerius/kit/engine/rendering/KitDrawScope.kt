@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.unit.IntRect
 
 /** Drawing commands for character art. A scope is valid only during the draw call. */
 interface KitDrawScope {
@@ -18,6 +19,12 @@ interface KitDrawScope {
     fun drawPath(path: Path, color: Color, style: DrawStyle = Fill)
     fun drawPath(path: Path, brush: Brush, style: DrawStyle = Fill)
     fun drawImage(image: ImageBitmap, topLeft: Offset)
+
+    /** Draws the [source] region scaled to [size]; [mirrored] flips it horizontally around its own center. */
+    fun drawImageRegion(
+        image: ImageBitmap, source: IntRect, topLeft: Offset, size: Size, mirrored: Boolean = false
+    )
+
     fun translate(left: Float, top: Float, block: KitDrawScope.() -> Unit)
     fun rotate(degrees: Float, pivot: Offset, block: KitDrawScope.() -> Unit)
     fun scale(scaleX: Float, scaleY: Float, pivot: Offset, block: KitDrawScope.() -> Unit)

@@ -29,6 +29,29 @@ The paws, tail and head move while walking. When the cat is idle, the engine cac
 All tiles are walkable, including water. To add your own character, implement CharacterArt,
 create a subclass of BaseCharacter and return the art from artOf.
 
+### Sprite sheet characters
+
+BaseCharacter faces one of eight directions. [AtlasArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/characters/AtlasArt.kt)
+draws them from sprite sheets with a row of square cells per view and a column per frame.
+A missing right view is the mirrored left one, so five rows cover all eight directions.
+
+```kotlin
+val views = listOf(DOWN, TOP, LEFT, DOWN_LEFT, TOP_LEFT)
+val hero = AtlasArt(
+    mapOf(
+        CharacterAnimation.IDLE to AtlasClip(idleImage, views, frameCount = 8, framesPerSecond = 6f),
+        CharacterAnimation.WALK to AtlasClip(walkImage, views, frameCount = 8, framesPerSecond = 12f)
+    )
+)
+
+// In the game field
+override fun animationProgressOf(character: CharacterInt) = hero.progressAt(animationOf(character), seconds)
+```
+
+AtlasArt copies the sheets into one texture. Idle and walking characters of any size stay in one sprite batch
+if they share the same AtlasArt instance. Leave at least one transparent pixel around the cells.
+The texture also holds reduced copies for small sprites, so it takes 1.5 times the memory of the sheets.
+
 ### Your own game field
 
 [BaseGameField](src/commonMain/kotlin/com/witerius/kit/engine/core/BaseGameField.kt) owns the game loop, input, camera
@@ -85,11 +108,11 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Keyboard input, control mode switching, basic character movement.
 - [x] Vector rendering, idle frame cache, structures for sprite sets.
 - [x] Descriptions of mass, height, walkability and movement types.
+- [x] Eight facing directions and sprite sheets with mirrored views.
 - [x] Standalone Gradle build and a Desktop sample.
 
 ### Next tasks
 
-- [ ] Selection of all eight facing directions in BaseCharacter. Four are currently selected.
 - [ ] A shared idle/walk animation controller and cache lifetime management.
 - [ ] Walkability and collision checks during movement.
 - [ ] Object selection, a command queue and tile pathfinding.
@@ -158,6 +181,29 @@ The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The d
 Все клетки проходимы, включая воду. Для своего персонажа реализуйте CharacterArt,
 создайте наследника BaseCharacter и верните рисунок из artOf.
 
+### Персонажи из атласов
+
+BaseCharacter смотрит в одну из восьми сторон. [AtlasArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/characters/AtlasArt.kt)
+рисует их из листов спрайтов: строка квадратных ячеек на каждый вид, столбец на каждый кадр.
+Если правого вида нет, берётся отражённый левый, поэтому пяти строк хватает на все восемь направлений.
+
+```kotlin
+val views = listOf(DOWN, TOP, LEFT, DOWN_LEFT, TOP_LEFT)
+val hero = AtlasArt(
+    mapOf(
+        CharacterAnimation.IDLE to AtlasClip(idleImage, views, frameCount = 8, framesPerSecond = 6f),
+        CharacterAnimation.WALK to AtlasClip(walkImage, views, frameCount = 8, framesPerSecond = 12f)
+    )
+)
+
+// В игровом поле
+override fun animationProgressOf(character: CharacterInt) = hero.progressAt(animationOf(character), seconds)
+```
+
+AtlasArt копирует листы в одну текстуру. Стоящие и идущие персонажи любого размера остаются в одном батче,
+если используют один и тот же экземпляр AtlasArt. Оставляйте вокруг ячеек хотя бы один прозрачный пиксель.
+В текстуре лежат и уменьшенные копии для мелких спрайтов, поэтому она занимает в 1,5 раза больше памяти, чем листы.
+
 ### Своё игровое поле
 
 [BaseGameField](src/commonMain/kotlin/com/witerius/kit/engine/core/BaseGameField.kt) отвечает за игровой цикл, ввод, камеру
@@ -214,11 +260,11 @@ git apply ../willbearer.patch
 - [x] Ввод с клавиатуры, смена режима управления, базовое движение персонажа.
 - [x] Векторный рендеринг, кэш кадров покоя, структуры для наборов спрайтов.
 - [x] Описание массы, высоты, проходимости и типов перемещения.
+- [x] Восемь направлений взгляда и листы спрайтов с отражением видов.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
 ### Ближайшие задачи
 
-- [ ] Выбор всех восьми направлений взгляда в BaseCharacter. Сейчас выбираются четыре.
 - [ ] Общий контроллер анимаций idle/walk и управление временем жизни кэша.
 - [ ] Проверка проходимости и столкновений при движении.
 - [ ] Выделение объектов, очередь команд и поиск пути по клеткам.
