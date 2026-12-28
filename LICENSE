@@ -1,7 +1,147 @@
+English version below. Русская версия — во второй части файла.
+Prevailing language / Приоритетный язык: [УКАЗАТЬ ДО УТВЕРЖДЕНИЯ / TO BE SPECIFIED]
+
+================================ ENGLISH ================================
+
+KiT Engine License 1.0 — draft of December 28, 2026
+© 2026 Mikhail Belikov (Witerius), hereinafter the Licensor.
+Contact for notices and written permissions: [TO BE SPECIFIED BEFORE APPROVAL]
+
+STATUS: DRAFT. Until approved and published by the Licensor, this text
+does not grant third parties permission to use the engine.
+Upon approval, delete this paragraph and the word "draft" in the first line.
+
+This is not an open source license: the source code may be studied and used
+under the terms below, but the engine itself may not be distributed.
+
+1. Subject matter and grant terms
+
+"Engine" means the source and object code of KiT Engine, the "sample" example,
+the documentation and the KiT artwork that are included in the distribution
+and owned by the Licensor.
+"Product" means a game or application created with the Engine that has its own
+independent end-user functionality. Libraries, SDKs and game makers that allow
+the Engine to be extracted or reused for development are not Products.
+
+This license applies to those versions of the Engine (commits, tags, builds)
+in which the Licensor has published its approved text. It does not apply to
+earlier versions, including those available in the repository history.
+
+Fragments of Engine code that the Licensor publishes in a blog, articles or
+videos are governed by this license once it is approved, unless other terms are
+stated next to them. Quoting fragments with attribution to the author and the
+source is permitted within the limits established by law.
+
+By publishing the approved text, the Licensor offers any person the opportunity
+to accept it in its entirety. The User accepts the terms by beginning, after
+having read them, any use provided for in Section 2. Viewing the code and
+creating a fork through GitHub do not in themselves constitute acceptance.
+If you do not agree, do not use the Engine under this license.
+
+2. Permissions
+
+The Licensor grants a simple (non-exclusive) license in all countries for the
+duration of the exclusive rights in the relevant version, subject to Section 6.
+All permissions in this section are granted free of charge. The remuneration for
+each manner of use is 0 Kazakhstani tenge. There are no revenue limits.
+
+The User may
+a) download, store, copy, run, study, adapt, modify and compile the Engine
+   in order to create and maintain Products,
+b) give employees and contractors who have accepted these terms private access
+   to the source code for work on the User's Products,
+c) include the original or modified Engine in Products in object form;
+   reproduce, sell and distribute such Products in unlimited numbers, including
+   through publishers, stores and distribution networks; and provide online
+   access to, publicly demonstrate and maintain the Products,
+d) permit publishers and stores to copy and distribute the Engine as part of
+   a Product, and permit end users to install, run and back it up as part of
+   a Product. Any other sublicense requires written consent.
+
+The User retains the rights to their own code and materials. Disclosure of the
+source code of a Product or of modifications to the Engine is not required.
+The User's own code that calls the Engine may be published without the Engine's
+source code or standalone builds of the Engine, provided that a link to the
+official repository is given. Include the text of this license and the
+Licensor's details in the Product distribution, for example in a "Licenses"
+section or in a legal notices file.
+
+3. Splash screen
+
+Each time a distributed or publicly available Product with a graphical interface
+is launched, display the image of KiT the cat and the exact text "Powered by KiT
+Engine" simultaneously, for at least two consecutive seconds, before the menu or
+gameplay. During this period the image and text must be legible, unobstructed
+and impossible to skip. A custom background, uniform scaling and styling within
+the limits of Section 4 are permitted.
+Resuming a suspended session is not considered a new launch.
+
+Exceptions are personal development, private internal testing by the team,
+automated builds and processes without a graphical interface. Public demos
+and open beta versions are subject to the general rule.
+In other cases, the display may be disabled or shortened under a separate
+written permission from the Licensor. A fee may be charged for it. The price,
+products, platforms and term are determined by a separate agreement.
+
+4. Brand and restrictions
+
+The KiT Engine name and the image of the KiT mascot may be reproduced and
+displayed on the splash screen, in the sample, credits, documentation and
+materials about a Product to indicate the technology used. Animation,
+proportional scaling and changes of background are permitted, provided that
+the mascot remains recognizable.
+Any other use of the artwork, including as the User's own logo or as
+a commercial game character, requires separate written consent.
+Do not create an impression of an official partnership without such consent.
+
+Standalone sale, rental, public posting and transfer of the Engine or its
+modified versions are prohibited, including as a separate package, a public
+fork or source code inside a Product, except where expressly permitted.
+Preserve copyright notices.
+
+If the Licensor has placed the Engine in a public GitHub repository, other
+GitHub users may view it and create forks within the rights granted to them by
+the GitHub Terms of Service. This license neither limits nor extends those
+rights. Such a fork does not in itself violate the prohibition above. It does
+not give the right to publish modified versions in it, release builds or
+packages from it, move the Engine to other platforms or use the Engine outside
+the terms of this license.
+
+These restrictions do not affect rights that the law prohibits restricting.
+
+5. Third-party components and warranties
+
+Third-party components, including Gradle Wrapper, Kotlin and Compose, are
+governed by their own licenses. The User complies with the requirements of
+those licenses that apply to the User's distribution. The Engine is provided
+as is. To the extent permitted by law, the Licensor does not warrant that the
+Engine is free of errors or fit for a particular purpose, and excludes liability
+for losses arising from the use of the Engine.
+
+6. Violations and governing law
+
+If the User has not remedied a violation within 30 calendar days after receiving
+written notice, the User's rights under this license terminate. Cease use and
+further distribution of the affected Products until a new permission is
+obtained. The rights of good-faith end users in previously lawfully obtained
+copies remain in effect.
+New versions of this license do not change the terms for already licensed
+versions of the Engine.
+The law of the Republic of Kazakhstan applies, subject to mandatory provisions
+of law.
+
+================================ РУССКИЙ ================================
+
 KiT Engine License 1.0 — проект от 28 декабря 2026 года
-Предполагаемый правообладатель — Михаил Беликов (Witerius).
-До утверждения и публикации правообладателем этот проект сам по себе
+© 2026 Михаил Беликов (Witerius), далее — правообладатель.
+Контакт для уведомлений и письменных разрешений: [УКАЗАТЬ ДО УТВЕРЖДЕНИЯ]
+
+СТАТУС: ПРОЕКТ. До утверждения и публикации правообладателем этот текст
 не предоставляет третьим лицам разрешения на использование движка.
+При утверждении удалите этот абзац и слово «проект» в первой строке.
+
+Это не лицензия открытого исходного кода (open source): исходный код можно
+изучать и применять на условиях ниже, но распространять сам движок нельзя.
 
 1. Предмет и условия предоставления прав
 
@@ -11,9 +151,19 @@ KiT Engine License 1.0 — проект от 28 декабря 2026 года
 пользовательской функцией. Библиотека, SDK и конструктор игр, позволяющие
 извлечь или переиспользовать Движок для разработки, продуктами не считаются.
 
-После публикации утверждённой редакции с конкретной версией Движка
-правообладатель предлагает пользователю принять её целиком. Пользователь
-принимает условия, приступая к использованию после ознакомления с ними.
+Лицензия относится к тем версиям Движка (коммитам, тегам, сборкам), в составе
+которых правообладатель опубликовал её утверждённую редакцию. На более ранние
+версии, в том числе доступные в истории репозитория, она не распространяется.
+
+Фрагменты кода Движка, которые правообладатель публикует в блоге, статьях
+и видео, подчиняются этой лицензии после её утверждения, если рядом с ними
+не указаны другие условия. Цитирование фрагментов с указанием автора
+и источника допускается в пределах, установленных законом.
+
+Публикуя утверждённую редакцию, правообладатель предлагает любому лицу принять
+её целиком. Пользователь принимает условия, приступая после ознакомления с ними
+к использованию, предусмотренному разделом 2. Просмотр кода и создание форка
+средствами GitHub сами по себе принятием не считаются.
 При несогласии не используйте Движок на основании этой лицензии.
 
 2. Разрешения
@@ -37,7 +187,9 @@ KiT Engine License 1.0 — проект от 28 декабря 2026 года
    копирование в составе продукта. Иные сублицензии требуют письменного согласия.
 
 Пользователь сохраняет права на собственный код и материалы. Раскрывать
-исходный код продукта или изменений Движка не требуется. В поставку продукта
+исходный код продукта или изменений Движка не требуется. Собственный код,
+который обращается к Движку, можно публиковать без исходников и отдельных
+сборок Движка, указав ссылку на официальный репозиторий. В поставку продукта
 включите текст лицензии и сведения о правообладателе, например в разделе
 «Лицензии» или в файле с юридическими уведомлениями.
 
@@ -72,6 +224,14 @@ KiT Engine License 1.0 — проект от 28 декабря 2026 года
 и передача Движка или его изменённых версий, в том числе в виде отдельного
 пакета, публичного форка или исходников внутри продукта, кроме прямо
 разрешённых случаев. Сохраняйте уведомления об авторских правах.
+
+Если правообладатель разместил Движок в публичном репозитории GitHub, другие
+пользователи GitHub могут просматривать его и создавать форки в пределах прав,
+которые им дают условия использования GitHub. Лицензия эти права не ограничивает
+и не расширяет. Сам по себе такой форк не нарушает запрет выше. Он не даёт права
+публиковать в нём изменённые версии, выпускать из него сборки и пакеты,
+переносить Движок на другие площадки или использовать его вне условий лицензии.
+
 Ограничения не затрагивают права, которые закон запрещает ограничивать.
 
 5. Сторонние компоненты и гарантии

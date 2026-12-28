@@ -1,3 +1,124 @@
+**English** | [Русский](#ru)
+
+# KiT Engine
+
+A library for tile-based 2D games built with Kotlin Multiplatform and Compose Canvas.
+The engine code lives in `src/commonMain`. Desktop/JVM is currently the only configured target.
+The Kotlin package is `com.witerius.kit.engine`, and the Gradle coordinates are `com.witerius:kit-engine:0.1.0-SNAPSHOT`.
+
+## Getting started
+
+Open KiT-Engine as a Gradle project. Use JDK 21 and the included Gradle Wrapper.
+The first build needs access to the dependency repositories.
+
+| Task | Windows PowerShell | Linux and macOS |
+| --- | --- | --- |
+| Build the library | `.\gradlew.bat desktopJar` | `./gradlew desktopJar` |
+| Run the meadow demo | `.\gradlew.bat :sample:run` | `./gradlew :sample:run` |
+
+The entry point is [Main.kt](sample/src/desktopMain/kotlin/Main.kt).
+Control KiT the robot cat on a meadow with sandy shores and water.
+
+- **WASD** — move. Diagonal movement keeps the same speed.
+- **Q** — switch between the cat and the free camera. Press again to return the camera to KiT.
+- **Mouse wheel** — zoom from 0.5× to 2×. **Esc** — exit.
+- The window title shows the control mode and FPS.
+
+[KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) draws the cat with curves and gradients.
+The paws, tail and head move while walking. When the cat is idle, the engine caches the frame.
+All tiles are walkable, including water. To add your own character, implement CharacterArt,
+create a subclass of BaseCharacter and pass them to drawCharacter.
+
+## Using the engine through a Composite Build
+
+Place the KiT-Engine and the-willbearer directories side by side. Each has its own .git.
+In the game's root settings.gradle.kts, keep the other modules and replace the :engine include.
+
+```kotlin
+include(":shared")
+includeBuild("../KiT-Engine")
+```
+
+In shared/build.gradle.kts, replace the project(":engine") dependency inside commonMain.dependencies.
+
+```kotlin
+implementation("com.witerius:kit-engine:0.1.0-SNAPSHOT")
+```
+
+Replace the import prefix `kz.witerius.thewillbearer.engine` with `com.witerius.kit.engine`.
+Sync Gradle. Because group and rootProject.name match, Gradle can use the local sources.
+Publishing to Maven is not required. For reproducible builds, pin the engine commit
+in the game project or CI. The version in the dependency string does not switch the Git branch.
+
+### The Willbearer migration of December 27, 2026
+
+The bundle includes willbearer.patch next to the engine folder. It makes the replacements described above.
+Save your changes in Git first. From the game's root, run in PowerShell
+
+```powershell
+git apply --check ../willbearer.patch
+git apply ../willbearer.patch
+.\gradlew.bat :shared:compileKotlinDesktop
+```
+
+If the patch check fails, make the replacements manually. The patch keeps the old engine directory.
+Compare it with the library and carry over any newer changes before deleting the directory.
+
+## Roadmap
+
+### 0.1 · Implemented
+
+- [x] Game loop with a time step limit and an FPS counter.
+- [x] Camera with smoothing, free movement and zoom.
+- [x] Viewport, coordinate conversion, visible tile traversal and the ValueNoise generator.
+- [x] Keyboard input, control mode switching, basic character movement.
+- [x] Vector rendering, idle frame cache, structures for sprite sets.
+- [x] Descriptions of mass, height, walkability and movement types.
+- [x] Standalone Gradle build and a Desktop sample.
+
+### Next tasks
+
+- [ ] Selection of all eight facing directions in BaseCharacter. Four are currently selected.
+- [ ] A shared idle/walk animation controller and cache lifetime management.
+- [ ] Walkability and collision checks during movement.
+- [ ] Object selection, a command queue and tile pathfinding.
+
+### Further development
+
+- [ ] Chunks and a spatial index for large maps.
+- [ ] Rendering profiling with 1, 10, 100 and 1000 characters.
+- [ ] Android target and touch controls.
+- [ ] Public API stabilization and versioned library releases.
+
+The roadmap is tentative. The empty CollisionSystem, CommandManager and PathFinder classes
+are kept from the original project as stubs.
+
+## Terms of use and splash screen
+
+**KiT Engine is not open source.** The source code is available to view, but the terms of its use are restricted.
+
+The repository contains the [draft KiT Engine License 1.0](LICENSE). Until it is approved, it does not grant third parties any rights of use. Once approved, the terms will be as follows.
+
+| Allowed free of charge | Not allowed without written permission |
+| --- | --- |
+| Create and sell games and applications, including closed-source ones | Remove or shorten the "Powered by KiT Engine" splash screen in public builds |
+| Modify the engine for your own products without disclosing the changes | Publish, sell or transfer the engine itself or its modified versions |
+| Publish your own game code without the engine's source code | Use KiT the cat as your own logo or commercial character |
+
+The table is a short summary. The binding terms and exceptions are set out in [LICENSE](LICENSE).
+
+Fragments of engine code from the author's blog and articles are governed by the same license unless other terms are stated next to them.
+
+GitHub's terms allow users to view a public repository and fork it within GitHub. A fork does not give the right to publish modified versions or distribute the engine elsewhere. Pull requests with third-party code are not accepted for now because the terms for transferring rights in such code have not been defined. Please use Issues for bug reports and suggestions.
+
+The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The demo uses [KitStartup](src/commonMain/kotlin/com/witerius/kit/engine/branding/KitSplashScreen.kt). See the [branding rules](BRANDING.md). The game patch changes only the dependency and imports. Add KitStartup to the root of the game window separately.
+
+---
+
+<a id="ru"></a>
+
+[English](#kit-engine) | **Русский**
+
 # KiT Engine
 
 Библиотека для клеточных 2D-игр на Kotlin Multiplatform и Compose Canvas.
@@ -93,6 +214,25 @@ git apply ../willbearer.patch
 
 ## Условия использования и заставка
 
-В репозитории находится [проект KiT Engine License 1.0](LICENSE). До утверждения он не предоставляет третьим лицам права использования. Планируется разрешить бесплатную разработку и продажу игр с закрытым исходным кодом при обязательном показе заставки. Публичное распространение самого движка третьими лицами ограничено.
+**KiT Engine не является open source.** Исходный код открыт для просмотра, но условия его использования ограничены.
+
+В репозитории находится [проект KiT Engine License 1.0](LICENSE). До утверждения он не предоставляет третьим лицам права использования. После утверждения условия будут такими.
+
+| Можно бесплатно | Нельзя без письменного разрешения |
+| --- | --- |
+| Создавать и продавать игры и приложения, в том числе с закрытым кодом | Убирать или сокращать заставку «Powered by KiT Engine» в публичных сборках |
+| Изменять движок для своих продуктов и не раскрывать изменения | Публиковать, продавать или передавать сам движок и его изменённые версии |
+| Публиковать собственный код игры без исходников движка | Использовать кота KiT как свой логотип или коммерческого персонажа |
+
+Таблица — краткий пересказ, обязательные условия и исключения изложены в [LICENSE](LICENSE).
+
+Фрагменты кода движка из блога и статей автора подчиняются той же лицензии, если рядом не указаны другие условия.
+
+Условия GitHub позволяют пользователям просматривать публичный репозиторий и делать его форк внутри GitHub. Форк не даёт права публиковать изменённые версии или распространять движок в других местах. Pull request со сторонним кодом пока не принимаются: условия передачи прав на такой код не определены. Сообщения об ошибках и предложения оставляйте в Issues.
 
 Векторный кот доступен через com.witerius.kit.engine.mascot.KitArt. Демонстрация использует [KitStartup](src/commonMain/kotlin/com/witerius/kit/engine/branding/KitSplashScreen.kt). См. [правила брендинга](BRANDING.md). Патч для игры меняет только зависимость и импорты. Добавьте KitStartup в корень окна игры отдельно.
+
+
+
+
+
