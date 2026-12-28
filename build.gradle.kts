@@ -1,0 +1,17 @@
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.compose)
+}
+
+kotlin {
+    jvm("desktop")
+
+    sourceSets {
+        commonMain.dependencies {
+            api(compose.runtime)
+            api(compose.ui)
+            implementation(libs.coroutines.core)
+        }
+    }
+}
