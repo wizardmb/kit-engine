@@ -1,5 +1,6 @@
 package com.witerius.kit.engine.branding
 
+import com.witerius.kit.engine.rendering.asKitDrawScope
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -41,7 +42,7 @@ fun KitSplashScreen() {
         verticalArrangement = Arrangement.Center
     ) {
         Canvas(Modifier.size(168.dp)) {
-            KitArt.draw(this, center, size.minDimension, DirectionWay.DOWN, 0, CharacterAnimation.IDLE, 0f)
+            KitArt.draw(this.asKitDrawScope(), center, size.minDimension, DirectionWay.DOWN, 0, CharacterAnimation.IDLE, 0f)
         }
         Spacer(Modifier.height(18.dp))
         BasicText(

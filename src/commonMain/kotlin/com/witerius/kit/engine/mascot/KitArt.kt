@@ -1,9 +1,10 @@
 package com.witerius.kit.engine.mascot
 
+import com.witerius.kit.engine.rendering.KitDrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.rendering.characters.CharacterArt
@@ -44,7 +45,7 @@ object KitArt : CharacterArt {
     }
 
     override fun draw(
-        scope: DrawScope, center: Offset, sidePx: Float, direction: DirectionWay,
+        scope: KitDrawScope, center: Offset, sidePx: Float, direction: DirectionWay,
         frameIndex: Int, animation: CharacterAnimation, progress: Float
     ) {
         val stride = if (animation == CharacterAnimation.WALK) sin(progress * 6.2831855f) else 0f

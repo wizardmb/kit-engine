@@ -1,5 +1,6 @@
 package com.witerius.kit.engine.rendering.characters
 
+import com.witerius.kit.engine.rendering.asKitDrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -48,7 +49,7 @@ fun DrawScope.drawCharacter(
     val direction = character.directionWay
 
     if (!USE_BITMAP_CACHE || animation != CharacterAnimation.IDLE || frameIndex != 0 || progress != 0f) {
-        art.draw(this, position, sizePx, direction, frameIndex, animation, progress)
+        art.draw(this.asKitDrawScope(), position, sizePx, direction, frameIndex, animation, progress)
         return
     }
 
@@ -64,7 +65,7 @@ fun DrawScope.drawCharacter(
             canvas = Canvas(image),
             size = Size(side, side)
         ) {
-            art.draw(this, center, side, direction, 0, CharacterAnimation.IDLE, 0f)
+            art.draw(this.asKitDrawScope(), center, side, direction, 0, CharacterAnimation.IDLE, 0f)
         }
         image.freezeBitmap()
         image
