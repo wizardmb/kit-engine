@@ -11,6 +11,8 @@ kotlin {
     jvm("desktop")
 
     sourceSets {
+        commonTest.dependencies { implementation(kotlin("test")) }
+
         commonMain.dependencies {
             api(libs.compose.runtime)
             api(libs.compose.ui)

@@ -1,0 +1,107 @@
+package com.witerius.kit.engine.spatial
+
+import com.witerius.kit.engine.math.WorldPosition
+import kotlin.math.floor
+
+/**
+ * Single-threaded point index in world units. Items need stable equals/hashCode.
+ * Call upsert after moving an item. Results follow insertion order.
+ * For objects with extent, expand the query and check the actual bounds afterwards.
+ */
+class SpatialGrid<T : Any>(
+    val cellSize: Float,
+    private val positionOf: (T) -> WorldPosition
+) {
+    init {
+        require(cellSize.isFinite() && cellSize > 0f)
+    }
+
+    private data class Cell(val x: Int, val y: Int)
+    private class Entry<T>(val item: T, var point: WorldPosition, var cell: Cell, val order: Long)
+
+    private val entries = mutableMapOf<T, Entry<T>>()
+    private val buckets = mutableMapOf<Cell, MutableSet<Entry<T>>>()
+    private var nextOrder = 0L
+    val size: Int get() = entries.size
+
+    operator fun contains(item: T): Boolean = entries.containsKey(item)
+
+    private fun index(value: Float) = floor(value.toDouble() / cellSize).toInt()
+
+    /** Returns true if the index changed, including movement within one cell. */
+    fun upsert(item: T): Boolean {
+        val point = positionOf(item)
+        require(point.x.isFinite() && point.y.isFinite())
+        val old = entries[item]
+        if (old != null && old.point == point) return false
+        val cell = Cell(index(point.x), index(point.y))
+        val entry = old ?: Entry(item, point, cell, nextOrder++).also { entries[item] = it }
+        entry.point = point
+        if (old != null) {
+            if (entry.cell == cell) return true
+            detach(entry)
+            entry.cell = cell
+        }
+        buckets.getOrPut(cell) { mutableSetOf() }.add(entry)
+        return true
+    }
+
+    private fun detach(entry: Entry<T>) {
+        val bucket = buckets.getValue(entry.cell)
+        bucket.remove(entry)
+        if (bucket.isEmpty()) buckets.remove(entry.cell)
+    }
+
+    fun remove(item: T): Boolean {
+        val entry = entries.remove(item) ?: return false
+        detach(entry)
+        return true
+    }
+
+    fun clear() {
+        entries.clear()
+        buckets.clear()
+        nextOrder = 0L
+    }
+
+    /** Closed rectangle, including both corners. */
+    fun query(left: Float, top: Float, right: Float, bottom: Float): List<T> {
+        require(left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite())
+        require(left <= right && top <= bottom)
+        return collect(left, top, right, bottom) {
+            it.x in left..right && it.y in top..bottom
+        }
+    }
+
+    fun queryRadius(center: WorldPosition, radius: Float): List<T> {
+        require(center.x.isFinite() && center.y.isFinite() && radius.isFinite() && radius >= 0f)
+        val squared = radius.toDouble() * radius
+        return collect(center.x - radius, center.y - radius, center.x + radius, center.y + radius) {
+            val dx = it.x.toDouble() - center.x
+            val dy = it.y.toDouble() - center.y
+            dx * dx + dy * dy <= squared
+        }
+    }
+
+    private inline fun collect(
+        left: Float, top: Float, right: Float, bottom: Float,
+        matches: (WorldPosition) -> Boolean
+    ): List<T> {
+        val x0 = index(left)
+        val x1 = index(right)
+        val y0 = index(top)
+        val y1 = index(bottom)
+        val area = (x1.toDouble() - x0 + 1) * (y1.toDouble() - y0 + 1)
+        // Avoid iterating billions of empty cells for wide or sparse queries.
+        if (area >= entries.size) {
+            return entries.values.mapNotNull { if (matches(it.point)) it.item else null }
+        }
+        val hits = mutableListOf<Entry<T>>()
+        for (y in y0..y1) for (x in x0..x1) {
+            val bucket = buckets[Cell(x, y)] ?: continue
+            for (entry in bucket) if (matches(entry.point)) hits.add(entry)
+        }
+        hits.sortBy { it.order }
+        return hits.map { it.item }
+    }
+}
