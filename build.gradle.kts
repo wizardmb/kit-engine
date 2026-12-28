@@ -4,6 +4,9 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+group = "com.witerius"
+version = "0.1.0-SNAPSHOT"
+
 kotlin {
     jvm("desktop")
 
