@@ -7,6 +7,15 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.witerius.kit.engine.animation.CharacterAnimation
+import com.witerius.kit.engine.math.DirectionWay
+import com.witerius.kit.engine.math.Viewport
+import com.witerius.kit.engine.math.WorldPosition
+import com.witerius.kit.engine.rendering.characters.BaseCharacter
+import com.witerius.kit.engine.rendering.characters.BaseCharacterSkin
+import com.witerius.kit.engine.rendering.characters.BaseCharacterType
+import com.witerius.kit.engine.rendering.characters.CharacterArt
+import com.witerius.kit.engine.rendering.characters.drawCharacter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -56,5 +65,51 @@ class SpriteBatchTest {
             batch.flush(this)
             assertEquals(0, batch.calls)
         }
+    }
+
+    @Test
+    fun directionsSharingViewStayInOneBatch() {
+        open class Art : CharacterArt {
+            override fun draw(
+                scope: KitDrawScope, center: Offset, sidePx: Float, direction: DirectionWay,
+                frameIndex: Int, animation: CharacterAnimation, progress: Float
+            ) = scope.drawCircle(Color.Red, sidePx / 2f, center)
+        }
+
+        class SingleViewArt : Art() {
+            override fun viewFor(direction: DirectionWay) = DirectionWay.DOWN
+        }
+
+        class TwoViewArt : Art() {
+            override fun viewFor(direction: DirectionWay) = when (direction) {
+                DirectionWay.LEFT, DirectionWay.TOP_LEFT, DirectionWay.DOWN_LEFT -> DirectionWay.LEFT
+                else -> DirectionWay.RIGHT
+            }
+        }
+
+        class Actor(direction: DirectionWay) : BaseCharacter(WorldPosition(0f, 0f), direction, 1f) {
+            override val type = object : BaseCharacterType {}
+            override val skin = object : BaseCharacterSkin {}
+            override val level = 1
+            override val scale = 1f
+        }
+
+        fun calls(art: CharacterArt): Int {
+            val batch = SpriteBatch()
+            render {
+                val viewport = Viewport(size, Offset.Zero, 8f)
+                batch.begin()
+                DirectionWay.entries.sortedBy { art.viewFor(it) }.forEach { direction ->
+                    repeat(4) {
+                        drawCharacter(Actor(direction), art, 0, CharacterAnimation.IDLE, 0f, viewport, batch)
+                    }
+                }
+                batch.flush(this)
+            }
+            return batch.calls
+        }
+        assertEquals(1, calls(SingleViewArt()))
+        assertEquals(2, calls(TwoViewArt()))
+        assertEquals(DirectionWay.entries.size, calls(Art()))
     }
 }

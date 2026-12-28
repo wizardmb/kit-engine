@@ -17,8 +17,6 @@ import kotlin.math.roundToInt
 /**
  * How to draw a character
  * */
-// Switch to false to compare with direct vector drawing.
-private const val USE_BITMAP_CACHE = true
 
 private data class FrameKey(
     val art: CharacterArt,
@@ -43,9 +41,9 @@ fun DrawScope.drawCharacter(
     val position = viewport.worldToScreen(character.position)
     val sizePx = viewport.cellSize * character.scale
     if (sizePx <= 0f) return
-    val direction = character.directionWay
+    val direction = art.viewFor(character.directionWay)
 
-    if (!USE_BITMAP_CACHE || animation != CharacterAnimation.IDLE || frameIndex != 0 || progress != 0f) {
+    if (animation != CharacterAnimation.IDLE || frameIndex != 0 || progress != 0f) {
         batch?.flush(this)
         art.draw(this.asKitDrawScope(), position, sizePx, direction, frameIndex, animation, progress)
         return
