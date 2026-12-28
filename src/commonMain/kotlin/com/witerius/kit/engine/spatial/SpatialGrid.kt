@@ -83,6 +83,31 @@ class SpatialGrid<T : Any>(
         }
     }
 
+    /** Half-open bounds. Does not sort or build a result list. Do not mutate during traversal. */
+    fun forEachIn(
+        left: Float, top: Float, right: Float, bottom: Float,
+        visit: (T, WorldPosition) -> Unit
+    ) {
+        require(left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite())
+        require(left <= right && top <= bottom)
+        fun checkPoint(entry: Entry<T>) {
+            val p = entry.point
+            if (p.x in left..<right && p.y >= top && p.y < bottom) visit(entry.item, p)
+        }
+        val x0 = index(left)
+        val x1 = index(right)
+        val y0 = index(top)
+        val y1 = index(bottom)
+        if ((x1.toDouble() - x0 + 1) * (y1.toDouble() - y0 + 1) >= entries.size) {
+            for (entry in entries.values) checkPoint(entry)
+            return
+        }
+        for (y in y0..y1) for (x in x0..x1) {
+            val bucket = buckets[Cell(x, y)] ?: continue
+            for (entry in bucket) checkPoint(entry)
+        }
+    }
+
     private inline fun collect(
         left: Float, top: Float, right: Float, bottom: Float,
         matches: (WorldPosition) -> Boolean
