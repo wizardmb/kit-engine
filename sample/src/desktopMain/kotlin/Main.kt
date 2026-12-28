@@ -10,6 +10,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import com.witerius.kit.engine.animation.CharacterAnimation
+import com.witerius.kit.engine.branding.KitStartup
+import com.witerius.kit.engine.mascot.KitArt
 import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.controls.*
 import com.witerius.kit.engine.core.GameLoop
@@ -58,41 +60,43 @@ fun main() = application {
                 clearCharacterBitmapCache()
             }
         }
-        var phase by remember { mutableFloatStateOf(0f) }
-        GameLoop(monitor) { dt ->
-            controls.update(dt)
-            world.camera.update(dt)
-            phase = if (world.player.isMoving) (phase + dt * 2f) % 1f else 0f
-        }
-        Canvas(Modifier.fillMaxSize().pointerInput(world) {
-            handleGamePointerInput(world, 76.dp.toPx())
-        }) {
-            val view = world.camera.createViewport(size, 76.dp.toPx())
-            drawTerrain(view) { x, y, origin, tile ->
-                val h = world.terrain.noise(x / 8.0, y / 8.0)
-                val color = when {
-                    h < .26 -> Color(0xFF79CAD2)
-                    h < .34 -> Color(0xFFFFE0A6)
-                    h < .64 -> Color(0xFFB1DFAC)
-                    else -> Color(0xFF8DCEAB)
-                }
-                drawRect(color, origin, tile)
-                if ((x xor y) and 1 == 0) drawRect(Color(0x0DFFFFFF), origin, tile)
-                val step = tile.width
-                val point = origin + Offset(.25f, .68f) * step
-                if (h > .36) {
-                    drawLine(Color(0x5571A379), point, point + Offset(-.05f, -.09f) * step, step * .03f)
-                    drawLine(Color(0x5571A379), point, point + Offset(.06f, -.07f) * step, step * .03f)
-                    if ((31 * x + 7 * y) % 9 == 0)
-                        drawCircle(Color(0xFFFFFADE), step * .046f, point - Offset(0f, step * .1f))
-                } else if (h < .26) {
-                    drawLine(Color(0x66FFFFFF), point, point + Offset(step * .24f, 0f), step * .024f)
-                }
+        KitStartup {
+            var phase by remember { mutableFloatStateOf(0f) }
+            GameLoop(monitor) { dt ->
+                controls.update(dt)
+                world.camera.update(dt)
+                phase = if (world.player.isMoving) (phase + dt * 2f) % 1f else 0f
             }
-            val cat = world.player
-            if (view.isVisible(cat.position, cat.scale)) {
-                val animation = if (cat.isMoving) CharacterAnimation.WALK else CharacterAnimation.IDLE
-                drawCharacter(cat, KitArt, 0, animation, phase, view)
+            Canvas(Modifier.fillMaxSize().pointerInput(world) {
+                handleGamePointerInput(world, 76.dp.toPx())
+            }) {
+                val view = world.camera.createViewport(size, 76.dp.toPx())
+                drawTerrain(view) { x, y, origin, tile ->
+                    val h = world.terrain.noise(x / 8.0, y / 8.0)
+                    val color = when {
+                        h < .26 -> Color(0xFF79CAD2)
+                        h < .34 -> Color(0xFFFFE0A6)
+                        h < .64 -> Color(0xFFB1DFAC)
+                        else -> Color(0xFF8DCEAB)
+                    }
+                    drawRect(color, origin, tile)
+                    if ((x xor y) and 1 == 0) drawRect(Color(0x0DFFFFFF), origin, tile)
+                    val step = tile.width
+                    val point = origin + Offset(.25f, .68f) * step
+                    if (h > .36) {
+                        drawLine(Color(0x5571A379), point, point + Offset(-.05f, -.09f) * step, step * .03f)
+                        drawLine(Color(0x5571A379), point, point + Offset(.06f, -.07f) * step, step * .03f)
+                        if ((31 * x + 7 * y) % 9 == 0)
+                            drawCircle(Color(0xFFFFFADE), step * .046f, point - Offset(0f, step * .1f))
+                    } else if (h < .26) {
+                        drawLine(Color(0x66FFFFFF), point, point + Offset(step * .24f, 0f), step * .024f)
+                    }
+                }
+                val cat = world.player
+                if (view.isVisible(cat.position, cat.scale)) {
+                    val animation = if (cat.isMoving) CharacterAnimation.WALK else CharacterAnimation.IDLE
+                    drawCharacter(cat, KitArt, 0, animation, phase, view)
+                }
             }
         }
     }

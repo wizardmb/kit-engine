@@ -14,6 +14,7 @@ kotlin {
         commonMain.dependencies {
             api(libs.compose.runtime)
             api(libs.compose.ui)
+            implementation(libs.compose.foundation)
             implementation(libs.coroutines.core)
         }
     }

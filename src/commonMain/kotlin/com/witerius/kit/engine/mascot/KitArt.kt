@@ -1,4 +1,4 @@
-package com.witerius.kit.sample
+package com.witerius.kit.engine.mascot
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -10,7 +10,7 @@ import com.witerius.kit.engine.rendering.characters.CharacterArt
 import kotlin.math.sin
 
 // Local coordinates span a 100 × 100 square. All contours are resolution independent.
-internal object KitArt : CharacterArt {
+object KitArt : CharacterArt {
     private val blue = Color(0xFF193CDC)
     private val violet = Color(0xFF862BDF)
     private val pink = Color(0xFFEE54A4)
