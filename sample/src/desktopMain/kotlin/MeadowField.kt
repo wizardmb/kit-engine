@@ -21,6 +21,7 @@ import com.witerius.kit.engine.mascot.KitArt
 import com.witerius.kit.engine.math.*
 import com.witerius.kit.engine.rendering.characters.*
 import com.witerius.kit.engine.rendering.terrain.drawTerrain
+import com.witerius.kit.engine.rendering.terrain.terrainResolution
 import com.witerius.kit.engine.world.GameWorld
 
 private object RobotCat : BaseCharacterType
@@ -42,8 +43,7 @@ internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
 
     override val cellSize = 76.dp
 
-    // Grass blades and flowers are finer than the one pixel per tile kept by the cache.
-    override val cacheTerrain get() = false
+    override fun terrainPixelsPerTile(viewport: Viewport) = terrainResolution(viewport.cellSize)
 
     override fun update(deltaTime: Float) {
         phase = if (world.player.isMoving) (phase + deltaTime * 2f) % 1f else 0f
@@ -61,8 +61,10 @@ internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
 
     @Composable
     override fun BoxScope.Hud() {
+        val tilePx = with(androidx.compose.ui.platform.LocalDensity.current) { cellSize.toPx() } * world.camera.zoom
+        val lod = terrainResolution(tilePx)
         BasicText(
-            "${controls.mode}   |   WASD · Q · Scroll · Esc   |   ${monitor.fps} FPS",
+            "${controls.mode}   |   WASD · Q · Scroll · Esc   |   ${monitor.fps} FPS   |   Terrain ${lod} px/tile",
             Modifier
                 .align(Alignment.TopStart)
                 .background(Color(0xB3100F25))
@@ -82,12 +84,19 @@ internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
         drawRect(color, origin, tile)
         if ((x xor y) and 1 == 0) drawRect(Color(0x0DFFFFFF), origin, tile)
         val step = tile.width
+        if (step < 12f) return@drawTerrain
         val point = origin + Offset(.25f, .68f) * step
         if (h > .36) {
             drawLine(Color(0x5571A379), point, point + Offset(-.05f, -.09f) * step, step * .03f)
             drawLine(Color(0x5571A379), point, point + Offset(.06f, -.07f) * step, step * .03f)
-            if ((31 * x + 7 * y) % 9 == 0)
-                drawCircle(Color(0xFFFFFADE), step * .046f, point - Offset(0f, step * .1f))
+            if (step >= 64f) {
+                drawLine(Color(0x88639664), point, point + Offset(.01f, -.13f) * step, step * .018f)
+            }
+            if (step >= 32f && (31 * x + 7 * y) % 9 == 0) {
+                val flower = point - Offset(0f, step * .1f)
+                drawCircle(Color(0xFFFFFADE), step * .046f, flower)
+                if (step >= 128f) drawCircle(Color(0xFFFFBA45), step * .019f, flower)
+            }
         } else if (h < .26) {
             drawLine(Color(0x66FFFFFF), point, point + Offset(step * .24f, 0f), step * .024f)
         }

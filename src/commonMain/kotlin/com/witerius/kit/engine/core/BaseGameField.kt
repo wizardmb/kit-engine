@@ -69,11 +69,11 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     /** World step in seconds. Input is already applied; the engine updates world.camera right after. */
     protected abstract fun update(deltaTime: Float)
 
-    /**
-     * The cache keeps one pixel per tile and suits single-color tiles.
-     * If tiles have inner detail, return false: the terrain will be drawn every frame.
-     */
+    /** Disable for dynamic terrain. Flat biomes need just one cached pixel per tile. */
     protected open val cacheTerrain: Boolean get() = true
+
+    /** Override for detailed terrain. The viewport already includes zoom and display density. */
+    protected open fun terrainPixelsPerTile(viewport: Viewport): Int = 1
 
     protected open fun animationOf(character: CharacterInt): CharacterAnimation = CharacterAnimation.IDLE
 
@@ -130,7 +130,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
         val terrainDuration = measureTime {
             if (cacheTerrain) {
-                terrainCache.draw(this, viewport) { drawGround(it) }
+                terrainCache.draw(this, viewport, terrainPixelsPerTile(viewport)) { drawGround(it) }
             } else {
                 drawGround(viewport)
             }

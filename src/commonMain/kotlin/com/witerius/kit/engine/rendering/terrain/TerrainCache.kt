@@ -13,6 +13,15 @@ import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.rendering.freezeBitmap
 import kotlin.math.roundToInt
 
+/** Screen pixels per world tile, already adjusted for density and camera zoom. */
+fun terrainResolution(cellSize: Float): Int = when {
+    cellSize < 12f -> 1
+    cellSize < 24f -> 16
+    cellSize < 48f -> 32
+    cellSize < 96f -> 64
+    else -> 128
+}
+
 class TerrainCache(
     private val chunkSize: Int = 32,
     private val maxChunks: Int = 256
@@ -22,6 +31,8 @@ class TerrainCache(
         val y: Int
     )
 
+    private var resolution = 1
+    private var tiles = chunkSize
     private val chunks = linkedMapOf<ChunkKey, ImageBitmap>()
 
     init {
@@ -33,45 +44,69 @@ class TerrainCache(
         scope: DrawScope,
         viewport: Viewport,
         drawChunk: DrawScope.(Viewport) -> Unit
+    ) = draw(scope, viewport, 1, drawChunk)
+
+    /** Keep one level resident. Bound bitmap sides and total RGBA pixel storage. */
+    fun draw(
+        scope: DrawScope,
+        viewport: Viewport,
+        pixelsPerTile: Int,
+        drawChunk: DrawScope.(Viewport) -> Unit
     ) = with(scope) {
+        require(pixelsPerTile in 1..512)
+        if (resolution != pixelsPerTile) {
+            clear()
+            resolution = pixelsPerTile
+        }
+        tiles = minOf(chunkSize, 512 / resolution)
+        val sidePx = tiles * resolution
+        val limit = minOf(maxChunks, (96 * 1024 * 1024) / (4 * sidePx * sidePx))
         val cellSize = viewport.cellSize
         val origin = viewport.origin
 
-        val startX = viewport.startX.floorDiv(chunkSize)
-        val startY = viewport.startY.floorDiv(chunkSize)
+        val startX = viewport.startX.floorDiv(tiles)
+        val startY = viewport.startY.floorDiv(tiles)
 
-        val endX = (viewport.endX - 1).floorDiv(chunkSize)
-        val endY = (viewport.endY - 1).floorDiv(chunkSize)
+        val endX = (viewport.endX - 1).floorDiv(tiles)
+        val endY = (viewport.endY - 1).floorDiv(tiles)
+
+        // A viewport that cannot fit would repeatedly evict its own visible chunks.
+        if ((endX - startX + 1L) * (endY - startY + 1L) > limit) {
+            drawChunk(viewport)
+            return@with
+        }
 
         for (cy in startY..endY) {
             for (cx in startX..endX) {
                 val key = ChunkKey(cx, cy)
 
-                val bitmap = chunks.getOrPut(key) {
-                    if (chunks.size >= maxChunks) {
+                val bitmap = chunks.remove(key) ?: run {
+                    if (chunks.size >= limit) {
                         chunks.remove(chunks.keys.first())
                     }
 
                     createChunk(scope, cx, cy, drawChunk)
                 }
 
-                val x = cx * chunkSize
-                val y = cy * chunkSize
+                chunks[key] = bitmap
+
+                val x = cx * tiles
+                val y = cy * tiles
 
                 val left = (origin.x + x * cellSize).roundToInt()
                 val top = (origin.y + y * cellSize).roundToInt()
 
                 val right =
-                    (origin.x + (x + chunkSize) * cellSize).roundToInt()
+                    (origin.x + (x + tiles) * cellSize).roundToInt()
 
                 val bottom =
-                    (origin.y + (y + chunkSize) * cellSize).roundToInt()
+                    (origin.y + (y + tiles) * cellSize).roundToInt()
 
                 drawImage(
                     image = bitmap,
                     dstOffset = IntOffset(left, top),
                     dstSize = IntSize(right - left, bottom - top),
-                    filterQuality = FilterQuality.None
+                    filterQuality = if (resolution == 1) FilterQuality.None else FilterQuality.Low
                 )
             }
         }
@@ -83,16 +118,17 @@ class TerrainCache(
         cy: Int,
         drawChunk: DrawScope.(Viewport) -> Unit
     ): ImageBitmap {
-        val bitmap = ImageBitmap(chunkSize, chunkSize)
-        val side = chunkSize.toFloat()
+        val pixels = tiles * resolution
+        val bitmap = ImageBitmap(pixels, pixels)
+        val side = pixels.toFloat()
 
         val viewport = Viewport(
             size = Size(side, side),
             cameraPosition = Offset(
-                cx * side + side / 2f,
-                cy * side + side / 2f
+                (cx + .5f) * tiles,
+                (cy + .5f) * tiles
             ),
-            cellSize = 1f
+            cellSize = resolution.toFloat()
         )
 
         CanvasDrawScope().draw(
@@ -116,8 +152,8 @@ class TerrainCache(
     fun invalidate(x: Int, y: Int) {
         chunks.remove(
             ChunkKey(
-                x.floorDiv(chunkSize),
-                y.floorDiv(chunkSize)
+                x.floorDiv(tiles),
+                y.floorDiv(tiles)
             )
         )
     }
