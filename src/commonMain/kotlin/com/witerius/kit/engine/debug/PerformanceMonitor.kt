@@ -4,12 +4,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 
 class PerformanceMonitor {
 
     var batchingEnabled by mutableStateOf(true)
     var spriteCalls by mutableIntStateOf(0)
+
+    /** Memory held by the sprite cache. */
+    var spriteBytes by mutableLongStateOf(0L)
+
+    /** True while the cache limit makes some visible sprites use reduced copies. */
+    var spritesReduced by mutableStateOf(false)
 
     var drawTimeTerrain by mutableFloatStateOf(0f)
     var drawTimeCharacters by mutableFloatStateOf(0f)

@@ -12,6 +12,7 @@ import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.rendering.freezeBitmap
 import com.witerius.kit.engine.rendering.SpriteBatch
+import com.witerius.kit.engine.rendering.SpriteCache
 import kotlin.math.roundToInt
 
 /**
@@ -24,11 +25,12 @@ private data class FrameKey(
     val resolution: Int
 )
 
-// Shared by characters using the same immutable registry art. Render thread only.
-private val idleFrames = mutableMapOf<FrameKey, ImageBitmap>()
+fun clearCharacterBitmapCache() = SpriteCache.shared.clear()
 
-fun clearCharacterBitmapCache() = idleFrames.clear()
-
+/**
+ * [AtlasArt] is drawn from its own cache. The idle frame of any other art is kept in [cache] at the exact screen size.
+ * Other frames of such art, and idle frames beyond the cache limit, are drawn directly and end the current batch.
+ */
 fun DrawScope.drawCharacter(
     character: CharacterInt,
     art: CharacterArt,
@@ -36,7 +38,8 @@ fun DrawScope.drawCharacter(
     animation: CharacterAnimation,
     progress: Float,
     viewport: Viewport,
-    batch: SpriteBatch? = null
+    batch: SpriteBatch? = null,
+    cache: SpriteCache = SpriteCache.shared
 ) {
     val position = viewport.worldToScreen(character.position)
     val sizePx = viewport.cellSize * character.scale
@@ -56,7 +59,7 @@ fun DrawScope.drawCharacter(
 
     val screen = this
     val resolution = sizePx.roundToInt().coerceAtLeast(1)
-    val bitmap = idleFrames.getOrPut(FrameKey(art, direction, resolution)) {
+    val bitmap = cache.frameFor(FrameKey(art, direction, resolution), resolution, resolution) {
         val image = ImageBitmap(resolution, resolution)
         val side = resolution.toFloat()
         CanvasDrawScope().draw(
@@ -69,6 +72,11 @@ fun DrawScope.drawCharacter(
         }
         image.freezeBitmap()
         image
+    }
+    if (bitmap == null) {
+        batch?.flush(this)
+        art.draw(this.asKitDrawScope(), position, sizePx, direction, frameIndex, animation, progress)
+        return
     }
 
     val topLeft = Offset(

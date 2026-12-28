@@ -35,6 +35,7 @@ import com.witerius.kit.engine.rendering.characters.drawCharacter
 import com.witerius.kit.engine.rendering.terrain.TerrainCache
 import com.witerius.kit.engine.world.GameWorld
 import com.witerius.kit.engine.rendering.SpriteBatch
+import com.witerius.kit.engine.rendering.SpriteCache
 import kotlin.time.measureTime
 
 /**
@@ -79,6 +80,9 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     /** Animation phase from 0 to 1. The idle frame at phase 0 comes from the cache. */
     protected open fun animationProgressOf(character: CharacterInt): Float = 0f
+
+    /** Holds character graphics. To change the memory limit, set limitBytes before the field opens. */
+    protected open val spriteCache: SpriteCache get() = SpriteCache.shared
 
     /** UI on top of the field. */
     @Composable
@@ -138,6 +142,8 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
         val charactersDuration = measureTime {
             val characters = charactersIn(viewport)
+            val cache = spriteCache
+            cache.beginFrame()
             spriteBatch.begin(monitor.batchingEnabled)
             characters.forEach { character ->
                 drawCharacter(
@@ -147,12 +153,15 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     animation = animationOf(character),
                     progress = animationProgressOf(character),
                     batch = spriteBatch,
-                    viewport = viewport
+                    viewport = viewport,
+                    cache = cache
                 )
             }
             spriteBatch.flush(this)
             monitor.spriteCalls = spriteBatch.calls
             monitor.visibleObjects = characters.size
+            monitor.spriteBytes = cache.usedBytes
+            monitor.spritesReduced = cache.isReduced
         }
 
         monitor.drawTimeTerrain = terrainDuration.inWholeNanoseconds / 1_000_000f

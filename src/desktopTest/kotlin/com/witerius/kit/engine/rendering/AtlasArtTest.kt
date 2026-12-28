@@ -15,6 +15,7 @@ import com.witerius.kit.engine.math.DirectionWay.*
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.rendering.characters.*
+import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -39,12 +40,27 @@ class AtlasArtTest {
         }
     }
 
+    // Loads run inside beginFrame, so a few frames are enough to get everything on screen.
+    private val cache = SpriteCache(dispatcher = Dispatchers.Unconfined)
+
     private fun art(rows: List<DirectionWay> = views) = AtlasArt(
         mapOf(
             IDLE to AtlasClip(sheet(0, rows.size, 4), rows, 4, 6f),
             WALK to AtlasClip(sheet(1, rows.size, 8), rows, 8, 12f)
-        )
-    )
+        ),
+        cache = cache
+    ).loaded()
+
+    private fun AtlasArt.loaded(vararg scales: Float = floatArrayOf(1f)) = apply {
+        repeat(3) {
+            cache.beginFrame()
+            render(1, 1) {
+                for (scale in scales) for (animation in listOf(IDLE, WALK)) {
+                    drawActor(this@loaded, DOWN, animation, 0f, null, scale)
+                }
+            }
+        }
+    }
 
     private class Actor(direction: DirectionWay, override val scale: Float = 1f) :
         BaseCharacter(WorldPosition(0f, 0f), direction, 1f) {
@@ -136,8 +152,9 @@ class AtlasArtTest {
             drawRect(Color.Red)
             for (x in 0 until 64) drawRect(if (x % 2 == 0) Color.Black else Color.White, Offset(x.toFloat(), 0f), Size(1f, 64f))
         }
-        val art = AtlasArt(mapOf(IDLE to AtlasClip(sheet, listOf(DOWN), 2, 6f)))
+        val art = AtlasArt(mapOf(IDLE to AtlasClip(sheet, listOf(DOWN), 2, 6f)), cache = cache)
         for (side in listOf(8, 13, 16, 27, 32)) {
+            art.loaded(side / 16f)
             val pixels = render(side, side) {
                 val batch = SpriteBatch()
                 batch.begin()

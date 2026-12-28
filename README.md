@@ -48,9 +48,27 @@ val hero = AtlasArt(
 override fun animationProgressOf(character: CharacterInt) = hero.progressAt(animationOf(character), seconds)
 ```
 
-AtlasArt copies the sheets into one texture. Idle and walking characters of any size stay in one sprite batch
-if they share the same AtlasArt instance. Leave at least one transparent pixel around the cells.
-The texture also holds reduced copies for small sprites, so it takes 1.5 times the memory of the sheets.
+Leave at least one transparent pixel around the cells. Clips made from an image keep that image in memory.
+For many characters pass a loader instead. The engine calls it in the background when the character is on screen.
+
+```kotlin
+AtlasClip(cellSize = 256, views, frameCount = 8, framesPerSecond = 12f) { decodeFile("walk.png") }
+vectorArt.toAtlasClip(CharacterAnimation.WALK, views, frameCount = 8, framesPerSecond = 12f)
+```
+
+### Graphics memory
+
+[SpriteCache](src/commonMain/kotlin/com/witerius/kit/engine/rendering/SpriteCache.kt) holds character graphics
+within a limit, 256 MB by default. Change it before the field opens: `SpriteCache.shared.limitBytes = 512L * 1024 * 1024`.
+
+- Frames are prepared at the scale needed now: an 80-pixel sprite uses 128-pixel cells, a 160-pixel one uses 256.
+- Clips unseen for the longest time are dropped first. Visible ones are never dropped.
+- If everything visible does not fit, the largest cells are halved until it does. These sprites look softer.
+  Pass `keepSharp = true` to AtlasArt for the player. `monitor.spritesReduced` shows when this happens.
+- All characters share a few textures, so a crowd of different characters takes a few draw calls.
+- The limit covers RAM. The GPU keeps its own copy of what is drawn, up to about the same size.
+- With a limit above 256 MB also give the GPU more room before the window opens, or the frame rate will collapse:
+  `System.setProperty("skiko.gpu.resourceCacheLimit", "1G")`. Set it to about twice the limit.
 
 ### Your own game field
 
@@ -58,7 +76,7 @@ The texture also holds reduced copies for small sprites, so it takes 1.5 times t
 and drawing order. Subclass it, create it with `remember` and show it with `field.Content(onBack)`.
 
 - Required: the world, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- Optional: `cacheTerrain`, `animationOf`, `animationProgressOf`, `Hud`.
+- Optional: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `Hud`.
 
 The engine updates `world.camera` itself, so do not call `camera.update` in your `update`.
 [MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt) is a complete example.
@@ -109,11 +127,12 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Vector rendering, idle frame cache, structures for sprite sets.
 - [x] Descriptions of mass, height, walkability and movement types.
 - [x] Eight facing directions and sprite sheets with mirrored views.
+- [x] Sprite cache with a memory limit.
 - [x] Standalone Gradle build and a Desktop sample.
 
 ### Next tasks
 
-- [ ] A shared idle/walk animation controller and cache lifetime management.
+- [ ] A shared idle/walk animation controller.
 - [ ] Walkability and collision checks during movement.
 - [ ] Object selection, a command queue and tile pathfinding.
 
@@ -200,9 +219,27 @@ val hero = AtlasArt(
 override fun animationProgressOf(character: CharacterInt) = hero.progressAt(animationOf(character), seconds)
 ```
 
-AtlasArt копирует листы в одну текстуру. Стоящие и идущие персонажи любого размера остаются в одном батче,
-если используют один и тот же экземпляр AtlasArt. Оставляйте вокруг ячеек хотя бы один прозрачный пиксель.
-В текстуре лежат и уменьшенные копии для мелких спрайтов, поэтому она занимает в 1,5 раза больше памяти, чем листы.
+Оставляйте вокруг ячеек хотя бы один прозрачный пиксель. Клип из готовой картинки держит её в памяти.
+Если персонажей много, передайте вместо неё загрузчик. Движок вызовет его в фоне, когда персонаж появится на экране.
+
+```kotlin
+AtlasClip(cellSize = 256, views, frameCount = 8, framesPerSecond = 12f) { decodeFile("walk.png") }
+vectorArt.toAtlasClip(CharacterAnimation.WALK, views, frameCount = 8, framesPerSecond = 12f)
+```
+
+### Память графики
+
+[SpriteCache](src/commonMain/kotlin/com/witerius/kit/engine/rendering/SpriteCache.kt) держит графику персонажей
+в пределах лимита, по умолчанию 256 МБ. Меняйте его до открытия поля: `SpriteCache.shared.limitBytes = 512L * 1024 * 1024`.
+
+- Кадры готовятся в том масштабе, который нужен сейчас: для спрайта в 80 пикселей ячейки 128, для 160 пикселей 256.
+- Первыми выбрасываются клипы, которых дольше всего не было на экране. Видимые не выбрасываются никогда.
+- Если всё видимое не помещается, самые крупные ячейки уменьшаются вдвое, пока не хватит места. Такие спрайты мягче.
+  Для игрока передайте в AtlasArt `keepSharp = true`. Когда это происходит, показывает `monitor.spritesReduced`.
+- Все персонажи лежат в нескольких общих текстурах, поэтому толпа из разных персонажей рисуется за несколько вызовов.
+- Лимит считает оперативную память. Видеокарта держит свою копию нарисованного, примерно до того же объёма.
+- При лимите больше 256 МБ дайте место и видеокарте до открытия окна, иначе частота кадров рухнет:
+  `System.setProperty("skiko.gpu.resourceCacheLimit", "1G")`. Ставьте примерно вдвое больше лимита.
 
 ### Своё игровое поле
 
@@ -210,7 +247,7 @@ AtlasArt копирует листы в одну текстуру. Стоящи�
 и порядок отрисовки. Создайте наследника через `remember` и покажите его вызовом `field.Content(onBack)`.
 
 - Обязательно: мир, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- По желанию: `cacheTerrain`, `animationOf`, `animationProgressOf`, `Hud`.
+- По желанию: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `Hud`.
 
 Движок сам обновляет `world.camera`, поэтому не вызывайте `camera.update` в своём `update`.
 Полный пример — [MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt).
@@ -261,11 +298,12 @@ git apply ../willbearer.patch
 - [x] Векторный рендеринг, кэш кадров покоя, структуры для наборов спрайтов.
 - [x] Описание массы, высоты, проходимости и типов перемещения.
 - [x] Восемь направлений взгляда и листы спрайтов с отражением видов.
+- [x] Кэш спрайтов с лимитом памяти.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
 ### Ближайшие задачи
 
-- [ ] Общий контроллер анимаций idle/walk и управление временем жизни кэша.
+- [ ] Общий контроллер анимаций idle/walk.
 - [ ] Проверка проходимости и столкновений при движении.
 - [ ] Выделение объектов, очередь команд и поиск пути по клеткам.
 

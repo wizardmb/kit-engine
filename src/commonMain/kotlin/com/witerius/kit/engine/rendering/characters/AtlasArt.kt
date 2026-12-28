@@ -6,86 +6,150 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.rendering.KitDrawScope
 import com.witerius.kit.engine.rendering.SpriteBatch
+import com.witerius.kit.engine.rendering.SpriteCache
+import com.witerius.kit.engine.rendering.asKitDrawScope
 import com.witerius.kit.engine.rendering.freezeBitmap
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * A sprite sheet of one animation: a row of square cells per view, a column per frame.
+ * One animation as a sprite sheet: a row of square cells per view, a column per frame.
  * Leave at least one transparent pixel around the cells, otherwise neighbors show through when a sprite is enlarged.
  *
+ * [load] is called in the background, possibly for several clips at once, every time [SpriteCache] needs the clip
+ * at a new scale. It gets the needed cell size and returns a sheet with cells of that size or of full size.
+ * Decode a file or draw the sheet there and do not keep the result.
+ *
+ * @param cellSize full cell size in pixels, up to 1024. Powers of two leave no unused space in memory
  * @param rows the view drawn in each row, top to bottom
  */
 class AtlasClip(
-    val image: ImageBitmap,
+    val cellSize: Int,
     val rows: List<DirectionWay>,
     val frameCount: Int,
-    val framesPerSecond: Float
+    val framesPerSecond: Float,
+    private val load: suspend (cellSize: Int) -> ImageBitmap
 ) {
-    internal val cellSize: Int
+    /** A clip over an [image] that stays in memory in addition to the cache. Do not draw into it afterwards. */
+    constructor(image: ImageBitmap, rows: List<DirectionWay>, frameCount: Int, framesPerSecond: Float) :
+            this(image.width / frameCount.coerceAtLeast(1), rows, frameCount, framesPerSecond, { image }) {
+        checkSheet(image, cellSize)
+    }
+
+    /** Full size and its halves, large to small. */
+    internal val cellSizes: List<Int>
+
+    private class View(val row: Int, val mirrored: Boolean)
+
+    private val views: List<View>
 
     init {
         require(rows.isNotEmpty() && rows.toSet().size == rows.size) { "Rows must be non-empty and unique: $rows" }
         require(frameCount > 0 && framesPerSecond > 0f) { "Frame count and rate must be positive" }
-        cellSize = image.width / frameCount
-        require(cellSize > 0 && image.width == cellSize * frameCount && image.height == cellSize * rows.size) {
-            "A ${image.width}x${image.height} image does not split into $frameCount x ${rows.size} square cells"
+        require(cellSize in 1..1024) { "Cell size must be from 1 to 1024, not $cellSize" }
+        cellSizes = generateSequence(cellSize) { size -> (size / 2).takeIf { size % 2 == 0 && it >= MIN_CELL } }.toList()
+        views = DirectionWay.entries.map { direction ->
+            val view = listOf(direction, direction.mirrored, direction.side, direction.side.mirrored)
+                .firstOrNull { it in rows }
+            View(
+                row = if (view == null) 0 else rows.indexOf(view),
+                mirrored = view != null && view != direction && view != direction.side
+            )
         }
     }
+
+    internal fun cellIndex(direction: DirectionWay, frame: Int) = views[direction.ordinal].row * frameCount + frame
+
+    internal fun isMirrored(direction: DirectionWay) = views[direction.ordinal].mirrored
+
+    internal suspend fun loadSheet(size: Int): ImageBitmap {
+        var sheet = load(size)
+        var cell = sheet.width / frameCount
+        checkSheet(sheet, if (cell == size) size else cellSize)
+        // Halving an even cell averages pixels of that cell only.
+        while (cell > size) {
+            sheet = sheet.halved()
+            cell /= 2
+        }
+        // Otherwise the whole sheet would be copied for every cell taken from it.
+        sheet.freezeBitmap()
+        return sheet
+    }
+
+    private fun checkSheet(sheet: ImageBitmap, cell: Int) =
+        require(sheet.width == cell * frameCount && sheet.height == cell * rows.size) {
+            "A ${sheet.width}x${sheet.height} image does not split into $frameCount x ${rows.size} cells of $cell pixels"
+        }
+
+    private companion object {
+        const val MIN_CELL = 16
+    }
+}
+
+/**
+ * Turns vector art into a clip: [SpriteCache] draws the frames once per scale and then treats them like a file.
+ * The art is drawn in the background, so it must not change its own state while drawing.
+ */
+fun CharacterArt.toAtlasClip(
+    animation: CharacterAnimation,
+    rows: List<DirectionWay>,
+    frameCount: Int,
+    framesPerSecond: Float,
+    cellSize: Int = 512
+): AtlasClip = AtlasClip(cellSize, rows, frameCount, framesPerSecond) { cell ->
+    val side = cell.toFloat()
+    val sheet = ImageBitmap(cell * frameCount, cell * rows.size)
+    val size = Size(sheet.width.toFloat(), sheet.height.toFloat())
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(sheet), size) {
+        rows.forEachIndexed { row, view ->
+            for (frame in 0 until frameCount) {
+                val cellCenter = Offset((frame + .5f) * side, (row + .5f) * side)
+                drawContext.canvas.save()
+                drawContext.canvas.clipRect(
+                    cellCenter.x - side / 2, cellCenter.y - side / 2, cellCenter.x + side / 2, cellCenter.y + side / 2
+                )
+                draw(asKitDrawScope(), cellCenter, side, view, 0, animation, frame.toFloat() / frameCount)
+                drawContext.canvas.restore()
+            }
+        }
+    }
+    sheet
 }
 
 /**
  * Character art made of sprite sheets. Every animation, not only the idle frame, goes through [SpriteBatch].
  *
- * All clips are copied into one texture, so characters with different animations, frames, directions
- * and sizes stay in one batch as long as they share the art instance. The source images can be released.
- * The texture also holds reduced copies of every clip for small sprites, which takes half as much memory again.
+ * The pixels live in [cache] and only while they are needed. Characters with different arts, animations, frames,
+ * directions and sizes stay in one batch as long as their arts use the same cache.
  *
  * A view without its own row uses the mirrored row, so left views also cover the right ones.
  * If that is missing too, a diagonal uses its horizontal view, and anything else uses the first row.
  *
- * @param clips must contain IDLE, which also replaces missing animations
+ * @param clips must contain IDLE, which also replaces missing animations and those still being loaded
+ * @param keepSharp keep full detail when the cache limit forces other characters to use reduced copies.
+ * Meant for the player and a few others
  */
-class AtlasArt(clips: Map<CharacterAnimation, AtlasClip>) : CharacterArt {
+class AtlasArt(
+    private val clips: Map<CharacterAnimation, AtlasClip>,
+    private val keepSharp: Boolean = false,
+    private val cache: SpriteCache = SpriteCache.shared
+) : CharacterArt {
 
-    private class Sprite(val source: IntRect, val mirrored: Boolean)
-
-    /** One scale of a clip. [sprites] holds the frames of every direction, indexed by its ordinal. */
-    private class Level(val cellSize: Int, val sprites: List<List<Sprite>>)
-
-    /** [levels] go from full size down, each half the previous one. */
-    private class Clip(val frameCount: Int, val framesPerSecond: Float, val levels: List<Level>)
-
-    private val texture: ImageBitmap
-    private val clips: Map<CharacterAnimation, Clip>
-
-    init {
-        require(CharacterAnimation.IDLE in clips) { "The IDLE clip is required" }
-        // Reduced copies stand in a column to the right of the clip: their total height is less than its own.
-        texture = ImageBitmap(
-            clips.values.maxOf { it.image.width + it.image.width / 2 },
-            clips.values.sumOf { it.image.height }
-        )
-        val canvas = Canvas(texture)
-        var top = 0
-        this.clips = clips.mapValues { (_, clip) ->
-            clip.copyTo(canvas, top).also { top += clip.image.height }
-        }
-        // An immutable bitmap is uploaded to the GPU once.
-        texture.freezeBitmap()
-    }
+    private val idle = requireNotNull(clips[CharacterAnimation.IDLE]) { "The IDLE clip is required" }
 
     /** Phase from 0 to 1 after [seconds] of [animation], for BaseGameField.animationProgressOf. */
     fun progressAt(animation: CharacterAnimation, seconds: Float): Float {
-        val clip = clipOf(animation)
+        val clip = clips[animation] ?: idle
         return (seconds * clip.framesPerSecond / clip.frameCount).mod(1f)
     }
 
@@ -97,10 +161,8 @@ class AtlasArt(clips: Map<CharacterAnimation, AtlasClip>) : CharacterArt {
         frameIndex: Int,
         animation: CharacterAnimation,
         progress: Float
-    ) {
-        val side = pixelSide(sidePx)
-        val sprite = spriteOf(side, direction, frameIndex, animation, progress)
-        scope.drawImageRegion(texture, sprite.source, pixelTopLeft(center, side), Size(side, side), sprite.mirrored)
+    ) = withSprite(center, sidePx, direction, frameIndex, animation, progress) { image, source, topLeft, size, mirrored ->
+        scope.drawImageRegion(image, source, topLeft, size, mirrored)
     }
 
     internal fun draw(
@@ -112,56 +174,29 @@ class AtlasArt(clips: Map<CharacterAnimation, AtlasClip>) : CharacterArt {
         frameIndex: Int,
         animation: CharacterAnimation,
         progress: Float
+    ) = withSprite(center, sidePx, direction, frameIndex, animation, progress) { image, source, topLeft, size, mirrored ->
+        batch.draw(scope, image, source, topLeft, size, mirrored)
+    }
+
+    private inline fun withSprite(
+        center: Offset, sidePx: Float, direction: DirectionWay, frameIndex: Int,
+        animation: CharacterAnimation, progress: Float,
+        draw: (ImageBitmap, IntRect, Offset, Size, Boolean) -> Unit
     ) {
-        val side = pixelSide(sidePx)
-        val sprite = spriteOf(side, direction, frameIndex, animation, progress)
-        batch.draw(scope, texture, sprite.source, pixelTopLeft(center, side), Size(side, side), sprite.mirrored)
-    }
-
-    private fun clipOf(animation: CharacterAnimation) =
-        clips[animation] ?: clips.getValue(CharacterAnimation.IDLE)
-
-    private fun spriteOf(
-        side: Float, direction: DirectionWay, frameIndex: Int, animation: CharacterAnimation, progress: Float
-    ): Sprite {
-        val clip = clipOf(animation)
+        // Whole pixels, like the cached idle frames.
+        val side = sidePx.roundToInt().coerceAtLeast(1).toFloat()
+        val wanted = clips[animation] ?: idle
+        val level = cache.levelFor(wanted, side, keepSharp)
+            ?: (if (wanted !== idle) cache.levelFor(idle, side, keepSharp) else null)
+            ?: return
+        val clip = level.clip
         val frame = (frameIndex + floor(progress * clip.frameCount).toInt()).mod(clip.frameCount)
-        // The smallest copy that is not enlarged: linear filtering skips pixels when it shrinks more than twice.
-        val level = clip.levels.lastOrNull { it.cellSize >= side } ?: clip.levels.first()
-        return level.sprites[direction.ordinal][frame]
-    }
-
-    private fun AtlasClip.copyTo(canvas: Canvas, top: Int): Clip {
-        val levels = mutableListOf<Level>()
-        var copy = image
-        var cell = cellSize
-        var origin = IntOffset(0, top)
-        while (true) {
-            canvas.drawImage(copy, Offset(origin.x.toFloat(), origin.y.toFloat()), Paint())
-            levels += Level(cell, locate(origin, cell))
-            // Halving an even cell averages pixels of that cell only.
-            if (cell % 2 != 0 || cell / 2 < MIN_CELL) break
-            origin = if (levels.size == 1) IntOffset(image.width, top) else IntOffset(origin.x, origin.y + copy.height)
-            copy = copy.halved()
-            cell /= 2
-        }
-        return Clip(frameCount, framesPerSecond, levels)
-    }
-
-    private fun AtlasClip.locate(origin: IntOffset, cell: Int): List<List<Sprite>> =
-        DirectionWay.entries.map { direction ->
-            val view = listOf(direction, direction.mirrored, direction.side, direction.side.mirrored)
-                .firstOrNull { it in rows }
-            val row = if (view == null) 0 else rows.indexOf(view)
-            val mirrored = view != null && view != direction && view != direction.side
-            List(frameCount) { frame ->
-                val topLeft = origin + IntOffset(frame * cell, row * cell)
-                Sprite(IntRect(topLeft, IntSize(cell, cell)), mirrored)
-            }
-        }
-
-    private companion object {
-        const val MIN_CELL = 8
+        val cell = clip.cellIndex(direction, frame)
+        val topLeft = Offset(
+            (center.x - side / 2f).roundToInt().toFloat(),
+            (center.y - side / 2f).roundToInt().toFloat()
+        )
+        draw(level.pages[cell].image, level.sources[cell], topLeft, Size(side, side), clip.isMirrored(direction))
     }
 }
 
@@ -182,11 +217,3 @@ private val DirectionWay.side: DirectionWay
         DirectionWay.TOP_RIGHT, DirectionWay.DOWN_RIGHT -> DirectionWay.RIGHT
         else -> this
     }
-
-// Whole pixels, like the cached idle frames.
-private fun pixelSide(sidePx: Float) = sidePx.roundToInt().coerceAtLeast(1).toFloat()
-
-private fun pixelTopLeft(center: Offset, side: Float) = Offset(
-    (center.x - side / 2f).roundToInt().toFloat(),
-    (center.y - side / 2f).roundToInt().toFloat()
-)
