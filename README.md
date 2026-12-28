@@ -22,12 +22,23 @@ Control KiT the robot cat on a meadow with sandy shores and water.
 - **WASD** — move. Diagonal movement keeps the same speed.
 - **Q** — switch between the cat and the free camera. Press again to return the camera to KiT.
 - **Mouse wheel** — zoom from 0.5× to 2×. **Esc** — exit.
-- The window title shows the control mode and FPS.
+- The demo runs full screen. The top-left corner shows the control mode, keys and FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) draws the cat with curves and gradients.
 The paws, tail and head move while walking. When the cat is idle, the engine caches the frame.
 All tiles are walkable, including water. To add your own character, implement CharacterArt,
-create a subclass of BaseCharacter and pass them to drawCharacter.
+create a subclass of BaseCharacter and return the art from artOf.
+
+### Your own game field
+
+[BaseGameField](src/commonMain/kotlin/com/witerius/kit/engine/core/BaseGameField.kt) owns the game loop, input, camera
+and drawing order. Subclass it, create it with `remember` and show it with `field.Content(onBack)`.
+
+- Required: the world, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
+- Optional: `cacheTerrain`, `animationOf`, `animationProgressOf`, `Hud`.
+
+The engine updates `world.camera` itself, so do not call `camera.update` in your `update`.
+[MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt) is a complete example.
 
 ## Using the engine through a Composite Build
 
@@ -140,12 +151,23 @@ The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The d
 - **WASD** — движение. Диагональ сохраняет скорость.
 - **Q** — переключение между котом и свободной камерой. Повторное нажатие возвращает камеру к KiT.
 - **Колесо** — масштаб от 0,5× до 2×. **Esc** — выход.
-- Заголовок окна показывает режим управления и FPS.
+- Демо открывается на весь экран. В левом верхнем углу видны режим управления, клавиши и FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) рисует кота кривыми и градиентами.
 При ходьбе двигаются лапы, хвост и голова. В покое движок кэширует кадр.
 Все клетки проходимы, включая воду. Для своего персонажа реализуйте CharacterArt,
-создайте наследника BaseCharacter и передайте их в drawCharacter.
+создайте наследника BaseCharacter и верните рисунок из artOf.
+
+### Своё игровое поле
+
+[BaseGameField](src/commonMain/kotlin/com/witerius/kit/engine/core/BaseGameField.kt) отвечает за игровой цикл, ввод, камеру
+и порядок отрисовки. Создайте наследника через `remember` и покажите его вызовом `field.Content(onBack)`.
+
+- Обязательно: мир, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
+- По желанию: `cacheTerrain`, `animationOf`, `animationProgressOf`, `Hud`.
+
+Движок сам обновляет `world.camera`, поэтому не вызывайте `camera.update` в своём `update`.
+Полный пример — [MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt).
 
 ## Подключение через Composite Build
 

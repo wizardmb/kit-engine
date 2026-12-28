@@ -7,7 +7,7 @@ import com.witerius.kit.engine.math.Viewport
 import kotlin.math.roundToInt
 
 /**
-* Как обойти видимые клетки
+* How to iterate over visible tiles
 * */
 inline fun DrawScope.drawTerrain(
     viewport: Viewport,

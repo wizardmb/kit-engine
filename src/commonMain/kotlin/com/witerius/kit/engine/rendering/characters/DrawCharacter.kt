@@ -19,7 +19,7 @@ import com.witerius.kit.engine.rendering.freezeBitmap
 import kotlin.math.roundToInt
 
 /**
- * Как нарисовать персонажа
+ * How to draw a character
  * */
 // Switch to false to compare with direct vector drawing.
 private const val USE_BITMAP_CACHE = true

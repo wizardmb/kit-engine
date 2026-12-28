@@ -8,7 +8,7 @@ import com.witerius.kit.engine.input.InputManager
 import com.witerius.kit.engine.world.GameWorld
 
 /**
- * Как отреагировать на ввод
+ * How to respond to input
  * */
 class ControlManager(
     private val world: GameWorld,

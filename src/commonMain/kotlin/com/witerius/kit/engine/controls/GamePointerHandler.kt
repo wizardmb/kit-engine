@@ -31,11 +31,11 @@ suspend fun PointerInputScope.handleGamePointerInput(world: GameWorld, terrainSi
 
                     when {
                         event.buttons.isPrimaryPressed -> {
-                            println("ЛКМ: $target")
+                            println("LMB: $target")
                         }
 
                         event.buttons.isSecondaryPressed -> {
-                            println("ПКМ: $target")
+                            println("RMB: $target")
                         }
                     }
                 }

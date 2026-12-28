@@ -6,11 +6,11 @@ import androidx.compose.ui.geometry.center
 import kotlin.math.ceil
 import kotlin.math.floor
 /**
- * Как перевести координаты мира в экранные и обратно
+ * How to convert world coordinates to screen coordinates and back
  *
- * Viewport — это область отображения игрового мира на экране.
- * В нашей реализации он отвечает за преобразование координат и определение того, какая часть мира
- * сейчас видна игроку.
+ * Viewport is the area of the screen that displays the game world.
+ * In our implementation it converts coordinates and determines which part of the world
+ * is currently visible to the player.
  * */
 class Viewport(
     val size: Size,

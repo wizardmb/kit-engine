@@ -1,0 +1,95 @@
+package com.witerius.kit.sample
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.witerius.kit.engine.animation.CharacterAnimation
+import com.witerius.kit.engine.camera.GameCamera
+import com.witerius.kit.engine.core.BaseGameField
+import com.witerius.kit.engine.generation.ValueNoise
+import com.witerius.kit.engine.mascot.KitArt
+import com.witerius.kit.engine.math.*
+import com.witerius.kit.engine.rendering.characters.*
+import com.witerius.kit.engine.rendering.terrain.drawTerrain
+import com.witerius.kit.engine.world.GameWorld
+
+private object RobotCat : BaseCharacterType
+private object Sunset : BaseCharacterSkin
+
+internal class Meadow : GameWorld {
+    override val player = object : BaseCharacter(WorldPosition(-4.5f, .5f), DirectionWay.DOWN, 4f) {
+        override val type = RobotCat
+        override val skin = Sunset
+        override val level = 1
+        override val scale = 1.65f
+    }
+    override val camera = GameCamera().apply { follow(player, instant = true) }
+    val terrain = ValueNoise(42L)
+}
+
+internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
+    private var phase by mutableFloatStateOf(0f)
+
+    override val cellSize = 76.dp
+
+    // Grass blades and flowers are finer than the one pixel per tile kept by the cache.
+    override val cacheTerrain get() = false
+
+    override fun update(deltaTime: Float) {
+        phase = if (world.player.isMoving) (phase + deltaTime * 2f) % 1f else 0f
+    }
+
+    override fun charactersIn(viewport: Viewport): List<CharacterInt> =
+        listOf(world.player).filter { viewport.isVisible(it.position, it.scale) }
+
+    override fun artOf(character: CharacterInt) = KitArt
+
+    override fun animationOf(character: CharacterInt) =
+        if (world.player.isMoving) CharacterAnimation.WALK else CharacterAnimation.IDLE
+
+    override fun animationProgressOf(character: CharacterInt) = phase
+
+    @Composable
+    override fun BoxScope.Hud() {
+        BasicText(
+            "${controls.mode}   |   WASD · Q · Scroll · Esc   |   ${monitor.fps} FPS",
+            Modifier
+                .align(Alignment.TopStart)
+                .background(Color(0xB3100F25))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            style = TextStyle(color = Color.White, fontSize = 14.sp)
+        )
+    }
+
+    override fun DrawScope.drawGround(viewport: Viewport) = drawTerrain(viewport) { x, y, origin, tile ->
+        val h = world.terrain.noise(x / 8.0, y / 8.0)
+        val color = when {
+            h < .26 -> Color(0xFF79CAD2)
+            h < .34 -> Color(0xFFFFE0A6)
+            h < .64 -> Color(0xFFB1DFAC)
+            else -> Color(0xFF8DCEAB)
+        }
+        drawRect(color, origin, tile)
+        if ((x xor y) and 1 == 0) drawRect(Color(0x0DFFFFFF), origin, tile)
+        val step = tile.width
+        val point = origin + Offset(.25f, .68f) * step
+        if (h > .36) {
+            drawLine(Color(0x5571A379), point, point + Offset(-.05f, -.09f) * step, step * .03f)
+            drawLine(Color(0x5571A379), point, point + Offset(.06f, -.07f) * step, step * .03f)
+            if ((31 * x + 7 * y) % 9 == 0)
+                drawCircle(Color(0xFFFFFADE), step * .046f, point - Offset(0f, step * .1f))
+        } else if (h < .26) {
+            drawLine(Color(0x66FFFFFF), point, point + Offset(step * .24f, 0f), step * .024f)
+        }
+    }
+}

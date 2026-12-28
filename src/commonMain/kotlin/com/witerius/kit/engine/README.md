@@ -1,14 +1,14 @@
-Универсальные механизмы игрового движка
+General-purpose game engine systems
 
 
-В будущем сюда же можно будет добавить:
-- pathfinding — поиск пути.
-- physics — столкновения и препятствия.
-- spatial — пространственное разбиение мира, чанки.
-- lighting — освещение и тени.
-- particles — частицы, искры, дым.
-- audio — управление звуками.
-- events — система событий.
-- time — игровое время и скорость симуляции.
-- ai — общие алгоритмы поведения.
-- navigation — навигация по игровому миру.
+Possible future additions:
+- pathfinding: finding paths.
+- physics: collisions and obstacles.
+- spatial: spatial partitioning of the world, chunks.
+- lighting: light and shadows.
+- particles: particles, sparks, smoke.
+- audio: sound management.
+- events: event system.
+- time: game time and simulation speed.
+- ai: common behavior algorithms.
+- navigation: navigating the game world.

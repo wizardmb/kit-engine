@@ -12,11 +12,12 @@ kotlin {
 
     sourceSets {
         commonTest.dependencies { implementation(kotlin("test")) }
+        named("desktopTest") { dependencies { implementation(compose.desktop.currentOs) } }
 
         commonMain.dependencies {
             api(libs.compose.runtime)
             api(libs.compose.ui)
-            implementation(libs.compose.foundation)
+            api(libs.compose.foundation)
             implementation(libs.coroutines.core)
         }
     }

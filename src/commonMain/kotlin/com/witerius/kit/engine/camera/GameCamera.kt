@@ -11,18 +11,18 @@ import com.witerius.kit.engine.math.Viewport
 import kotlin.math.exp
 
 /**
- * Куда смотрит камера и как перемещается
+ * Where the camera looks and how it moves
  *
- * moveSpeed	15f     Скорость свободной камеры в клетках в секунду
- * followSpeed	5f	    Скорость приближения камеры к персонажу
- * zoom	        1f	    Текущий масштаб
- * target	    null	Объект, за которым следит камера
+ * moveSpeed	15f     Free camera speed in tiles per second
+ * followSpeed	5f	    How fast the camera catches up with the character
+ * zoom	        1f	    Current zoom level
+ * target	    null	Object the camera follows
  *
  *  followSpeed.
- * - 2f — сильное запаздывание.
- * - 5f — плавное следование.
- * - 10f — быстрое следование.
- * - 20f — практически мгновенное.
+ * - 2f: strong lag.
+ * - 5f: smooth following.
+ * - 10f: fast following.
+ * - 20f: almost instant.
  * */
 class GameCamera {
 

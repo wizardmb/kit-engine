@@ -1,7 +1,7 @@
 package com.witerius.kit.engine.math
 
 /**
- * Где находится объект в мире
+ * Where an object is in the world
  * */
 data class WorldPosition(
     val x: Float,

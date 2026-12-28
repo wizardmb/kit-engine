@@ -1,0 +1,155 @@
+package com.witerius.kit.engine.core
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
+import com.witerius.kit.engine.animation.CharacterAnimation
+import com.witerius.kit.engine.controls.ControlManager
+import com.witerius.kit.engine.controls.handleGameKeyEvent
+import com.witerius.kit.engine.controls.handleGamePointerInput
+import com.witerius.kit.engine.debug.PerformanceMonitor
+import com.witerius.kit.engine.input.InputManager
+import com.witerius.kit.engine.math.Viewport
+import com.witerius.kit.engine.rendering.characters.CharacterArt
+import com.witerius.kit.engine.rendering.characters.CharacterInt
+import com.witerius.kit.engine.rendering.characters.drawCharacter
+import com.witerius.kit.engine.rendering.terrain.TerrainCache
+import com.witerius.kit.engine.world.GameWorld
+import kotlin.time.measureTime
+
+/**
+ * Game field: loop, input, camera and draw order (terrain, characters, HUD).
+ *
+ * A game extends this class and must define the world, tile size, terrain, visible characters,
+ * their appearance and the update step. Override the rest as needed.
+ *
+ * An instance holds the field state, so create it with remember inside a composable.
+ */
+abstract class BaseGameField<W : GameWorld>(val world: W) {
+
+    val monitor = PerformanceMonitor()
+
+    private val input = InputManager()
+    val controls = ControlManager(world, input)
+
+    private val terrainCache = TerrainCache()
+
+    /** Tile size at zoom = 1. */
+    protected abstract val cellSize: Dp
+
+    /** Draws the tiles of [viewport]. With [cacheTerrain] this is a cache region, not the whole screen. */
+    protected abstract fun DrawScope.drawGround(viewport: Viewport)
+
+    /** Characters to draw, in draw order. */
+    protected abstract fun charactersIn(viewport: Viewport): List<CharacterInt>
+
+    protected abstract fun artOf(character: CharacterInt): CharacterArt
+
+    /** World step in seconds. Input is already applied; the engine updates world.camera right after. */
+    protected abstract fun update(deltaTime: Float)
+
+    /**
+     * The cache keeps one pixel per tile and suits single-color tiles.
+     * If tiles have inner detail, return false: the terrain will be drawn every frame.
+     */
+    protected open val cacheTerrain: Boolean get() = true
+
+    protected open fun animationOf(character: CharacterInt): CharacterAnimation = CharacterAnimation.IDLE
+
+    /** Animation phase from 0 to 1. The idle frame at phase 0 comes from the cache. */
+    protected open fun animationProgressOf(character: CharacterInt): Float = 0f
+
+    /** UI on top of the field. */
+    @Composable
+    protected open fun BoxScope.Hud() {
+    }
+
+    @Composable
+    fun Content(onBack: () -> Unit, modifier: Modifier = Modifier) = key(this) {
+        val currentOnBack by rememberUpdatedState(onBack)
+        val focusRequester = remember { FocusRequester() }
+
+        Box(modifier.fillMaxSize()) {
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { if (!it.hasFocus) input.clear() }
+                    .onPreviewKeyEvent { handleGameKeyEvent(it, input, controls) { currentOnBack() } }
+                    .pointerInput(Unit) { handleGamePointerInput(world, cellSize.toPx()) }
+                    .focusable()
+            ) {
+                drawField()
+            }
+            Hud()
+        }
+
+        GameLoop(monitor) { deltaTime ->
+            controls.update(deltaTime)
+            update(deltaTime)
+            world.camera.update(deltaTime)
+        }
+
+        LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+        // Switching windows keeps focus inside Compose, but key releases are not delivered.
+        val windowInfo = LocalWindowInfo.current
+        LaunchedEffect(windowInfo) {
+            snapshotFlow { windowInfo.isWindowFocused }.collect { focused ->
+                if (!focused) input.clear()
+            }
+        }
+
+        // The field may outlive the screen, and key releases no longer arrive after leaving it.
+        DisposableEffect(Unit) { onDispose { input.clear() } }
+    }
+
+    private fun DrawScope.drawField() {
+        val viewport = world.camera.createViewport(size, cellSize.toPx())
+
+        val terrainDuration = measureTime {
+            if (cacheTerrain) {
+                terrainCache.draw(this, viewport) { drawGround(it) }
+            } else {
+                drawGround(viewport)
+            }
+        }
+
+        val charactersDuration = measureTime {
+            val characters = charactersIn(viewport)
+            characters.forEach { character ->
+                drawCharacter(
+                    character = character,
+                    art = artOf(character),
+                    frameIndex = 0,
+                    animation = animationOf(character),
+                    progress = animationProgressOf(character),
+                    viewport = viewport
+                )
+            }
+            monitor.visibleObjects = characters.size
+        }
+
+        monitor.drawTimeTerrain = terrainDuration.inWholeNanoseconds / 1_000_000f
+        monitor.drawTimeCharacters = charactersDuration.inWholeNanoseconds / 1_000_000f
+    }
+}
