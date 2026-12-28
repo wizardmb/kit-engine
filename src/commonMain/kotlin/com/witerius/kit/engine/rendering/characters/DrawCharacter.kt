@@ -1,7 +1,9 @@
 package com.witerius.kit.engine.rendering.characters
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -12,6 +14,7 @@ import androidx.compose.ui.unit.IntSize
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.math.Viewport
+import com.witerius.kit.engine.rendering.freezeBitmap
 import kotlin.math.roundToInt
 
 /**
@@ -50,7 +53,8 @@ fun DrawScope.drawCharacter(
     }
 
     val screen = this
-    val resolution = getResolution(sizePx)
+//    val resolution = getResolution(sizePx)
+    val resolution = sizePx.roundToInt().coerceAtLeast(1)
     val bitmap = idleFrames.getOrPut(FrameKey(art, direction, resolution)) {
         val image = ImageBitmap(resolution, resolution)
         val side = resolution.toFloat()
@@ -62,11 +66,12 @@ fun DrawScope.drawCharacter(
         ) {
             art.draw(this, center, side, direction, 0, CharacterAnimation.IDLE, 0f)
         }
+        image.freezeBitmap()
         image
     }
 
     val px = sizePx.roundToInt().coerceAtLeast(1)
-    drawImage(
+    /*drawImage(
         image = bitmap,
         dstOffset = IntOffset(
             x = (position.x - px / 2f).roundToInt(),
@@ -74,6 +79,13 @@ fun DrawScope.drawCharacter(
         ),
         dstSize = IntSize(px, px),
         filterQuality = FilterQuality.Low
+    )*/
+    drawImage(
+        image = bitmap,
+        topLeft = Offset(
+            x = (position.x - resolution / 2f).roundToInt().toFloat(),
+            y = (position.y - resolution / 2f).roundToInt().toFloat()
+        )
     )
 }
 
