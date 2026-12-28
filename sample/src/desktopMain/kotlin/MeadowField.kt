@@ -2,6 +2,7 @@ package com.witerius.kit.sample
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
+import com.witerius.kit.engine.debug.PerformanceOverlay
 import com.witerius.kit.engine.generation.ValueNoise
 import com.witerius.kit.engine.mascot.KitArt
 import com.witerius.kit.engine.math.*
@@ -47,6 +49,7 @@ internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
 
     override fun update(deltaTime: Float) {
         phase = if (world.player.isMoving) (phase + deltaTime * 2f) % 1f else 0f
+        monitor.totalObjects = 1
     }
 
     override fun charactersIn(viewport: Viewport): List<CharacterInt> =
@@ -63,14 +66,16 @@ internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
     override fun BoxScope.Hud() {
         val tilePx = with(androidx.compose.ui.platform.LocalDensity.current) { cellSize.toPx() } * world.camera.zoom
         val lod = terrainResolution(tilePx)
-        BasicText(
-            "${controls.mode}   |   WASD · Q · Scroll · Esc   |   ${monitor.fps} FPS   |   Terrain ${lod} px/tile",
-            Modifier
-                .align(Alignment.TopStart)
-                .background(Color(0xB3100F25))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            style = TextStyle(color = Color.White, fontSize = 14.sp)
-        )
+        Column(Modifier.align(Alignment.TopStart)) {
+            BasicText(
+                "${controls.mode}   |   WASD · Q · Scroll · Esc   |   Terrain ${lod} px/tile",
+                Modifier
+                    .background(Color(0xB3100F25))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                style = TextStyle(color = Color.White, fontSize = 14.sp)
+            )
+            PerformanceOverlay(monitor)
+        }
     }
 
     override fun DrawScope.drawGround(viewport: Viewport) = drawTerrain(viewport) { x, y, origin, tile ->
