@@ -7,10 +7,10 @@ plugins {
 kotlin {
     jvm("desktop")
     sourceSets {
-        val desktopMain by getting {
+        named("desktopMain") {
             dependencies {
                 implementation(project(":"))
-                implementation(compose.foundation)
+                implementation(libs.compose.foundation)
                 implementation(compose.desktop.currentOs)
             }
         }
