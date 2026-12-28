@@ -87,7 +87,6 @@ Compare it with the library and carry over any newer changes before deleting the
 
 - [ ] Chunks and a spatial index for large maps.
 - [ ] Rendering profiling with 1, 10, 100 and 1000 characters.
-- [ ] Android target and touch controls.
 - [ ] Public API stabilization and versioned library releases.
 
 The roadmap is tentative. The empty CollisionSystem, CommandManager and PathFinder classes
@@ -206,7 +205,6 @@ git apply ../willbearer.patch
 
 - [ ] Чанки и пространственный индекс для больших карт.
 - [ ] Профилирование отрисовки при 1, 10, 100 и 1000 персонажах.
-- [ ] Android-цель и сенсорное управление.
 - [ ] Стабилизация публичного API и версионная публикация библиотеки.
 
 Пункты плана предварительные. Пустые классы CollisionSystem, CommandManager и PathFinder
