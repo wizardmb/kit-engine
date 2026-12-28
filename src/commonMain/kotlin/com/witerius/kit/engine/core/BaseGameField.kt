@@ -34,6 +34,7 @@ import com.witerius.kit.engine.rendering.characters.CharacterInt
 import com.witerius.kit.engine.rendering.characters.drawCharacter
 import com.witerius.kit.engine.rendering.terrain.TerrainCache
 import com.witerius.kit.engine.world.GameWorld
+import com.witerius.kit.engine.rendering.SpriteBatch
 import kotlin.time.measureTime
 
 /**
@@ -51,6 +52,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     private val input = InputManager()
     val controls = ControlManager(world, input)
 
+    private val spriteBatch = SpriteBatch()
     private val terrainCache = TerrainCache()
 
     /** Tile size at zoom = 1. */
@@ -136,6 +138,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
         val charactersDuration = measureTime {
             val characters = charactersIn(viewport)
+            spriteBatch.begin(monitor.batchingEnabled)
             characters.forEach { character ->
                 drawCharacter(
                     character = character,
@@ -143,9 +146,12 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     frameIndex = 0,
                     animation = animationOf(character),
                     progress = animationProgressOf(character),
+                    batch = spriteBatch,
                     viewport = viewport
                 )
             }
+            spriteBatch.flush(this)
+            monitor.spriteCalls = spriteBatch.calls
             monitor.visibleObjects = characters.size
         }
 

@@ -1,11 +1,15 @@
 package com.witerius.kit.engine.debug
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 
 class PerformanceMonitor {
+
+    var batchingEnabled by mutableStateOf(true)
+    var spriteCalls by mutableIntStateOf(0)
 
     var drawTimeTerrain by mutableFloatStateOf(0f)
     var drawTimeCharacters by mutableFloatStateOf(0f)

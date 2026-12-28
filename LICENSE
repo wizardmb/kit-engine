@@ -4,14 +4,10 @@ In case of any discrepancy between the versions, the Russian version prevails.
 
 ================================ ENGLISH ================================
 
-KiT Engine License 1.0 — draft of December 28, 2026
+KiT Engine License 1.0 of December 28, 2026
 © 2026 Mikhail Belikov (Witerius), hereinafter the Licensor.
 Contact for notices and written permissions:
 wizardmb@gmail.com, Telegram: https://t.me/Mikhail_Belikov
-
-STATUS: DRAFT. Until approved and published by the Licensor, this text
-does not grant third parties permission to use the engine.
-Upon approval, delete this paragraph and the word "draft" in the first line.
 
 This is not an open source license: the source code may be studied and used
 under the terms below, but the engine itself may not be distributed.
@@ -26,12 +22,22 @@ independent end-user functionality. Libraries, SDKs and game makers that allow
 the Engine to be extracted or reused for development are not Products.
 
 This license applies to those versions of the Engine (commits, tags, builds)
-in which the Licensor has published its approved text. It does not apply to
-earlier versions, including those available in the repository history.
+in which the Licensor has published its approved text, that is, the text not
+marked as a draft. It does not apply to earlier versions, including those
+available in the repository history.
 
-Fragments of Engine code that the Licensor publishes in a blog, articles or
-videos are governed by this license once it is approved, unless other terms are
-stated next to them. Quoting fragments with attribution to the author and the
+Short examples of Engine code that the Licensor publishes in blog posts may be
+freely copied, modified and used by any person in any project, including
+commercial ones, and distributed as part of it. The splash screen, the text of
+this license and attribution are not required for this. Short examples are
+separate fragments that illustrate a post and do not, taken together, make up
+a substantial part of the Engine. This permission does not cover the KiT artwork
+or the code that draws it. The examples are provided as is, on the warranty and
+liability terms of Section 5.
+
+Other fragments of Engine code that the Licensor publishes in a blog, articles
+or videos are governed by the general terms of this license, unless other terms
+are stated next to them. Quoting fragments with attribution to the author and the
 source is permitted within the limits established by law.
 
 By publishing the approved text, the Licensor offers any person the opportunity
@@ -134,14 +140,10 @@ of law.
 
 ================================ РУССКИЙ ================================
 
-KiT Engine License 1.0 — проект от 28 декабря 2026 года
+KiT Engine License 1.0 от 28 декабря 2026 года
 © 2026 Михаил Беликов (Witerius), далее — правообладатель.
 Контакт для уведомлений и письменных разрешений:
 wizardmb@gmail.com, Telegram: https://t.me/Mikhail_Belikov
-
-СТАТУС: ПРОЕКТ. До утверждения и публикации правообладателем этот текст
-не предоставляет третьим лицам разрешения на использование движка.
-При утверждении удалите этот абзац и слово «проект» в первой строке.
 
 Это не лицензия открытого исходного кода (open source): исходный код можно
 изучать и применять на условиях ниже, но распространять сам движок нельзя.
@@ -155,11 +157,21 @@ wizardmb@gmail.com, Telegram: https://t.me/Mikhail_Belikov
 извлечь или переиспользовать Движок для разработки, продуктами не считаются.
 
 Лицензия относится к тем версиям Движка (коммитам, тегам, сборкам), в составе
-которых правообладатель опубликовал её утверждённую редакцию. На более ранние
-версии, в том числе доступные в истории репозитория, она не распространяется.
+которых правообладатель опубликовал её утверждённую редакцию, то есть текст
+без пометки «проект». На более ранние версии, в том числе доступные в истории
+репозитория, она не распространяется.
 
-Фрагменты кода Движка, которые правообладатель публикует в блоге, статьях
-и видео, подчиняются этой лицензии после её утверждения, если рядом с ними
+Короткие примеры кода Движка, которые правообладатель публикует в постах
+блога, любое лицо может свободно копировать, изменять, использовать в любых
+проектах, включая коммерческие, и распространять в их составе. Заставка, текст
+этой лицензии и указание автора для этого не требуются. Короткие примеры —
+отдельные фрагменты, которые поясняют пост и в совокупности не составляют
+существенную часть Движка. Разрешение не распространяется на графику KiT
+и код, который её рисует. Примеры предоставляются как есть, на условиях
+раздела 5 о гарантиях и ответственности.
+
+Остальные фрагменты кода Движка, которые правообладатель публикует в блоге,
+статьях и видео, подчиняются общим условиям этой лицензии, если рядом с ними
 не указаны другие условия. Цитирование фрагментов с указанием автора
 и источника допускается в пределах, установленных законом.
 

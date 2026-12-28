@@ -2,7 +2,7 @@
 
 # Powered by KiT Engine
 
-A guide to Sections 3–4 of the [draft license](LICENSE). In case of any discrepancy, the approved license prevails.
+A guide to Sections 3–4 of the [license](LICENSE). In case of any discrepancy, the license prevails.
 
 At the root of the application window, wrap the menu or game screen in KitStartup.
 
@@ -31,7 +31,7 @@ Include the license text and third-party component notices in your distribution.
 
 # Powered by KiT Engine
 
-Памятка к разделам 3–4 [проекта лицензии](LICENSE). При расхождениях следует руководствоваться утверждённой лицензией.
+Памятка к разделам 3–4 [лицензии](LICENSE). При расхождениях следует руководствоваться лицензией.
 
 В корне окна приложения оберните меню или игровой экран в KitStartup.
 

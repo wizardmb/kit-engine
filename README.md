@@ -107,7 +107,7 @@ are kept from the original project as stubs.
 
 **KiT Engine is not open source.** The source code is available to view, but the terms of its use are restricted.
 
-The repository contains the [draft KiT Engine License 1.0](LICENSE). Until it is approved, it does not grant third parties any rights of use. Once approved, the terms will be as follows.
+The engine is provided under the [KiT Engine License 1.0](LICENSE). It applies to versions that contain its text without a draft mark. The main terms are as follows.
 
 | Allowed free of charge | Not allowed without written permission |
 | --- | --- |
@@ -117,7 +117,7 @@ The repository contains the [draft KiT Engine License 1.0](LICENSE). Until it is
 
 The table is a short summary. The binding terms and exceptions are set out in [LICENSE](LICENSE).
 
-Fragments of engine code from the author's blog and articles are governed by the same license unless other terms are stated next to them.
+Short code examples from the author's blog posts may be freely copied and used without the splash screen, except for the KiT artwork and the code that draws it. Other code fragments from the blog, articles and videos are governed by the same license unless other terms are stated next to them.
 
 GitHub's terms allow users to view a public repository and fork it within GitHub. A fork does not give the right to publish modified versions or distribute the engine elsewhere. Pull requests with third-party code are not accepted for now because the terms for transferring rights in such code have not been defined. Please use Issues for bug reports and suggestions.
 
@@ -236,7 +236,7 @@ git apply ../willbearer.patch
 
 **KiT Engine не является open source.** Исходный код открыт для просмотра, но условия его использования ограничены.
 
-В репозитории находится [проект KiT Engine License 1.0](LICENSE). До утверждения он не предоставляет третьим лицам права использования. После утверждения условия будут такими.
+Движок предоставляется по [KiT Engine License 1.0](LICENSE). Она действует для версий, в которых лежит её текст без пометки «проект». Основные условия такие.
 
 | Можно бесплатно | Нельзя без письменного разрешения |
 | --- | --- |
@@ -246,7 +246,7 @@ git apply ../willbearer.patch
 
 Таблица — краткий пересказ, обязательные условия и исключения изложены в [LICENSE](LICENSE).
 
-Фрагменты кода движка из блога и статей автора подчиняются той же лицензии, если рядом не указаны другие условия.
+Короткие примеры кода из постов в блоге автора можно свободно копировать и использовать без заставки, кроме графики KiT и кода, который её рисует. Остальные фрагменты из блога, статей и видео подчиняются той же лицензии, если рядом не указаны другие условия.
 
 Условия GitHub позволяют пользователям просматривать публичный репозиторий и делать его форк внутри GitHub. Форк не даёт права публиковать изменённые версии или распространять движок в других местах. Pull request со сторонним кодом пока не принимаются: условия передачи прав на такой код не определены. Сообщения об ошибках и предложения оставляйте в Issues.
 

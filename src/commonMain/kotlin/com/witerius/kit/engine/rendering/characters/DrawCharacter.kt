@@ -4,18 +4,14 @@ import com.witerius.kit.engine.rendering.asKitDrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.rendering.freezeBitmap
+import com.witerius.kit.engine.rendering.SpriteBatch
 import kotlin.math.roundToInt
 
 /**
@@ -41,7 +37,8 @@ fun DrawScope.drawCharacter(
     frameIndex: Int,
     animation: CharacterAnimation,
     progress: Float,
-    viewport: Viewport
+    viewport: Viewport,
+    batch: SpriteBatch? = null
 ) {
     val position = viewport.worldToScreen(character.position)
     val sizePx = viewport.cellSize * character.scale
@@ -49,12 +46,12 @@ fun DrawScope.drawCharacter(
     val direction = character.directionWay
 
     if (!USE_BITMAP_CACHE || animation != CharacterAnimation.IDLE || frameIndex != 0 || progress != 0f) {
+        batch?.flush(this)
         art.draw(this.asKitDrawScope(), position, sizePx, direction, frameIndex, animation, progress)
         return
     }
 
     val screen = this
-//    val resolution = getResolution(sizePx)
     val resolution = sizePx.roundToInt().coerceAtLeast(1)
     val bitmap = idleFrames.getOrPut(FrameKey(art, direction, resolution)) {
         val image = ImageBitmap(resolution, resolution)
@@ -71,31 +68,10 @@ fun DrawScope.drawCharacter(
         image
     }
 
-    val px = sizePx.roundToInt().coerceAtLeast(1)
-    /*drawImage(
-        image = bitmap,
-        dstOffset = IntOffset(
-            x = (position.x - px / 2f).roundToInt(),
-            y = (position.y - px / 2f).roundToInt()
-        ),
-        dstSize = IntSize(px, px),
-        filterQuality = FilterQuality.Low
-    )*/
-    drawImage(
-        image = bitmap,
-        topLeft = Offset(
-            x = (position.x - resolution / 2f).roundToInt().toFloat(),
-            y = (position.y - resolution / 2f).roundToInt().toFloat()
-        )
+    val topLeft = Offset(
+        (position.x - resolution / 2f).roundToInt().toFloat(),
+        (position.y - resolution / 2f).roundToInt().toFloat()
     )
-}
-
-private fun getResolution(size: Float): Int {
-    return when {
-        size <= 32f -> 32
-        size <= 64f -> 64
-        size <= 128f -> 128
-        size <= 256f -> 256
-        else -> 512
-    }
+    if (batch != null) batch.draw(this, bitmap, topLeft)
+    else drawImage(bitmap, topLeft)
 }
