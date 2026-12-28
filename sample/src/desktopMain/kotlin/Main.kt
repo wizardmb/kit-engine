@@ -27,7 +27,7 @@ private object RobotCat : BaseCharacterType
 private object Sunset : BaseCharacterSkin
 
 private class Meadow : GameWorld {
-    override val player = object : BaseCharacter(WorldPosition(.5f, .5f), DirectionWay.DOWN, 4f) {
+    override val player = object : BaseCharacter(WorldPosition(-4.5f, .5f), DirectionWay.DOWN, 4f) {
         override val type = RobotCat
         override val skin = Sunset
         override val level = 1
