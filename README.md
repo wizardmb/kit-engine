@@ -22,6 +22,7 @@ Control KiT the robot cat on a meadow with sandy shores and water.
 - **WASD** — move. Diagonal movement keeps the same speed.
 - **Q** — switch between the cat and the free camera. Press again to return the camera to KiT.
 - **Mouse wheel** — zoom from 0.5× to 2×. **Esc** — exit.
+- **The button in the top-right corner** — switch between KiT's bodies: the classic one and the humanoid one.
 - The demo runs full screen. The top-left corner shows the control mode, keys and FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) draws the cat with curves and gradients.
@@ -82,6 +83,11 @@ val robot = RobotArt().toAtlasArt()
   The movement scales with the length of the arms and legs.
 - `pose.isBack`, `pose.isProfile` and `pose.turn` tell which side of the body and head to draw.
 - `toAtlasArt` prepares the frames in the background, so a crowd costs as much as one made of files.
+- `preload` on the finished art loads it before the character appears. Otherwise it is missing for the first few frames.
+
+[HumanoidKitArt.kt](sample/src/desktopMain/kotlin/HumanoidKitArt.kt) is a complete example: KiT with a two-legged body.
+The bodies in the demo are listed in `KIT_CATS` in [KitCat.kt](sample/src/desktopMain/kotlin/KitCat.kt). A new entry there appears
+under the button by itself. It takes any CharacterArt, so it does not need this skeleton.
 
 ### Graphics memory
 
@@ -221,6 +227,7 @@ The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The d
 - **WASD** — движение. Диагональ сохраняет скорость.
 - **Q** — переключение между котом и свободной камерой. Повторное нажатие возвращает камеру к KiT.
 - **Колесо** — масштаб от 0,5× до 2×. **Esc** — выход.
+- **Кнопка в правом верхнем углу** — смена тела KiT: обычное или гуманоидное.
 - Демо открывается на весь экран. В левом верхнем углу видны режим управления, клавиши и FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) рисует кота кривыми и градиентами.
@@ -281,6 +288,11 @@ val robot = RobotArt().toAtlasArt()
   Размах движений сам подстраивается под длину рук и ног.
 - `pose.isBack`, `pose.isProfile` и `pose.turn` подсказывают, с какой стороны рисовать тело и голову.
 - `toAtlasArt` готовит кадры в фоне, поэтому толпа стоит столько же, сколько из файлов.
+- `preload` у готового рисунка загружает его до появления персонажа. Иначе первые несколько кадров его не видно.
+
+Полный пример — [HumanoidKitArt.kt](sample/src/desktopMain/kotlin/HumanoidKitArt.kt), KiT с двуногим телом.
+Тела для демо перечислены в `KIT_CATS` в файле [KitCat.kt](sample/src/desktopMain/kotlin/KitCat.kt). Новая запись сама появляется
+под кнопкой. Подойдёт любой CharacterArt, этот скелет не обязателен.
 
 ### Память графики
 

@@ -19,7 +19,6 @@ import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
 import com.witerius.kit.engine.debug.PerformanceOverlay
 import com.witerius.kit.engine.generation.ValueNoise
-import com.witerius.kit.engine.mascot.KitArt
 import com.witerius.kit.engine.math.*
 import com.witerius.kit.engine.rendering.characters.*
 import com.witerius.kit.engine.rendering.terrain.drawTerrain
@@ -27,35 +26,45 @@ import com.witerius.kit.engine.rendering.terrain.terrainResolution
 import com.witerius.kit.engine.world.GameWorld
 
 private object RobotCat : BaseCharacterType
-private object Sunset : BaseCharacterSkin
+
+internal class Kit : BaseCharacter(WorldPosition(-4.5f, .5f), DirectionWay.DOWN, 4f) {
+    override val type: BaseCharacterType = RobotCat
+    override var skin by mutableStateOf(KIT_CATS.first())
+    override val level = 1
+    override val scale get() = skin.scale
+}
 
 internal class Meadow : GameWorld {
-    override val player = object : BaseCharacter(WorldPosition(-4.5f, .5f), DirectionWay.DOWN, 4f) {
-        override val type = RobotCat
-        override val skin = Sunset
-        override val level = 1
-        override val scale = 1.65f
-    }
+    override val player = Kit()
     override val camera = GameCamera().apply { follow(player, instant = true) }
     val terrain = ValueNoise(42L)
 }
 
 internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
     private var phase by mutableFloatStateOf(0f)
+    private var animation = CharacterAnimation.IDLE
+    private var seconds = 0f
 
     override val cellSize = 76.dp
 
     override fun terrainPixelsPerTile(viewport: Viewport) = terrainResolution(viewport.cellSize)
 
     override fun update(deltaTime: Float) {
-        phase = if (world.player.isMoving) (phase + deltaTime * 2f) % 1f else 0f
+        val current = animationOf(world.player)
+        seconds = if (current == animation) seconds + deltaTime else deltaTime
+        animation = current
+        phase = world.player.skin.progressAt(current, seconds)
         monitor.totalObjects = 1
     }
 
-    override fun charactersIn(viewport: Viewport): List<CharacterInt> =
-        listOf(world.player).filter { viewport.isVisible(it.position, it.scale) }
+    override fun charactersIn(viewport: Viewport): List<CharacterInt> {
+        // The next cat is prepared in advance, otherwise nothing would be drawn right after the switch.
+        val next = world.player.skin.next
+        (next.art as? AtlasArt)?.preload(viewport.cellSize * next.scale)
+        return listOf(world.player).filter { viewport.isVisible(it.position, it.scale) }
+    }
 
-    override fun artOf(character: CharacterInt) = KitArt
+    override fun artOf(character: CharacterInt) = world.player.skin.art
 
     override fun animationOf(character: CharacterInt) =
         if (world.player.isMoving) CharacterAnimation.WALK else CharacterAnimation.IDLE
@@ -76,6 +85,7 @@ internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
             )
             PerformanceOverlay(monitor)
         }
+        CatButton(world.player.skin, { world.player.skin = it }, Modifier.align(Alignment.TopEnd).padding(16.dp))
     }
 
     override fun DrawScope.drawGround(viewport: Viewport) = drawTerrain(viewport) { x, y, origin, tile ->

@@ -178,6 +178,19 @@ class AtlasArtTest {
     }
 
     @Test
+    fun preloadedArtIsVisibleOnItsFirstFrame() {
+        val art = AtlasArt(mapOf(IDLE to AtlasClip(sheet(0, 1, 4), listOf(DOWN), 4, 6f)), cache = cache)
+        fun firstFrame() = render(cell, cell) { drawActor(art, DOWN, IDLE, 0f, null) }.toPixelMap()[3, 8]
+        assertEquals(0f, firstFrame().alpha)
+        cache.clear()
+        repeat(3) {
+            art.preload(cell.toFloat())
+            cache.beginFrame()
+        }
+        assertEquals(color(0, 0, 0), firstFrame())
+    }
+
+    @Test
     fun badSheetsAreRejected() {
         assertFailsWith<IllegalArgumentException> { AtlasClip(sheet(0, 5, 8), views, 7, 6f) }
         assertFailsWith<IllegalArgumentException> { AtlasClip(sheet(0, 4, 8), views, 8, 6f) }

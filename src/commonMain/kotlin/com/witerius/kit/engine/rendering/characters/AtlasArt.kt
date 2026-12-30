@@ -176,6 +176,14 @@ class AtlasArt(
         return (seconds * clip.framesPerSecond / clip.frameCount).mod(1f)
     }
 
+    /**
+     * Loads the idle clip for a character that is about to appear at [sidePx], so that it is visible at once.
+     * Call on every frame until then, for example from BaseGameField.charactersIn. Unused clips may be dropped.
+     */
+    fun preload(sidePx: Float) {
+        cache.levelFor(idle, sidePx.roundToInt().coerceAtLeast(1).toFloat(), keepSharp)
+    }
+
     override fun draw(
         scope: KitDrawScope,
         center: Offset,

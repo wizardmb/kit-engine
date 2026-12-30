@@ -1,0 +1,68 @@
+package com.witerius.kit.sample
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.witerius.kit.engine.animation.CharacterAnimation
+import com.witerius.kit.engine.animation.CharacterAnimation.WALK
+import com.witerius.kit.engine.mascot.KitArt
+import com.witerius.kit.engine.rendering.characters.AtlasArt
+import com.witerius.kit.engine.rendering.characters.BaseCharacterSkin
+import com.witerius.kit.engine.rendering.characters.CharacterArt
+import com.witerius.kit.engine.rendering.characters.toAtlasArt
+
+/**
+ * One of the bodies KiT can have in the demo. It knows nothing about skeletons: any [CharacterArt] will do.
+ *
+ * @param name shown on the button
+ * @param scale size in tiles
+ * @param progressAt phase from 0 to 1 after the given number of seconds of an animation
+ */
+internal class KitCat(
+    val name: String,
+    val art: CharacterArt,
+    val scale: Float,
+    val progressAt: (CharacterAnimation, seconds: Float) -> Float
+) : BaseCharacterSkin {
+    /** Sprite sheets and everything that went through [toAtlasArt] count the phase themselves. */
+    constructor(name: String, art: AtlasArt, scale: Float) : this(name, art, scale, art::progressAt)
+
+    /** The cat the button selects after this one. */
+    val next: KitCat get() = KIT_CATS[(KIT_CATS.indexOf(this) + 1) % KIT_CATS.size]
+}
+
+/** The button goes through these cats in a circle. To add another one, add it here. */
+internal val KIT_CATS = listOf(
+    KitCat("Classic", KitArt, 1.65f) { animation, seconds -> if (animation == WALK) seconds * 2f % 1f else 0f },
+    KitCat(
+        "Humanoid",
+        HumanoidKitArt().toAtlasArt(
+            frameCount = HumanoidKitArt.FRAMES, idleFramesPerSecond = 9f, walkFramesPerSecond = HumanoidKitArt.WALK_FPS, keepSharp = true
+        ),
+        HumanoidKitArt.SCALE
+    )
+)
+
+/** Shows the current cat, a click selects the next one. */
+@Composable
+internal fun CatButton(cat: KitCat, onSelect: (KitCat) -> Unit, modifier: Modifier = Modifier) {
+    BasicText(
+        "KiT: ${cat.name}   ${KIT_CATS.indexOf(cat) + 1}/${KIT_CATS.size}   >",
+        modifier
+            // The field must keep the focus, otherwise the keys stop working after a click.
+            .focusProperties { canFocus = false }
+            .clickable(role = Role.Button) { onSelect(cat.next) }
+            .background(Color(0xE6862BDF))
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        style = TextStyle(color = Color.White, fontSize = 16.sp)
+    )
+}
