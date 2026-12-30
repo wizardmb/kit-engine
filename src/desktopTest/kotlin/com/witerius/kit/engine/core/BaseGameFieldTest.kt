@@ -57,6 +57,7 @@ class BaseGameFieldTest {
     private class Field(override val cacheTerrain: Boolean) : BaseGameField<World>(World()) {
         var groundDraws = 0
         var updates = 0
+        var drawnDirection: DirectionWay? = null
 
         override val cellSize = 20.dp
         override fun DrawScope.drawGround(viewport: Viewport) {
@@ -64,7 +65,10 @@ class BaseGameFieldTest {
             drawRect(Color.Green)
         }
         override fun charactersIn(viewport: Viewport): List<CharacterInt> = listOf(world.player)
-        override fun artOf(character: CharacterInt) = RedSquare
+        override fun artOf(character: CharacterInt): CharacterArt {
+            drawnDirection = character.directionWay
+            return RedSquare
+        }
         override fun update(deltaTime: Float) {
             updates++
         }
@@ -134,5 +138,20 @@ class BaseGameFieldTest {
         }
         assertEquals(0, drawsWhileMoving(cached = true))
         assertTrue(drawsWhileMoving(cached = false) >= 15)
+    }
+
+    /** The player is Compose state, so a turn is drawn even if nothing else on the field changes. */
+    @Test
+    fun turningInPlaceRedraws() {
+        val run = Run(Field(cacheTerrain = true))
+        run.frames(3)
+        val start = run.field.world.player.position
+        for (step in listOf(Offset(1f, 0f), Offset(0f, -1f), Offset(-1f, 1f))) {
+            run.field.world.player.move(step, 0f)
+            run.frames(2)
+            assertEquals(start, run.field.world.player.position)
+            assertEquals(DirectionWay.of(step), run.field.drawnDirection)
+        }
+        run.scene.close()
     }
 }

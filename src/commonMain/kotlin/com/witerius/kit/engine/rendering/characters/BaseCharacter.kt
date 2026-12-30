@@ -7,6 +7,13 @@ import androidx.compose.ui.geometry.Offset
 import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.math.DirectionWay
 
+/**
+ * A character that moves and faces one of eight directions.
+ *
+ * [position], [directionWay] and [isMoving] are Compose state, so any change redraws the field.
+ * That is too slow for thousands of characters: override all three with plain properties there
+ * and redraw the field yourself, for example with one state for the whole crowd.
+ */
 abstract class BaseCharacter(
     initialPosition: WorldPosition,
     initialDirection: DirectionWay,
@@ -19,7 +26,7 @@ abstract class BaseCharacter(
     override var directionWay by mutableStateOf(initialDirection)
         protected set
 
-    var isMoving by mutableStateOf(false)
+    open var isMoving by mutableStateOf(false)
         protected set
 
     override fun move(

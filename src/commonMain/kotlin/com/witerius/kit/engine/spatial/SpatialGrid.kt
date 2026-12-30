@@ -33,15 +33,18 @@ class SpatialGrid<T : Any>(
         val point = positionOf(item)
         require(point.x.isFinite() && point.y.isFinite())
         val old = entries[item]
-        if (old != null && old.point == point) return false
-        val cell = Cell(index(point.x), index(point.y))
-        val entry = old ?: Entry(item, point, cell, nextOrder++).also { entries[item] = it }
-        entry.point = point
+        if (old != null && old.point.x == point.x && old.point.y == point.y) return false
+        val x = index(point.x)
+        val y = index(point.y)
         if (old != null) {
-            if (entry.cell == cell) return true
-            detach(entry)
-            entry.cell = cell
+            old.point = point
+            // Most moves stay within one cell, so no Cell is created for them.
+            if (old.cell.x == x && old.cell.y == y) return true
+            detach(old)
         }
+        val cell = Cell(x, y)
+        val entry = old?.also { it.cell = cell }
+            ?: Entry(item, point, cell, nextOrder++).also { entries[item] = it }
         buckets.getOrPut(cell) { mutableSetOf() }.add(entry)
         return true
     }
@@ -126,7 +129,9 @@ class SpatialGrid<T : Any>(
             val bucket = buckets[Cell(x, y)] ?: continue
             for (entry in bucket) if (matches(entry.point)) hits.add(entry)
         }
-        hits.sortBy { it.order }
-        return hits.map { it.item }
+        // Insertion order in the high half, index in hits in the low one: sorts without comparing objects.
+        val keys = LongArray(hits.size) { (hits[it].order shl 32) or it.toLong() }
+        keys.sort()
+        return keys.map { hits[it.toInt()].item }
     }
 }
