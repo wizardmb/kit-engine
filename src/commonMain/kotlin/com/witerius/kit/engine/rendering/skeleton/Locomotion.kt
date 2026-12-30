@@ -56,23 +56,32 @@ sealed class Locomotion {
     }
 
     /**
-     * Wings flap once per cycle and legs hang back. Without wings the character simply hovers, like a ghost.
+     * Wings flap and legs hang back. Without wings the character simply hovers, like a ghost.
      *
      * @param altitude height above the ground on the way
      * @param restAltitude height at rest. With 0 the character lands and folds its wings
      * @param flap how far the wings go up and down, in degrees
-     * @param cycleLength distance per flap. Nothing touches the ground, so any value will do
+     * @param bob how far the body sways up and down, once per cycle
+     * @param cycleLength distance per cycle. Nothing touches the ground, so any value will do
+     * @param flaps how many times the wings go up and down in one cycle. More than one keeps the body calm while
+     * the wings are fast
+     * @param trail how far the legs hang back on the way. 0 leaves them in their place under the body
+     * @param restTrail the same while hovering in place
      */
     class Fly(
         val altitude: Float = 90f,
         val restAltitude: Float = altitude,
         val flap: Float = 40f,
         val bob: Float = 10f,
-        override val cycleLength: Float = 180f
+        override val cycleLength: Float = 180f,
+        val flaps: Int = 1,
+        val trail: Float = 1f,
+        val restTrail: Float = trail
     ) : Locomotion() {
         init {
             require(altitude >= 0f && restAltitude >= 0f) { "Altitude must not be negative" }
             require(cycleLength > 0f) { "Cycle length must be positive, not $cycleLength" }
+            require(flaps > 0) { "Wings must flap at least once per cycle, not $flaps times" }
         }
     }
 

@@ -122,6 +122,10 @@ class BodyPose(
     inner class Segment internal constructor(val index: Int, rest: BodySegment) : Piece() {
         internal val middle = rest.middle
         val center: Offset = placed(rest.middle)
+
+        /** How far the segment is from its place on the standing body. See [Part.moves]. */
+        val move: Offset = center - project(rest.middle)
+
         override val depth = depthOf(rest.middle)
 
         val legs = rest.legs.mapIndexed { i, part -> Part(PartKind.LEG, i, this, part, stepping(rest, part)) }
@@ -144,6 +148,12 @@ class BodyPose(
         val side = rest.side
         val root get() = points.first()
         val tip get() = points.last()
+
+        /**
+         * How far every joint is from its place on the standing body. If each view has its own drawn stance, add this to
+         * the drawn joints instead of using [points].
+         */
+        val moves: List<Offset> = points.zip(rest.joints) { point, joint -> point - project(at(segment.middle, joint)) }
 
         // The place at rest: with a moving one, parts would jump over each other during the animation.
         override val depth = rest.joints.map { depthOf(at(segment.middle, it)) }.average().toFloat()
@@ -217,7 +227,8 @@ class BodyPose(
                 stand + travel * (swing(time, locomotion.contact) * locomotion.stride / 2f * walk) - Offset(0f, lift)
             }
             // Feet hang back in the air.
-            is Locomotion.Fly -> trailing(rest, flight)
+            is Locomotion.Fly ->
+                trailing(rest, flight * (locomotion.restTrail + (locomotion.trail - locomotion.restTrail) * walk))
             is Locomotion.Jump -> trailing(rest, sin(air * PI.toFloat()) * walk)
             else -> placed(rest.last())
         }
@@ -249,10 +260,11 @@ class BodyPose(
     private fun flapping(segment: BodySegment, wing: BodyPart, index: Int): List<Offset> {
         val side = if (wing.side < 0) -1f else 1f
         val flap = (locomotion as? Locomotion.Fly)?.flap ?: 0f
+        val beat = phase * ((locomotion as? Locomotion.Fly)?.flaps ?: 1)
         // The hind pair and the tips are a little late.
         val late = index / 2 * .9f
         return bent(segment, wing) { joint, bone ->
-            bone.raised((flap * sin(phase - late - (joint - 1) * .6f) * flight + 2f * sin(phase)) * side)
+            bone.raised((flap * sin(beat - late - (joint - 1) * .6f) * flight + 2f * sin(phase)) * side)
                 .turned(skeleton.wingFold * (1f - flight) * side)
         }
     }

@@ -43,6 +43,12 @@ abstract class BodyArt(
     /** The shadow, under everything. See [BodyPose.ground] and [BodyPose.altitude]. */
     protected open fun KitDrawScope.drawGround(pose: BodyPose) {}
 
+    /**
+     * Pieces of a lower layer are drawn first, those of the same layer from the farthest to the nearest one.
+     * Override if the art needs another order than the skeleton gives, for example wings always under the body.
+     */
+    protected open fun layerOf(pose: BodyPose, piece: BodyPose.Piece): Int = 0
+
     private fun missing(part: BodyPose.Part): Nothing =
         error("The skeleton has a part of kind ${part.kind}, but ${this::class.simpleName} does not draw it")
 
@@ -87,7 +93,7 @@ abstract class BodyArt(
         scope.translate(center.x - sidePx / 2f, center.y - sidePx / 2f) {
             scale(sidePx / skeleton.side, Offset.Zero) {
                 drawGround(pose)
-                for (piece in pose.drawOrder) drawPiece(pose, piece)
+                for (piece in pose.drawOrder.sortedBy { layerOf(pose, it) }) drawPiece(pose, piece)
             }
         }
     }

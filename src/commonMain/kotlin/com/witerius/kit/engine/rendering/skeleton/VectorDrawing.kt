@@ -2,6 +2,9 @@ package com.witerius.kit.engine.rendering.skeleton
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -18,6 +21,13 @@ class VectorDrawing(build: Builder.() -> Unit) {
     internal class Shape(val path: Path, val fill: Brush?, val line: Brush?, val stroke: Stroke)
 
     private val shapes: List<Shape> = Builder().apply(build).shapes
+
+    init {
+        // Compose finishes a path when it is first drawn, and two threads must not do that at once.
+        val canvas = Canvas(ImageBitmap(1, 1))
+        val paint = Paint()
+        for (shape in shapes) canvas.drawPath(shape.path, paint)
+    }
 
     fun draw(scope: KitDrawScope) {
         for (shape in shapes) {

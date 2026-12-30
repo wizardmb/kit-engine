@@ -151,6 +151,8 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 - `toAtlas` picks the pace at which the character does not slide. A fifth leg on a segment or a walk without legs is an error.
 - `pose.offset` and `pose.nearness` place eyes and spots on a round body and tell whether they are visible.
 - For a long low body set `tilt = 0.6f`, otherwise it looks squeezed from the front.
+- If every view has its own drawn stance, add `part.moves` and `segment.move` to the drawn joints instead of using `points`.
+- `layerOf` changes the drawing order, for example to keep wings under the body.
 
 One art has one way to move. A bird that walks and flies needs two arts with the same skeleton.
 [SegmentedKitArt.kt](sample/src/desktopMain/kotlin/SegmentedKitArt.kt) has five examples for the demo.
@@ -424,6 +426,8 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 - `toAtlas` подбирает темп, при котором персонаж не скользит. Пятая нога на сегменте или ходьба без ног вызывают ошибку.
 - `pose.offset` и `pose.nearness` размещают глаза и пятна на круглом теле и говорят, видны ли они.
 - Для длинного низкого тела задайте `tilt = 0.6f`, иначе спереди оно выглядит сплющенным.
+- Если стойка нарисована отдельно для каждого ракурса, прибавляйте `part.moves` и `segment.move` к нарисованным суставам вместо `points`.
+- `layerOf` меняет порядок отрисовки, например чтобы крылья всегда были под телом.
 
 У одного рисунка один способ движения. Птице, которая ходит и летает, нужны два рисунка с общим скелетом.
 Пять примеров для демо: [SegmentedKitArt.kt](sample/src/desktopMain/kotlin/SegmentedKitArt.kt).

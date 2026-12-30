@@ -159,6 +159,44 @@ class BodyArtTest {
         }
     }
 
+    @Test
+    fun movesAreCountedFromTheStandingBody() {
+        val fly = Locomotion.Fly(altitude = 100f, flap = 20f, bob = 0f, flaps = 2, trail = 1f, restTrail = 0f)
+        fun at(view: DirectionWay, progress: Float, walk: Float) =
+            BodyPose(everything, fly, view, progress, walk).segments.single()
+        for (view in DirectionWay.entries) {
+            // At the start of the cycle the wings are level and the hovering body is lifted as a whole.
+            val start = at(view, 0f, 0f)
+            assertNear(Offset(0f, -100f), start.move, "$view body")
+            for (part in start.legs + start.wings.take(2)) {
+                for (move in part.moves) assertNear(Offset(0f, -100f), move, "$view ${part.kind}")
+            }
+            // Two flaps in one cycle. The peaks differ a little because the whole wing also sways once per cycle.
+            fun wing(progress: Float) = at(view, progress, 1f).wings[0].tip
+            assertTrue((wing(.125f) - wing(.375f)).getDistance() > 10f, "$view flap")
+            assertTrue((wing(.125f) - wing(.625f)).getDistance() < 6f, "$view second flap")
+            // The feet hang back only on the way.
+            assertTrue(at(view, 0f, 1f).legs[0].let { (it.moves.last() - it.moves.first()).getDistance() } > 5f, "$view leg")
+        }
+        assertFailsWith<IllegalArgumentException> { Locomotion.Fly(flaps = 0) }
+    }
+
+    @Test
+    fun layersGoBeforeDistance() {
+        val drawn = mutableListOf<String>()
+        val body = BodySkeleton(BodySegment(BodyPoint(up = 90f), wings = limb.pair(), heads = listOf(head)))
+        val art = object : BodyArt(body, Locomotion.Fly()) {
+            override fun layerOf(pose: BodyPose, piece: BodyPose.Piece) =
+                if (piece is BodyPose.Part && piece.kind == BodyPose.PartKind.HEAD) -1 else 0
+            override fun KitDrawScope.drawSegment(pose: BodyPose, segment: BodyPose.Segment) { drawn += "body" }
+            override fun KitDrawScope.drawWing(pose: BodyPose, wing: BodyPose.Part) { drawn += "wing" }
+            override fun KitDrawScope.drawHead(pose: BodyPose, head: BodyPose.Part) { drawn += "head" }
+        }
+        art.drawOnce()
+        assertEquals("head", drawn.first())
+        assertEquals(setOf("body", "wing"), drawn.drop(1).toSet())
+    }
+
     private open class OnlyBody(skeleton: BodySkeleton, move: Locomotion) : BodyArt(skeleton, move) {
         var drawn = 0
         override fun KitDrawScope.drawSegment(pose: BodyPose, segment: BodyPose.Segment) {
