@@ -30,6 +30,8 @@ fun clearCharacterBitmapCache() = SpriteCache.shared.clear()
 /**
  * [AtlasArt] is drawn from its own cache. The idle frame of any other art is kept in [cache] at the exact screen size.
  * Other frames of such art, and idle frames beyond the cache limit, are drawn directly and end the current batch.
+ *
+ * @param weight below 1 the character is between its idle pose and [animation], see [CharacterArt.drawTransition]
  */
 fun DrawScope.drawCharacter(
     character: CharacterInt,
@@ -39,7 +41,8 @@ fun DrawScope.drawCharacter(
     progress: Float,
     viewport: Viewport,
     batch: SpriteBatch? = null,
-    cache: SpriteCache = SpriteCache.shared
+    cache: SpriteCache = SpriteCache.shared,
+    weight: Float = 1f
 ) {
     val position = viewport.worldToScreen(character.position)
     val sizePx = viewport.cellSize * character.scale
@@ -48,6 +51,12 @@ fun DrawScope.drawCharacter(
 
     if (batch != null && art is AtlasArt) {
         art.draw(this, batch, position, sizePx, direction, frameIndex, animation, progress)
+        return
+    }
+
+    if (weight < 1f && art !is AtlasArt) {
+        batch?.flush(this)
+        art.drawTransition(this.asKitDrawScope(), position, sizePx, direction, animation, progress, weight)
         return
     }
 

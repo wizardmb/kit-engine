@@ -21,4 +21,21 @@ interface CharacterArt {
         animation: CharacterAnimation,
         progress: Float
     )
+
+    /** How long the change between IDLE and another animation takes. 0 for art that switches at once. */
+    val transitionSeconds: Float get() = 0f
+
+    /**
+     * Draws a moment between the idle pose, [weight] 0, and [animation], [weight] 1.
+     * Called instead of [draw] only while the weight is below 1. By default there is nothing in between.
+     */
+    fun drawTransition(
+        scope: KitDrawScope,
+        center: Offset,
+        sidePx: Float,
+        direction: DirectionWay,
+        animation: CharacterAnimation,
+        progress: Float,
+        weight: Float
+    ) = draw(scope, center, sidePx, direction, 0, animation, progress)
 }

@@ -26,7 +26,7 @@ Control KiT the robot cat on a meadow with sandy shores and water.
 - The demo runs full screen. The top-left corner shows the control mode, keys and FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) draws the cat with curves and gradients.
-The paws, tail and head move while walking. When the cat is idle, the engine caches the frame.
+At rest the cat sits and the engine caches the frame. To walk, it stands up on four paws, see [below](#four-legged-characters).
 All tiles are walkable, including water. To add your own character, implement CharacterArt,
 create a subclass of BaseCharacter and return the art from artOf.
 
@@ -88,6 +88,32 @@ val robot = RobotArt().toAtlasArt()
 [HumanoidKitArt.kt](sample/src/desktopMain/kotlin/HumanoidKitArt.kt) is a complete example: KiT with a two-legged body.
 The bodies in the demo are listed in `KIT_CATS` in [KitCat.kt](sample/src/desktopMain/kotlin/KitCat.kt). A new entry there appears
 under the button by itself. It takes any CharacterArt, so it does not need this skeleton.
+
+### Four-legged characters
+
+[QuadrupedArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/QuadrupedArt.kt) does the same for four legs.
+KitArt is a complete example. Draw the body, the head, a leg and, if needed, a tail and a shadow.
+
+- QuadrupedSkeleton gives every joint as a place on the body: `forward`, `up` and `out`. All eight views are computed from it.
+- QuadrupedMotion sets the stride, the time a paw stays on the ground and the height of the step.
+- `cyclesPerSecond(speed, scale)` is the pace at which the paws do not slide. Use it to count the phase of the walk.
+- `pose.walk` goes from 0 at rest to 1 in a walk. KitArt uses it to move from the sitting pose to the four paws.
+
+A smooth start and stop needs the weight of the animation. AnimationController counts it together with the phase:
+
+```kotlin
+private val animation = AnimationController()
+
+// In update
+animation.update(art, player.isMoving, deltaTime) { animation, seconds -> /* phase from 0 to 1 */ }
+
+override fun animationOf(character: CharacterInt) = animation.animation
+override fun animationProgressOf(character: CharacterInt) = animation.progress
+override fun animationWeightOf(character: CharacterInt) = animation.weight
+```
+
+The character moves at once and stands up on the way. Any CharacterArt can have such a change: set `transitionSeconds`
+and implement `drawTransition`. Art prepared by `toAtlasArt` switches at once.
 
 ### Graphics memory
 
@@ -162,6 +188,7 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Eight facing directions and sprite sheets with mirrored views.
 - [x] Sprite cache with a memory limit.
 - [x] Skeleton with idle and walk for two-legged vector characters.
+- [x] Skeleton for four-legged vector characters with a smooth start and stop.
 - [x] Standalone Gradle build and a Desktop sample.
 
 ### Next tasks
@@ -231,7 +258,7 @@ The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The d
 - Демо открывается на весь экран. В левом верхнем углу видны режим управления, клавиши и FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) рисует кота кривыми и градиентами.
-При ходьбе двигаются лапы, хвост и голова. В покое движок кэширует кадр.
+В покое кот сидит, и движок кэширует кадр. Для ходьбы он встаёт на четыре лапы, см. [ниже](#четвероногие-персонажи).
 Все клетки проходимы, включая воду. Для своего персонажа реализуйте CharacterArt,
 создайте наследника BaseCharacter и верните рисунок из artOf.
 
@@ -293,6 +320,32 @@ val robot = RobotArt().toAtlasArt()
 Полный пример — [HumanoidKitArt.kt](sample/src/desktopMain/kotlin/HumanoidKitArt.kt), KiT с двуногим телом.
 Тела для демо перечислены в `KIT_CATS` в файле [KitCat.kt](sample/src/desktopMain/kotlin/KitCat.kt). Новая запись сама появляется
 под кнопкой. Подойдёт любой CharacterArt, этот скелет не обязателен.
+
+### Четвероногие персонажи
+
+[QuadrupedArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/QuadrupedArt.kt) делает то же самое для четырёх ног.
+Полный пример — KitArt. Нарисуйте тело, голову, ногу и, если нужно, хвост и тень.
+
+- QuadrupedSkeleton задаёт каждый сустав местом на теле: `forward` вперёд, `up` вверх, `out` вбок. Все восемь видов считаются из него.
+- QuadrupedMotion задаёт длину шага, время лапы на земле и высоту шага.
+- `cyclesPerSecond(speed, scale)` даёт темп, при котором лапы не скользят. Считайте по нему фазу ходьбы.
+- `pose.walk` меняется от 0 в покое до 1 при ходьбе. KitArt по нему переходит из сидячей позы на четыре лапы.
+
+Для плавного начала и остановки нужен вес анимации. Его вместе с фазой считает AnimationController:
+
+```kotlin
+private val animation = AnimationController()
+
+// В update
+animation.update(art, player.isMoving, deltaTime) { animation, seconds -> /* фаза от 0 до 1 */ }
+
+override fun animationOf(character: CharacterInt) = animation.animation
+override fun animationProgressOf(character: CharacterInt) = animation.progress
+override fun animationWeightOf(character: CharacterInt) = animation.weight
+```
+
+Персонаж трогается сразу и встаёт на ходу. Такой переход может быть у любого CharacterArt: задайте `transitionSeconds`
+и реализуйте `drawTransition`. Рисунок после `toAtlasArt` переключается мгновенно.
 
 ### Память графики
 
@@ -367,6 +420,7 @@ git apply ../willbearer.patch
 - [x] Восемь направлений взгляда и листы спрайтов с отражением видов.
 - [x] Кэш спрайтов с лимитом памяти.
 - [x] Скелет с покоем и ходьбой для двуногих векторных персонажей.
+- [x] Скелет для четвероногих векторных персонажей с плавным началом и остановкой.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
 ### Ближайшие задачи

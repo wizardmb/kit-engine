@@ -40,9 +40,14 @@ internal class KitCat(
     val next: KitCat get() = KIT_CATS[(KIT_CATS.indexOf(this) + 1) % KIT_CATS.size]
 }
 
+/** Tiles per second. */
+internal const val CAT_SPEED = 4f
+
 /** The button goes through these cats in a circle. To add another one, add it here. */
 internal val KIT_CATS = listOf(
-    KitCat("Classic", KitArt, 1.65f) { animation, seconds -> if (animation == WALK) seconds * 2f % 1f else 0f },
+    KitCat("Classic", KitArt, 1.65f) { animation, seconds ->
+        if (animation == WALK) seconds * KitArt.cyclesPerSecond(CAT_SPEED, 1.65f) % 1f else 0f
+    },
     KitCat(
         "Humanoid",
         HumanoidKitArt().toAtlasArt(

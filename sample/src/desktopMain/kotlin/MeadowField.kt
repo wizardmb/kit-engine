@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.witerius.kit.engine.animation.CharacterAnimation
+import com.witerius.kit.engine.animation.AnimationController
 import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
 import com.witerius.kit.engine.debug.PerformanceOverlay
@@ -27,7 +27,7 @@ import com.witerius.kit.engine.world.GameWorld
 
 private object RobotCat : BaseCharacterType
 
-internal class Kit : BaseCharacter(WorldPosition(-4.5f, .5f), DirectionWay.DOWN, 4f) {
+internal class Kit : BaseCharacter(WorldPosition(-4.5f, .5f), DirectionWay.DOWN, CAT_SPEED) {
     override val type: BaseCharacterType = RobotCat
     override var skin by mutableStateOf(KIT_CATS.first())
     override val level = 1
@@ -41,19 +41,15 @@ internal class Meadow : GameWorld {
 }
 
 internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
-    private var phase by mutableFloatStateOf(0f)
-    private var animation = CharacterAnimation.IDLE
-    private var seconds = 0f
+    private val animation = AnimationController()
 
     override val cellSize = 76.dp
 
     override fun terrainPixelsPerTile(viewport: Viewport) = terrainResolution(viewport.cellSize)
 
     override fun update(deltaTime: Float) {
-        val current = animationOf(world.player)
-        seconds = if (current == animation) seconds + deltaTime else deltaTime
-        animation = current
-        phase = world.player.skin.progressAt(current, seconds)
+        val cat = world.player.skin
+        animation.update(cat.art, world.player.isMoving, deltaTime, cat.progressAt)
         monitor.totalObjects = 1
     }
 
@@ -66,10 +62,11 @@ internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
 
     override fun artOf(character: CharacterInt) = world.player.skin.art
 
-    override fun animationOf(character: CharacterInt) =
-        if (world.player.isMoving) CharacterAnimation.WALK else CharacterAnimation.IDLE
+    override fun animationOf(character: CharacterInt) = animation.animation
 
-    override fun animationProgressOf(character: CharacterInt) = phase
+    override fun animationProgressOf(character: CharacterInt) = animation.progress
+
+    override fun animationWeightOf(character: CharacterInt) = animation.weight
 
     @Composable
     override fun BoxScope.Hud() {

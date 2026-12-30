@@ -81,6 +81,9 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     /** Animation phase from 0 to 1. The idle frame at phase 0 comes from the cache. */
     protected open fun animationProgressOf(character: CharacterInt): Float = 0f
 
+    /** From 0, the idle pose, to 1, [animationOf] alone. AnimationController counts it for smooth starts and stops. */
+    protected open fun animationWeightOf(character: CharacterInt): Float = 1f
+
     /** Holds character graphics. To change the memory limit, set limitBytes before the field opens. */
     protected open val spriteCache: SpriteCache get() = SpriteCache.shared
 
@@ -154,7 +157,8 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     progress = animationProgressOf(character),
                     batch = spriteBatch,
                     viewport = viewport,
-                    cache = cache
+                    cache = cache,
+                    weight = animationWeightOf(character)
                 )
             }
             spriteBatch.flush(this)
