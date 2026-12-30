@@ -150,6 +150,18 @@ class SpriteCacheTest {
     }
 
     @Test
+    fun clipLargerThanAPageTakesOnlyTheSpaceItNeeds() {
+        val cache = cache(256)
+        // 40 cells of 512 pixels are 40 MB: two full pages of 16 MB and a half of the third.
+        val art = AtlasArt(mapOf(IDLE to AtlasClip(512, views, 8, 6f) { cell ->
+            render(cell * 8, cell * 5) { drawRect(colorOf(0)) }
+        }), cache = cache)
+        levels(cache, listOf(art), 400f, 4)
+        assertEquals(listOf<Color?>(colorOf(0)), frame(cache, listOf(art), 400f))
+        assertEquals(48 * mb, cache.usedBytes)
+    }
+
+    @Test
     fun sharpArtYieldsWhenItAloneDoesNotFit() {
         val cache = cache(32)
         val arts = List(10) { species(it, cache, keepSharp = true) }

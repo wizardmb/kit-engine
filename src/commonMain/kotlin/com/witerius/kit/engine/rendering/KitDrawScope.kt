@@ -1,6 +1,7 @@
 package com.witerius.kit.engine.rendering
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -30,4 +31,7 @@ interface KitDrawScope {
     fun scale(scaleX: Float, scaleY: Float, pivot: Offset, block: KitDrawScope.() -> Unit)
     fun scale(scale: Float, pivot: Offset, block: KitDrawScope.() -> Unit) =
         scale(scale, scale, pivot, block)
+
+    /** Draws [block] as one semi-transparent picture. Everything it draws must stay within [bounds]. */
+    fun fade(alpha: Float, bounds: Rect, block: KitDrawScope.() -> Unit)
 }

@@ -56,6 +56,33 @@ AtlasClip(cellSize = 256, views, frameCount = 8, framesPerSecond = 12f) { decode
 vectorArt.toAtlasClip(CharacterAnimation.WALK, views, frameCount = 8, framesPerSecond = 12f)
 ```
 
+### Characters with a skeleton
+
+A character does not need a picture for every frame. [HumanoidArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/HumanoidArt.kt)
+takes separate vector parts and moves them itself: breathing, walking, eight directions, the order of the parts.
+Draw one arm and one leg, the left ones in the front view. The right ones are mirrored.
+
+```kotlin
+class RobotArt : HumanoidArt(HumanoidSkeleton(shoulder = Offset(180f, 170f), hand = Offset(150f, 300f))) {
+    private val foot = VectorDrawing { path("M184 424L218 427L222 469L158 469Z", fill = brass, line = ink, width = 3f) }
+
+    override fun KitDrawScope.drawLeg(pose: HumanoidPose, side: HumanoidPose.Side) {
+        stretched(from = drawnHip, to = drawnKnee, side.hip, side.knee) { draw(thigh) }
+        stretched(from = drawnKnee, to = drawnAnkle, side.knee, side.ankle) { draw(shin) }
+        pinned(from = drawnAnkle, to = side.ankle, side.footRotation, side.footFlip) { draw(foot) }
+    }
+    // drawArm, drawTorso, drawHead and, if needed, drawBack and drawGround for a shadow
+}
+
+val robot = RobotArt().toAtlasArt()
+```
+
+- `stretched` attaches a part to a bone, `pinned` to a single joint. The first points are where the joints are in the drawing.
+- HumanoidSkeleton sets the proportions, HumanoidMotion the strength of the stride, arm swing and breathing.
+  The movement scales with the length of the arms and legs.
+- `pose.isBack`, `pose.isProfile` and `pose.turn` tell which side of the body and head to draw.
+- `toAtlasArt` prepares the frames in the background, so a crowd costs as much as one made of files.
+
 ### Graphics memory
 
 [SpriteCache](src/commonMain/kotlin/com/witerius/kit/engine/rendering/SpriteCache.kt) holds character graphics
@@ -128,6 +155,7 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Descriptions of mass, height, walkability and movement types.
 - [x] Eight facing directions and sprite sheets with mirrored views.
 - [x] Sprite cache with a memory limit.
+- [x] Skeleton with idle and walk for two-legged vector characters.
 - [x] Standalone Gradle build and a Desktop sample.
 
 ### Next tasks
@@ -227,6 +255,33 @@ AtlasClip(cellSize = 256, views, frameCount = 8, framesPerSecond = 12f) { decode
 vectorArt.toAtlasClip(CharacterAnimation.WALK, views, frameCount = 8, framesPerSecond = 12f)
 ```
 
+### Персонажи со скелетом
+
+Рисовать каждый кадр не нужно. [HumanoidArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/HumanoidArt.kt)
+берёт отдельные векторные детали и сам двигает их: дыхание, ходьба, восемь направлений, порядок деталей.
+Нарисуйте одну руку и одну ногу, левые на виде спереди. Правые получаются отражением.
+
+```kotlin
+class RobotArt : HumanoidArt(HumanoidSkeleton(shoulder = Offset(180f, 170f), hand = Offset(150f, 300f))) {
+    private val foot = VectorDrawing { path("M184 424L218 427L222 469L158 469Z", fill = brass, line = ink, width = 3f) }
+
+    override fun KitDrawScope.drawLeg(pose: HumanoidPose, side: HumanoidPose.Side) {
+        stretched(from = drawnHip, to = drawnKnee, side.hip, side.knee) { draw(thigh) }
+        stretched(from = drawnKnee, to = drawnAnkle, side.knee, side.ankle) { draw(shin) }
+        pinned(from = drawnAnkle, to = side.ankle, side.footRotation, side.footFlip) { draw(foot) }
+    }
+    // drawArm, drawTorso, drawHead и, если нужно, drawBack и drawGround для тени
+}
+
+val robot = RobotArt().toAtlasArt()
+```
+
+- `stretched` крепит деталь к кости, `pinned` к одному суставу. Первые точки показывают, где суставы на рисунке.
+- HumanoidSkeleton задаёт пропорции, HumanoidMotion силу шага, взмаха рук и дыхания.
+  Размах движений сам подстраивается под длину рук и ног.
+- `pose.isBack`, `pose.isProfile` и `pose.turn` подсказывают, с какой стороны рисовать тело и голову.
+- `toAtlasArt` готовит кадры в фоне, поэтому толпа стоит столько же, сколько из файлов.
+
 ### Память графики
 
 [SpriteCache](src/commonMain/kotlin/com/witerius/kit/engine/rendering/SpriteCache.kt) держит графику персонажей
@@ -299,6 +354,7 @@ git apply ../willbearer.patch
 - [x] Описание массы, высоты, проходимости и типов перемещения.
 - [x] Восемь направлений взгляда и листы спрайтов с отражением видов.
 - [x] Кэш спрайтов с лимитом памяти.
+- [x] Скелет с покоем и ходьбой для двуногих векторных персонажей.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
 ### Ближайшие задачи

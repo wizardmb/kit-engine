@@ -97,6 +97,9 @@ internal class SpritePage {
             return block
         }
 
+        /** How many cells of size [block] an empty page holds. */
+        fun capacity(block: Int) = (SIDE / block) * (SIDE / block)
+
         private fun orderOf(block: Int) = (block / MIN_BLOCK).countTrailingZeroBits()
     }
 }

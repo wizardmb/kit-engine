@@ -284,7 +284,11 @@ class SpriteCache(
         val cells = ArrayList<Pair<SpritePage, IntOffset>>(count)
         // Every changed page is uploaded whole, so a clip should touch as few of them as possible:
         // the fullest page with room for all cells, then a new page, then what is left after evictions.
-        while (pages.none { it.roomFor(block) >= count } && (pages.size < pageLimit || pages.sumOf { it.roomFor(block) } < count)) {
+        // A clip larger than a page takes only as many pages as its cells need.
+        val run = minOf(count, SpritePage.capacity(block))
+        while (pages.sumOf { it.roomFor(block) } < count ||
+            pages.size < pageLimit && pages.none { it.roomFor(block) >= run }
+        ) {
             if (pages.size < pageLimit) pages += SpritePage()
             else if (!evictOldest()) return null
         }

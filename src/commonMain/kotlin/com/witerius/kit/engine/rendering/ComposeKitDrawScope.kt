@@ -1,10 +1,12 @@
 package com.witerius.kit.engine.rendering
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
@@ -49,4 +51,11 @@ private class ComposeKitDrawScope(private val target: DrawScope) : KitDrawScope 
 
     override fun scale(scaleX: Float, scaleY: Float, pivot: Offset, block: KitDrawScope.() -> Unit) =
         target.scale(scaleX, scaleY, pivot) { block(this@ComposeKitDrawScope) }
+
+    override fun fade(alpha: Float, bounds: Rect, block: KitDrawScope.() -> Unit) {
+        val canvas = target.drawContext.canvas
+        canvas.saveLayer(bounds, Paint().apply { this.alpha = alpha.coerceIn(0f, 1f) })
+        block(this)
+        canvas.restore()
+    }
 }

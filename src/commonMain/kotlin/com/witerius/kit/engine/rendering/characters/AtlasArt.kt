@@ -126,6 +126,28 @@ fun CharacterArt.toAtlasClip(
     sheet
 }
 
+/** Rows that cover all eight directions: the right views are mirrored left ones. */
+val LEFT_VIEWS: List<DirectionWay> = listOf(
+    DirectionWay.DOWN, DirectionWay.TOP, DirectionWay.LEFT, DirectionWay.DOWN_LEFT, DirectionWay.TOP_LEFT
+)
+
+/** Idle and walk clips of vector art, ready for the game. See [toAtlasClip] and [AtlasArt]. */
+fun CharacterArt.toAtlasArt(
+    rows: List<DirectionWay> = LEFT_VIEWS,
+    frameCount: Int = 8,
+    idleFramesPerSecond: Float = 6f,
+    walkFramesPerSecond: Float = 12f,
+    cellSize: Int = 512,
+    keepSharp: Boolean = false,
+    cache: SpriteCache = SpriteCache.shared
+): AtlasArt = AtlasArt(
+    mapOf(
+        CharacterAnimation.IDLE to toAtlasClip(CharacterAnimation.IDLE, rows, frameCount, idleFramesPerSecond, cellSize),
+        CharacterAnimation.WALK to toAtlasClip(CharacterAnimation.WALK, rows, frameCount, walkFramesPerSecond, cellSize)
+    ),
+    keepSharp, cache
+)
+
 /**
  * Character art made of sprite sheets. Every animation, not only the idle frame, goes through [SpriteBatch].
  *
