@@ -145,7 +145,7 @@ internal abstract class SegmentedKitArt(
     override fun KitDrawScope.drawWing(pose: BodyPose, wing: BodyPose.Part) {
         // A membrane between the bones and the side of the body.
         val back = pose.offset(BodyPoint(forward = -46f, up = -34f))
-        val (root, wrist, tip) = wing.points
+        val [root, wrist, tip] = wing.points
         val membrane = Path().apply {
             moveTo(root.x, root.y)
             lineTo(wrist.x, wrist.y)
@@ -186,7 +186,7 @@ internal abstract class SegmentedKitArt(
         for (side in listOf(1f, -1f)) {
             val eye = BodyPoint(.86f, .06f, .48f * side)
             if (pose.nearness(eye) <= .05f) continue
-            for ((size, color) in listOf(1.45f to NIGHT, 1f to Color.White)) {
+            for ([size, color] in listOf(1.45f to NIGHT, 1f to Color.White)) {
                 val outline = Path()
                 for (i in 0 until EYE_POINTS) {
                     val angle = i * 2f * PI.toFloat() / EYE_POINTS

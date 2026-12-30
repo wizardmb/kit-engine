@@ -43,7 +43,7 @@ class QuadrupedArtTest {
     @Test
     fun pawsOnTheGroundDoNotSlideInAnyDirection() {
         val part = .05f
-        for ((view, way) in ways) for (isFront in listOf(true, false)) for (isLeft in listOf(true, false)) {
+        for ([view, way] in ways) for (isFront in listOf(true, false)) for (isLeft in listOf(true, false)) {
             // Diagonal legs step together, the other two half a cycle later.
             val start = if (isFront == isLeft) .1f else .6f
             val before = pose(view, start).leg(isFront, isLeft)
@@ -60,8 +60,8 @@ class QuadrupedArtTest {
         fun legs(view: DirectionWay, progress: Float) = QuadrupedPose(skeleton, heavy, view, progress, 1f).legs
         // The hind paw of a side lands first, then the front one.
         val landing = mapOf((true to true) to 0f, (false to false) to .25f, (true to false) to .5f, (false to true) to .75f)
-        for ((view, way) in ways) {
-            for ((leg, start) in landing) {
+        for ([view, way] in ways) {
+            for ([leg, start] in landing) {
                 fun at(progress: Float) = legs(view, progress).single { (it.isFront to it.isLeft) == leg }
                 assertTrue(at(start - .05f).lift > 0f, "$view $leg lands too early")
                 val before = at(start + .05f)
@@ -106,7 +106,7 @@ class QuadrupedArtTest {
 
     @Test
     fun bodyAndPawsPointWhereTheCharacterGoes() {
-        for ((view, way) in ways) {
+        for ([view, way] in ways) {
             val pose = pose(view, 0f, walk = 0f)
             assertNear(way, pose.travel, "$view travel")
             fun Offset.along() = x * way.x + y * way.y

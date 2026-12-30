@@ -287,17 +287,17 @@ class SpriteCacheTest {
             if (random.nextBoolean() && page.roomFor(block) > 0) {
                 val position = page.allocate(block)
                 assertEquals(IntOffset(position.x / block * block, position.y / block * block), position)
-                assertTrue(used.none { (other, side) ->
+                assertTrue(used.none { [other, side] ->
                     position.x < other.x + side && other.x < position.x + block &&
                             position.y < other.y + side && other.y < position.y + block
                 })
                 used += position to block
             } else if (used.isNotEmpty()) {
-                val (position, side) = used.removeAt(random.nextInt(used.size))
+                val [position, side] = used.removeAt(random.nextInt(used.size))
                 page.free(position, side)
             }
         }
-        used.forEach { (position, side) -> page.free(position, side) }
+        used.forEach { [position, side] -> page.free(position, side) }
         assertEquals(1, page.roomFor(SpritePage.SIDE))
     }
 }
