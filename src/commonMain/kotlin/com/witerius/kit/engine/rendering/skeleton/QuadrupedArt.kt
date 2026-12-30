@@ -14,6 +14,9 @@ import com.witerius.kit.engine.rendering.characters.toAtlasArt
  * At rest the character stands on its four legs. For another resting pose, such as sitting, move the parts there
  * while [QuadrupedPose.walk] goes to 0. The change takes [transitionSeconds].
  *
+ * If the stance is drawn by hand for every view and does not match the computed joints, move the drawn joints by
+ * [QuadrupedPose.shift], [QuadrupedPose.Leg.kneeMove] and [QuadrupedPose.Leg.pawMove].
+ *
  * [toAtlasArt] works too, but prepared frames have no transitions: the character starts and stops at once.
  * Do not change any state while drawing.
  */
@@ -31,6 +34,18 @@ abstract class QuadrupedArt(
 
     /** Drawn behind the body, and over it when the character is seen from behind. */
     protected open fun KitDrawScope.drawTail(pose: QuadrupedPose) {}
+
+    /** Where the head is among the other parts. By default it is over all of them. */
+    protected open fun headLayer(pose: QuadrupedPose) = HeadLayer.OVER_ALL
+
+    protected enum class HeadLayer {
+        /** Under everything except the shadow, for a head hidden by the body in the views from behind. */
+        BEHIND_BODY,
+
+        /** Over the body, under the legs nearest to the viewer. */
+        UNDER_NEAR_LEGS,
+        OVER_ALL
+    }
 
     /** The shadow, under all parts. */
     protected open fun KitDrawScope.drawGround(pose: QuadrupedPose) {}
@@ -71,12 +86,15 @@ abstract class QuadrupedArt(
     }
 
     private fun KitDrawScope.drawPose(pose: QuadrupedPose) {
+        val headLayer = headLayer(pose)
         drawGround(pose)
+        if (headLayer == HeadLayer.BEHIND_BODY) drawHead(pose)
         if (!pose.isBack) drawTail(pose)
         for (leg in pose.legs) if (!leg.isNear) drawLeg(pose, leg)
         drawBody(pose)
+        if (headLayer == HeadLayer.UNDER_NEAR_LEGS) drawHead(pose)
         for (leg in pose.legs) if (leg.isNear) drawLeg(pose, leg)
         if (pose.isBack) drawTail(pose)
-        drawHead(pose)
+        if (headLayer == HeadLayer.OVER_ALL) drawHead(pose)
     }
 }

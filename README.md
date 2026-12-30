@@ -98,6 +98,9 @@ KitArt is a complete example. Draw the body, the head, a leg and, if needed, a t
 - QuadrupedMotion sets the stride, the time a paw stays on the ground and the height of the step.
 - `cyclesPerSecond(speed, scale)` is the pace at which the paws do not slide. Use it to count the phase of the walk.
 - `pose.walk` goes from 0 at rest to 1 in a walk. KitArt uses it to move from the sitting pose to the four paws.
+- For a heavy animal set `hindDelay = 0.25` and `contact` above 0.6: the paws land one by one instead of in pairs.
+- If the stance is drawn separately for every view, move the drawn joints by `leg.pawMove`, `leg.kneeMove` and `pose.shift`.
+  `headLayer` puts the head behind the body or under the near legs.
 
 A smooth start and stop needs the weight of the animation. AnimationController counts it together with the phase:
 
@@ -330,6 +333,9 @@ val robot = RobotArt().toAtlasArt()
 - QuadrupedMotion задаёт длину шага, время лапы на земле и высоту шага.
 - `cyclesPerSecond(speed, scale)` даёт темп, при котором лапы не скользят. Считайте по нему фазу ходьбы.
 - `pose.walk` меняется от 0 в покое до 1 при ходьбе. KitArt по нему переходит из сидячей позы на четыре лапы.
+- Для тяжёлого зверя задайте `hindDelay = 0.25` и `contact` больше 0.6: лапы опускаются по одной, а не парами.
+- Если стойка нарисована отдельно для каждого вида, двигайте нарисованные суставы на `leg.pawMove`, `leg.kneeMove` и `pose.shift`.
+  `headLayer` ставит голову за тело или под ближние лапы.
 
 Для плавного начала и остановки нужен вес анимации. Его вместе с фазой считает AnimationController:
 

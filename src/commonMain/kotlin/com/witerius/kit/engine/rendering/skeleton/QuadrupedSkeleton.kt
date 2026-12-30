@@ -39,19 +39,24 @@ class QuadrupedSkeleton(
 }
 
 /**
- * The trot of a four-legged character: diagonal legs step together. Distances are in the units of the drawing.
+ * The gait of a four-legged character. By default it trots: diagonal legs step together. For a heavy walk with
+ * at least two paws always on the ground set [hindDelay] to 0.25 and [contact] to 0.6 or more.
+ * Distances are in the units of the drawing.
  *
  * @param stride how far a paw moves relative to the body while it is on the ground
  * @param contact share of the cycle a paw spends on the ground. Below 0.5 the character runs: between the steps
  * all four paws are in the air
  * @param stepHeight how high a paw is raised
  * @param bounce how high the body jumps
+ * @param hindDelay how much later than the diagonal front paw a hind paw lands, as a share of the cycle.
+ * 0 is a trot, 0.25 is a walk in which the paws land one by one
  */
 class QuadrupedMotion(
     val stride: Float = 110f,
     val contact: Float = .4f,
     val stepHeight: Float = 34f,
-    val bounce: Float = 10f
+    val bounce: Float = 10f,
+    val hindDelay: Float = 0f
 ) {
     init {
         require(contact > 0f && contact < 1f) { "Contact must be between 0 and 1, not $contact" }

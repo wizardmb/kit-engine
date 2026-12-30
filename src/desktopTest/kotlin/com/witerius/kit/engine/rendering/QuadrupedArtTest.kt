@@ -55,6 +55,26 @@ class QuadrupedArtTest {
     }
 
     @Test
+    fun pawsOfAHeavyWalkLandOneByOneAndDoNotSlide() {
+        val heavy = QuadrupedMotion(contact = .68f, hindDelay = .25f)
+        fun legs(view: DirectionWay, progress: Float) = QuadrupedPose(skeleton, heavy, view, progress, 1f).legs
+        // The hind paw of a side lands first, then the front one.
+        val landing = mapOf((true to true) to 0f, (false to false) to .25f, (true to false) to .5f, (false to true) to .75f)
+        for ((view, way) in ways) {
+            for ((leg, start) in landing) {
+                fun at(progress: Float) = legs(view, progress).single { (it.isFront to it.isLeft) == leg }
+                assertTrue(at(start - .05f).lift > 0f, "$view $leg lands too early")
+                val before = at(start + .05f)
+                val after = at(start + .15f)
+                assertEquals(0f, before.lift, "$view $leg lands too late")
+                assertNear(before.paw - way * (heavy.cycleLength * .1f), after.paw, "$view $leg")
+                assertNear(before.pawMove - after.pawMove, before.paw - after.paw, "$view $leg move")
+            }
+            for (step in 0..99) assertTrue(legs(view, step / 100f).count { it.lift == 0f } >= 2, "$view falls at $step")
+        }
+    }
+
+    @Test
     fun walkIsASmoothLoop() {
         for (view in DirectionWay.entries) {
             var previous = pose(view, 0f)

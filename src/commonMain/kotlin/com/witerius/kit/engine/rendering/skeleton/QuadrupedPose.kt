@@ -73,9 +73,9 @@ class QuadrupedPose(
     /** All four legs from the farthest to the nearest one. */
     val legs: List<Leg> = listOf(
         Leg(progress, isFront = true, isLeft = true),
-        Leg(progress, isFront = false, isLeft = false),
+        Leg(progress - motion.hindDelay, isFront = false, isLeft = false),
         Leg(progress + .5f, isFront = true, isLeft = false),
-        Leg(progress + .5f, isFront = false, isLeft = true)
+        Leg(progress + .5f - motion.hindDelay, isFront = false, isLeft = true)
     ).sortedBy { it.groundY }
 
     /** @param isLeft true for the legs on the character's own left side */
@@ -103,6 +103,15 @@ class QuadrupedPose(
         } else {
             -cos(air * PI.toFloat())
         }
+
+        /**
+         * How far the paw is from its place at rest. If every view has its own drawn stance, add this and [kneeMove]
+         * to the drawn joints instead of using [paw] and [knee]: the paws will not slide either.
+         */
+        val pawMove get() = paw - stand
+
+        /** How far the knee is from its place at rest. The top of the leg moves by [shift]. */
+        val kneeMove get() = knee - place(joints.knee, isLeft)
 
         val top = place(joints.top, isLeft) + shift
         val paw = stand + travel * (swing * motion.stride / 2f) - Offset(0f, lift * motion.stepHeight)
