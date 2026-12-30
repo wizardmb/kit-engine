@@ -118,6 +118,43 @@ override fun animationWeightOf(character: CharacterInt) = animation.weight
 The character moves at once and stands up on the way. Any CharacterArt can have such a change: set `transitionSeconds`
 and implement `drawTransition`. Art prepared by `toAtlasArt` switches at once.
 
+### Characters of any shape
+
+[BodyArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/BodyArt.kt) is for everyone else: snakes, insects, birds, a ball.
+The body is a list of segments, as many as needed. Each may have up to four legs, arms, wings, tails and heads, or none.
+
+```kotlin
+class BeetleArt : BodyArt(
+    BodySkeleton(
+        List(3) { i ->
+            BodySegment(
+                BodyPoint(forward = 78f - 78f * i, up = 92f),
+                legs = BodyPart(BodyPoint(0f, 86f, 30f), BodyPoint(6f, 84f, 74f), BodyPoint(0f, 0f, 88f)).pair(),
+                heads = if (i == 0) listOf(BodyPart(BodyPoint(48f, 142f))) else emptyList()
+            )
+        }
+    ),
+    Locomotion.Walk(stride = 84f)
+) {
+    override fun KitDrawScope.drawSegment(pose: BodyPose, segment: BodyPose.Segment) = drawCircle(brown, 54f, segment.center)
+    override fun KitDrawScope.drawHead(pose: BodyPose, head: BodyPose.Part) = drawCircle(brown, 58f, head.tip)
+    override fun KitDrawScope.drawLeg(pose: BodyPose, leg: BodyPose.Part) =
+        leg.points.zipWithNext().forEach { (from, to) -> stretched(drawnTop, drawnEnd, from, to) { draw(shin) } }
+}
+
+val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
+```
+
+- Joints are places on the body: `forward` and `out` from the middle of the segment, `up` from the ground. `pair()` adds the other side.
+- The parts do not tell how a character moves, so choose a [Locomotion](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/Locomotion.kt): `Walk`, `Crawl`, `Fly`, `Jump` or `Roll`.
+- The engine computes the eight views, draws the pieces from the farthest to the nearest one and swings the parts.
+- `toAtlas` picks the pace at which the character does not slide. A fifth leg on a segment or a walk without legs is an error.
+- `pose.offset` and `pose.nearness` place eyes and spots on a round body and tell whether they are visible.
+- For a long low body set `tilt = 0.6f`, otherwise it looks squeezed from the front.
+
+One art has one way to move. A bird that walks and flies needs two arts with the same skeleton.
+[SegmentedKitArt.kt](sample/src/desktopMain/kotlin/SegmentedKitArt.kt) has five examples for the demo.
+
 ### Graphics memory
 
 [SpriteCache](src/commonMain/kotlin/com/witerius/kit/engine/rendering/SpriteCache.kt) holds character graphics
@@ -192,6 +229,7 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Sprite cache with a memory limit.
 - [x] Skeleton with idle and walk for two-legged vector characters.
 - [x] Skeleton for four-legged vector characters with a smooth start and stop.
+- [x] Skeleton of segments for characters of any shape: walking, crawling, flying, jumping, rolling.
 - [x] Standalone Gradle build and a Desktop sample.
 
 ### Next tasks
@@ -353,6 +391,43 @@ override fun animationWeightOf(character: CharacterInt) = animation.weight
 Персонаж трогается сразу и встаёт на ходу. Такой переход может быть у любого CharacterArt: задайте `transitionSeconds`
 и реализуйте `drawTransition`. Рисунок после `toAtlasArt` переключается мгновенно.
 
+### Персонажи любой формы
+
+[BodyArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/BodyArt.kt) нужен для всех остальных: змей, насекомых, птиц, колобка.
+Туловище состоит из любого числа сегментов. У каждого может быть до четырёх ног, рук, крыльев, хвостов и голов, а может не быть ничего.
+
+```kotlin
+class BeetleArt : BodyArt(
+    BodySkeleton(
+        List(3) { i ->
+            BodySegment(
+                BodyPoint(forward = 78f - 78f * i, up = 92f),
+                legs = BodyPart(BodyPoint(0f, 86f, 30f), BodyPoint(6f, 84f, 74f), BodyPoint(0f, 0f, 88f)).pair(),
+                heads = if (i == 0) listOf(BodyPart(BodyPoint(48f, 142f))) else emptyList()
+            )
+        }
+    ),
+    Locomotion.Walk(stride = 84f)
+) {
+    override fun KitDrawScope.drawSegment(pose: BodyPose, segment: BodyPose.Segment) = drawCircle(brown, 54f, segment.center)
+    override fun KitDrawScope.drawHead(pose: BodyPose, head: BodyPose.Part) = drawCircle(brown, 58f, head.tip)
+    override fun KitDrawScope.drawLeg(pose: BodyPose, leg: BodyPose.Part) =
+        leg.points.zipWithNext().forEach { (from, to) -> stretched(drawnTop, drawnEnd, from, to) { draw(shin) } }
+}
+
+val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
+```
+
+- Суставы задаются местом на теле: `forward` и `out` от середины сегмента, `up` от земли. `pair()` добавляет вторую сторону.
+- По набору частей нельзя понять, как персонаж движется, поэтому выберите [Locomotion](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/Locomotion.kt): `Walk`, `Crawl`, `Fly`, `Jump` или `Roll`.
+- Движок сам считает восемь видов, рисует детали от дальних к ближним и двигает их.
+- `toAtlas` подбирает темп, при котором персонаж не скользит. Пятая нога на сегменте или ходьба без ног вызывают ошибку.
+- `pose.offset` и `pose.nearness` размещают глаза и пятна на круглом теле и говорят, видны ли они.
+- Для длинного низкого тела задайте `tilt = 0.6f`, иначе спереди оно выглядит сплющенным.
+
+У одного рисунка один способ движения. Птице, которая ходит и летает, нужны два рисунка с общим скелетом.
+Пять примеров для демо: [SegmentedKitArt.kt](sample/src/desktopMain/kotlin/SegmentedKitArt.kt).
+
 ### Память графики
 
 [SpriteCache](src/commonMain/kotlin/com/witerius/kit/engine/rendering/SpriteCache.kt) держит графику персонажей
@@ -427,6 +502,7 @@ git apply ../willbearer.patch
 - [x] Кэш спрайтов с лимитом памяти.
 - [x] Скелет с покоем и ходьбой для двуногих векторных персонажей.
 - [x] Скелет для четвероногих векторных персонажей с плавным началом и остановкой.
+- [x] Скелет из сегментов для персонажей любой формы: шаг, ползание, полёт, прыжок, качение.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
 ### Ближайшие задачи

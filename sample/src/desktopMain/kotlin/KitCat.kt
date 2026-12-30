@@ -54,8 +54,16 @@ internal val KIT_CATS = listOf(
             frameCount = HumanoidKitArt.FRAMES, idleFramesPerSecond = 9f, walkFramesPerSecond = HumanoidKitArt.WALK_FPS, keepSharp = true
         ),
         HumanoidKitArt.SCALE
-    )
+    ),
+    segmented("Ball", BallKitArt(), 1.7f),
+    segmented("Snake", SnakeKitArt(), 2.4f),
+    segmented("Six legs", SixLeggedKitArt(), 2.2f),
+    segmented("Flying", FlyingKitArt(), 2.2f),
+    segmented("Jumping", JumpingKitArt(), 2.2f)
 )
+
+private fun segmented(name: String, art: SegmentedKitArt, scale: Float) =
+    KitCat(name, art.toAtlas(CAT_SPEED, scale, frameCount = 16, keepSharp = true), scale)
 
 /** Shows the current cat, a click selects the next one. */
 @Composable
