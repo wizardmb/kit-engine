@@ -166,6 +166,9 @@ class SpriteCache(
         return level
     }
 
+    /** True if [clip] can be drawn right now, at least at some scale. */
+    internal fun isLoaded(clip: AtlasClip) = states[clip]?.levels?.any { it.loaded } == true
+
     /** A cached picture for [key], or null if it does not fit next to the ones already used in this frame. */
     internal fun frameFor(key: Any, width: Int, height: Int, create: () -> ImageBitmap): ImageBitmap? {
         val cached = frames[key] ?: run {

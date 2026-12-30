@@ -197,6 +197,38 @@ class SpriteCacheTest {
     }
 
     @Test
+    fun characterStaysVisibleWhenIdleWasEvictedDuringAWalk() {
+        for (keepSharp in listOf(false, true)) {
+            // One page of 16 MB, and each clip takes 10 MB.
+            val cache = cache(32)
+            fun clip(color: Color) = AtlasClip(256, views, 8, 6f) { cell ->
+                render(cell * 8, cell * 5) { drawRect(color) }
+            }
+            val art = AtlasArt(mapOf(IDLE to clip(Color.Red), WALK to clip(Color.Blue)), keepSharp, cache)
+            fun pixel(animation: CharacterAnimation) = render(1, 1) {
+                cache.beginFrame()
+                batch.begin()
+                art.draw(this, batch, Offset.Zero, 200f, DOWN, 0, animation, 0f)
+                batch.flush(this)
+            }.toPixelMap()[0, 0]
+            repeat(5) { pixel(IDLE) }
+            // Other characters come and go during the walk and take the space of the idle clip.
+            val passersby = List(6) { species(it, cache) }
+            repeat(240) {
+                assertEquals(1f, pixel(WALK).alpha, "walk, frame $it, sharp $keepSharp")
+                render(1, 1) {
+                    batch.begin()
+                    passersby[it / 40].draw(this, batch, Offset.Zero, 100f, DOWN, 0, IDLE, 0f)
+                    batch.flush(this)
+                }
+            }
+            assertEquals(Color.Blue, pixel(WALK))
+            repeat(20) { assertEquals(1f, pixel(IDLE).alpha, "stop, frame $it, sharp $keepSharp") }
+            assertEquals(Color.Red, pixel(IDLE))
+        }
+    }
+
+    @Test
     fun loadErrorsReachTheGame() {
         val cache = cache(64)
         val art = AtlasArt(mapOf(IDLE to AtlasClip(16, listOf(DOWN), 1, 1f) { error("no file") }), cache = cache)

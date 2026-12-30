@@ -157,7 +157,8 @@ fun CharacterArt.toAtlasArt(
  * A view without its own row uses the mirrored row, so left views also cover the right ones.
  * If that is missing too, a diagonal uses its horizontal view, and anything else uses the first row.
  *
- * @param clips must contain IDLE, which also replaces missing animations and those still being loaded
+ * @param clips must contain IDLE, which also replaces missing animations and those still being loaded.
+ * While IDLE itself is being loaded, any other loaded clip is shown
  * @param keepSharp keep full detail when the cache limit forces other characters to use reduced copies.
  * Meant for the player and a few others
  */
@@ -210,6 +211,8 @@ class AtlasArt(
         val wanted = clips[animation] ?: idle
         val level = cache.levelFor(wanted, side, keepSharp)
             ?: (if (wanted !== idle) cache.levelFor(idle, side, keepSharp) else null)
+            // The idle clip may have been dropped during a long walk. A frame of the walk is better than no character.
+            ?: clips.values.firstOrNull { cache.isLoaded(it) }?.let { cache.levelFor(it, side, keepSharp) }
             ?: return
         val clip = level.clip
         val frame = (frameIndex + floor(progress * clip.frameCount).toInt()).mod(clip.frameCount)

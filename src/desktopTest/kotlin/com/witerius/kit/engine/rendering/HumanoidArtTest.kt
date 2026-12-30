@@ -178,6 +178,22 @@ class HumanoidArtTest {
     }
 
     @Test
+    fun feetPointWhereTheTurnedBodyGoes() {
+        for (view in LEFT_VIEWS) for (animation in CharacterAnimation.entries) for (step in 0..7) {
+            val pose = pose(view, animation, step / 8f)
+            // 1 when the foot points to the left of the finished picture.
+            val left = pose.left.footFlip
+            val right = -pose.right.footFlip
+            val expected = when (view) {
+                DOWN -> 1f to -1f
+                TOP -> -1f to 1f
+                else -> 1f to 1f
+            }
+            assertEquals(expected, left to right, "$view $animation $step")
+        }
+    }
+
+    @Test
     fun groundStaysStillUnderTheFeet() {
         var covered = false
         for (view in LEFT_VIEWS) for (step in 0..7) {

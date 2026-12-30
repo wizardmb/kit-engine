@@ -136,7 +136,8 @@ class HumanoidPose(
                 bend.y + facing * (swing * 9f * motion.stride * leg + raise * .16f)
             )
             footRotation = angle(-turn * lift * 15f * motion.stepHeight)
-            footFlip = if (isProfile) sign else if (isBack) -1f else 1f
+            // Seen from the front or from behind, the feet point outwards. Once the body turns, both point where it goes.
+            footFlip = if (turn > 0f) sign else facing
         }
 
         private val bodyShift get() = Offset(sign * shift.x, shift.y)
