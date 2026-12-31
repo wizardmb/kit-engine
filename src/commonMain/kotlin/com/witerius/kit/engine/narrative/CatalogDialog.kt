@@ -57,12 +57,15 @@ internal fun CatalogDialog(
 ) {
     var editing by remember { mutableStateOf<Editing?>(null) }
     var deleting by remember { mutableStateOf<NarrativeEntry?>(null) }
+    var query by remember { mutableStateOf("") }
 
     Modal(onClose, refocus = editing == null && deleting == null) {
         Window {
             Label(strings.kind(kind), size = 17, bold = true)
-            val entries = state.catalogIn(language).entries(kind)
-            if (entries.isEmpty()) Label(strings.emptyList, color = EditorColors.muted)
+            val all = state.catalogIn(language).entries(kind)
+            val entries = state.search(kind, query, language)
+            if (all.isNotEmpty()) InputField("", query, { query = it }, focused = true, placeholder = strings.search)
+            if (entries.isEmpty()) Label(if (all.isEmpty()) strings.emptyList else strings.nothingFound, color = EditorColors.muted)
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(entries, key = { it.id }) { entry ->
                     val shape = RoundedCornerShape(8.dp)
@@ -80,7 +83,7 @@ internal fun CatalogDialog(
                     }
                 }
             }
-            state.error?.let { Label("${strings.saveFailed}: $it", color = EditorColors.danger) }
+            state.errorText(strings)?.let { Label(it, color = EditorColors.danger) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(strings.create, { editing = Editing(null) })
                 TextButton(strings.close, onClose, primary = true)
@@ -158,7 +161,7 @@ private fun EntryForm(
                     }
                 }
             }
-            state.error?.let { Label("${strings.saveFailed}: $it", color = EditorColors.danger) }
+            state.errorText(strings)?.let { Label(it, color = EditorColors.danger) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(
                     strings.save, { if (state.saveEntry(kind, draft)) onClose() },

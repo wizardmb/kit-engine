@@ -17,7 +17,7 @@ import java.util.Locale
  * NarrativeEditor(folder, onBack, language = settings.languageCode)
  * ```
  * Paths of sprites and screenshots start from [pictures], usually the folder with all resources of the game.
- * A picture from elsewhere is copied into `images` of the narrative.
+ * A picture from elsewhere is copied into the narrative, to the folder of its character, item or location.
  * [arts] are pictures that the game draws with code, see [NarrativeArt].
  */
 @Composable

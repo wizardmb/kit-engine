@@ -33,29 +33,157 @@ class PicturesTest {
         for (typed in listOf("drawable/tripod.png", "drawable\\tripod.png", sprite.path, "\"${sprite.path}\"", " drawable/../drawable/tripod.png ")) {
             if ('\\' in typed && File.separatorChar != '\\') continue
             assertNotNull(files.readPicture(typed), typed)
-            assertEquals("drawable/tripod.png", files.importPicture(typed))
+            assertEquals("drawable/tripod.png", files.picturePath(typed))
         }
         // The author may write the path before the picture is drawn.
-        assertEquals("drawable/later.png", files.importPicture("drawable/later.png"))
-        assertFalse(File(folder, "images").exists())
+        assertEquals("drawable/later.png", files.picturePath("drawable/later.png"))
+        assertTrue(open().saveEntry(NarrativeKind.ITEM, NarrativeEntryData("tripod", sprite.path)))
+        assertEquals("drawable/tripod.png", saved(NarrativeKind.ITEM).picture)
+        assertFalse(File(folder, "items").exists())
+    }
+
+    private fun copies() = NarrativeKind.entries.flatMap { kind ->
+        File(folder, kind.name.lowercase() + "s").walk().filter { it.isFile }.map { it.relativeTo(folder).invariantSeparatorsPath }
+    }.toSet()
+
+    @Test
+    fun entryOwnsItsCopies() {
+        val state = open()
+        val shot = put("desktop/mill.png")
+        val mill = NarrativeEntryData("mill", shot.path, NarrativePictureType.SCREENSHOT).with("ru", NarrativeEntryText("Мельница: старая"))
+        fun save(entry: NarrativeEntryData) = assertTrue(state.saveEntry(NarrativeKind.LOCATION, entry), state.error)
+        save(mill)
+        val name = "Мельница старая_mill"
+        assertEquals(setOf("locations/$name/location_$name.png"), copies())
+        assertEquals("files/narrative/locations/$name/location_$name.png", saved(NarrativeKind.LOCATION).picture)
+
+        // Saving it again changes nothing.
+        save(saved(NarrativeKind.LOCATION))
+        assertEquals(setOf("locations/$name/location_$name.png"), copies())
+
+        // One language gets a copy of its own, first of the common picture and then of another one.
+        val common = saved(NarrativeKind.LOCATION)
+        save(common.with("en", NarrativeEntryText("Mill", picture = common.picture)))
+        val other = put("other/shot.PNG", png(20, 20))
+        save(saved(NarrativeKind.LOCATION).with("en", NarrativeEntryText("Mill", picture = other.path)).copy(picture = other.path))
+        // English is the first language of the game, so its name is in the files now.
+        assertEquals(setOf("locations/Mill_mill/location_Mill_mill.png", "locations/Mill_mill/location_Mill_mill_en.png"), copies())
+        for (picture in listOf("en", "ru").map { saved(NarrativeKind.LOCATION).inLanguage(it).picture }) {
+            assertTrue(assertNotNull(files.readPicture(picture)).contentEquals(other.readBytes()))
+        }
+
+        // Only the case of the name changes, so the folder stays.
+        save(saved(NarrativeKind.LOCATION).let { it.with("en", it.texts.getValue("en").copy(name = "MILL")) })
+        assertNotNull(files.readPicture(saved(NarrativeKind.LOCATION).picture))
+        assertEquals(2, copies().size)
+
+        save(saved(NarrativeKind.LOCATION).copy(picture = "").with("en", NarrativeEntryText("Mill")))
+        assertEquals(emptySet(), copies())
+        assertFalse(File(folder, "locations").exists())
+        save(mill)
+        state.deleteEntry(NarrativeKind.LOCATION, state.catalog.locations.single())
+        assertEquals(emptySet(), copies())
+        assertTrue(shot.isFile && other.isFile, "originals stay")
     }
 
     @Test
-    fun pictureFromElsewhereIsCopied() {
+    fun sameNameWithAnotherPictureReplacesTheCopy() {
         val state = open()
-        val shot = put("desktop/mill.png")
-        val mill = NarrativeEntryData("mill", shot.path, NarrativePictureType.SCREENSHOT)
-        assertTrue(state.saveEntry(NarrativeKind.LOCATION, mill))
-        assertEquals(mill.copy(picture = "files/narrative/images/mill.png"), saved(NarrativeKind.LOCATION))
-        assertTrue(File(resources, "files/narrative/images/mill.png").isFile)
+        val first = put("a/x.png")
+        val second = put("b/x.png", png(20, 20))
+        state.saveEntry(NarrativeKind.ITEM, NarrativeEntryData("key", first.path))
+        val path = saved(NarrativeKind.ITEM).picture
+        assertTrue(state.saveEntry(NarrativeKind.ITEM, NarrativeEntryData("key", second.path)))
+        assertEquals(path, saved(NarrativeKind.ITEM).picture)
+        assertTrue(assertNotNull(files.readPicture(path)).contentEquals(second.readBytes()))
+        // Someone else's file with the same name is not overwritten.
+        state.deleteEntry(NarrativeKind.ITEM, state.catalog.items.single())
+        val foreign = put("resources/files/narrative/items/key/item_key.png", png(30, 30))
+        assertTrue(state.saveEntry(NarrativeKind.ITEM, NarrativeEntryData("key", second.path)))
+        assertEquals(setOf("items/key/item_key.png", "items/key/item_key-2.png"), copies())
+        state.deleteEntry(NarrativeKind.ITEM, state.catalog.items.single())
+        assertTrue(foreign.isFile)
+        assertEquals(setOf("items/key/item_key.png"), copies())
+    }
 
-        assertEquals("files/narrative/images/mill.png", files.importPicture(shot.path), "the same picture is not copied twice")
-        val other = put("other/mill.png", png(20, 20))
-        assertEquals("files/narrative/images/mill-2.png", files.importPicture(other.path))
+    /** Another entry may use the copy if its path was typed by hand. */
+    @Test
+    fun copyInUseIsNotDeleted() {
+        val state = open()
+        state.saveEntry(NarrativeKind.ITEM, NarrativeEntryData("key", put("a/x.png").path))
+        val path = saved(NarrativeKind.ITEM).picture
+        val catalog = File(folder, "catalog.json")
+        catalog.writeText(catalog.readText().replace("\"locations\": []", "\"locations\": [{\"id\": \"mill\", \"picture\": \"$path\", \"texts\": {}}]"))
+        val reopened = open()
+        reopened.deleteEntry(NarrativeKind.ITEM, reopened.catalog.items.single())
+        assertNotNull(files.readPicture(path))
+        // Saving gives the second entry a copy of its own.
+        reopened.saveEntry(NarrativeKind.LOCATION, NarrativeEntryData("mill", path))
+        assertTrue("locations/mill/location_mill.png" in copies())
+    }
 
-        assertFalse(state.saveEntry(NarrativeKind.LOCATION, mill.copy(picture = File(root, "desktop/none.png").path)))
-        assertNotNull(state.error)
-        assertEquals("files/narrative/images/mill.png", saved(NarrativeKind.LOCATION).picture)
+    @Test
+    fun failedSaveKeepsThePictures() {
+        var failure: Throwable? = null
+        val broken = object : NarrativeFiles by files {
+            override fun write(path: String, bytes: ByteArray) {
+                if (path == "catalog.json") failure?.let { throw it }
+                files.write(path, bytes)
+            }
+        }
+        val state = NarrativeEditorState.open(NarrativeStore(broken), "ru")
+        val first = put("a/x.png")
+        val second = put("b/x.png", png(20, 20))
+        assertFalse(state.saveEntry(NarrativeKind.ITEM, NarrativeEntryData("key", File(root, "none.png").path)))
+        assertTrue(state.saveEntry(NarrativeKind.ITEM, NarrativeEntryData("key", first.path)))
+        val before = File(folder, "catalog.json").readText()
+        // This is what happens if the game is built again while it is running.
+        for (error in listOf(java.io.IOException("disk"), NoClassDefFoundError("a/B"))) {
+            failure = error
+            assertFalse(state.saveEntry(NarrativeKind.ITEM, NarrativeEntryData("key", second.path).with("ru", NarrativeEntryText(picture = second.path))))
+            assertEquals(error is Error, NarrativeStrings.English.needsRestart in assertNotNull(state.errorText(NarrativeStrings.English)))
+            assertEquals(before, File(folder, "catalog.json").readText())
+            assertEquals(setOf("items/key/item_key.png"), copies())
+            assertTrue(File(folder, "items/key/item_key.png").readBytes().contentEquals(first.readBytes()))
+        }
+        failure = null
+        assertTrue(state.saveEntry(NarrativeKind.ITEM, NarrativeEntryData("key", second.path)))
+        assertNull(state.errorText(NarrativeStrings.English))
+    }
+
+    /** Copies of all entries used to lie in one folder. */
+    @Test
+    fun oldCopiesMoveToTheirEntries() {
+        open()
+        val shared = put("resources/files/narrative/images/a.png")
+        val unknown = put("resources/files/narrative/images/b.png", png(20, 20))
+        put("resources/files/narrative/catalog.json", """{"characters": [
+            {"id": "a", "picture": "files/narrative/images/a.png", "texts": {"ru": {"name": "Аня"}}},
+            {"id": "b", "picture": "files/narrative/images/a.png", "texts": {"ru": {"picture": "files/narrative/images/gone.png"}}}]}""".encodeToByteArray())
+        val state = open()
+        assertNull(state.error)
+        assertEquals(setOf("characters/Аня_a/character_Аня_a.png", "characters/b/character_b.png"), copies())
+        assertEquals("files/narrative/characters/Аня_a/character_Аня_a.png", state.catalog.characters.first().picture)
+        assertEquals("files/narrative/images/gone.png", state.catalog.characters.last().picture)
+        assertFalse(shared.exists())
+        assertTrue(unknown.isFile, "nobody knows whose it is")
+    }
+
+    @Test
+    fun entriesAreFoundByAnyNameAndId() {
+        val state = open()
+        fun add(id: String, vararg names: Pair<String, String>) =
+            state.saveEntry(NarrativeKind.CHARACTER, NarrativeEntryData(id, texts = names.associate { [code, name] -> code to NarrativeEntryText(name) }))
+        add("npc_big_tripod", "ru" to "Старый треног")
+        add("TRIPOD", "ru" to "Треног", "en" to "Tripod")
+        add("ant", "en" to "Warrior ant")
+        fun find(query: String) = state.search(NarrativeKind.CHARACTER, query, "ru").map { it.id }
+        assertEquals(listOf("TRIPOD", "npc_big_tripod"), find("тре"))
+        assertEquals(listOf("TRIPOD", "npc_big_tripod"), find(" tripod "))
+        assertEquals(listOf("ant"), find("WARRIOR"))
+        assertEquals(3, find("").size)
+        assertEquals(emptyList(), find("zzz"))
+        assertEquals("Warrior ant", state.search(NarrativeKind.CHARACTER, "ant", "ru").single().name)
     }
 
     @Test

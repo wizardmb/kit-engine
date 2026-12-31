@@ -51,6 +51,14 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** The last write failed because of the program itself, not because of the files. */
+    var needsRestart by mutableStateOf(false)
+        private set
+
+    fun errorText(strings: NarrativeStrings): String? = error?.let {
+        if (needsRestart) "${strings.saveFailed}. ${strings.needsRestart} ($it)" else "${strings.saveFailed}: $it"
+    }
+
     /** How many cards had lost their files and are empty now. The user closes the message about it. */
     var recreated by mutableIntStateOf(project.recreated.size)
 
@@ -108,6 +116,19 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     fun codes(first: String = language.code): List<String> = listOf(first) + languages.map { it.code }.filter { it != first }
 
     fun catalogIn(code: String): NarrativeCatalog = catalogData.inLanguage(code, codes(code))
+
+    /**
+     * Finds entries by a part of the id or of the name in any language. Those that begin with [query] come first.
+     * The result is in the language [code].
+     */
+    fun search(kind: NarrativeKind, query: String, code: String): List<NarrativeEntry> {
+        val text = query.trim()
+        fun NarrativeEntryData.has(test: (String) -> Boolean) = test(id) || texts.values.any { test(it.name) }
+        return catalogData.entries(kind)
+            .filter { entry -> entry.has { it.contains(text, ignoreCase = true) } }
+            .sortedBy { entry -> !entry.has { it.startsWith(text, ignoreCase = true) } }
+            .map { it.inLanguage(code, codes(code)) }
+    }
 
     private fun translatedCatalog() = catalogIn(language.code)
 
@@ -173,7 +194,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
             store.renameTab(old, name)
             try {
                 store.saveTabs(boards.map { if (it === board) name else it.name })
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 store.renameTab(name, old)
                 throw e
             }
@@ -214,24 +235,34 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         write { store.saveAll(NarrativeProject(NarrativeGraph(boards.map { it.toTab() }), boards.flatMap { it.cards }.associate { it.id to it.data }, catalogData, languages)) }
     }
 
-    /** Adds the entry or replaces the one with the same id. Pictures the game cannot reach are copied to it. */
+    /**
+     * Adds the entry or replaces the one with the same id. Pictures the game cannot reach are copied to it,
+     * and the copies that the entry no longer uses are deleted.
+     */
     fun saveEntry(kind: NarrativeKind, entry: NarrativeEntryData): Boolean {
+        val old = catalogData.find(kind, entry.id)
         val saved = write {
-            val data = entry.copy(
-                picture = store.importPicture(entry.picture),
-                texts = entry.texts.mapValues { [_, text] -> text.copy(picture = text.picture?.let(store::importPicture)) }
-            )
-            val old = catalogData.entries(kind)
-            val entries = if (old.any { it.id == data.id }) old.map { if (it.id == data.id) data else it } else old + data
-            saveCatalog(catalogData.with(kind, entries))
-            // The files may have changed since they were read.
-            for (path in data.texts.values.mapNotNull { it.picture } + data.picture) {
-                requested -= path
-                pictures -= path
+            val imported = store.pictures.import(kind, entry, old, languages.map { it.code })
+            val data = imported.entry
+            val entries = catalogData.entries(kind)
+            try {
+                saveCatalog(catalogData.with(kind, if (old == null) entries + data else entries.map { if (it.id == data.id) data else it }))
+            } catch (e: Throwable) {
+                imported.undo()
+                throw e
             }
+            // The files may have changed since they were read.
+            for (path in data.texts.values.mapNotNull { it.picture } + data.picture) forgetPicture(path)
         }
+        // The entry is safe already. A picture that is open in another program may stay.
+        if (saved && old != null) write { store.pictures.deleteUnused(kind, old, catalogData) }
         forgetTexts()
         return saved
+    }
+
+    private fun forgetPicture(path: String) {
+        requested -= path
+        pictures -= path
     }
 
     fun entry(kind: NarrativeKind, id: String): NarrativeEntryData? = catalogData.find(kind, id)
@@ -245,9 +276,10 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     fun cardsWith(kind: NarrativeKind, id: String): Int =
         boards.sumOf { board -> board.cards.count { id in it.data.references(kind) } }
 
-    /** The picture stays, because it may be a sprite that the game uses elsewhere. */
+    /** Copies of pictures go with the entry. A picture of the game stays, because it may be in use elsewhere. */
     fun deleteEntry(kind: NarrativeKind, entry: NarrativeEntry) {
-        write {
+        val old = catalogData.find(kind, entry.id)
+        val saved = write {
             for (board in boards) for (node in board.cards) {
                 val ids = node.data.references(kind)
                 if (entry.id !in ids) continue
@@ -257,6 +289,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
             }
             saveCatalog(catalogData.with(kind, catalogData.entries(kind).filter { it.id != entry.id }))
         }
+        if (saved && old != null) write { store.pictures.deleteUnused(kind, old, catalogData) }
         forgetTexts()
     }
 
@@ -290,12 +323,18 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         changed()
     }
 
+    /**
+     * Errors are caught too: a class is not found if the game was built again while it is running.
+     * Then the user has to know that nothing is saved, and the changes have to stay on the screen.
+     */
     private inline fun write(action: () -> Unit): Boolean = try {
         action()
         error = null
+        needsRestart = false
         true
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         error = e.message ?: e.toString()
+        needsRestart = e !is Exception
         false
     }
 
@@ -325,7 +364,14 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                     NarrativeGraph(listOf(tab)), mapOf(id to startCard(strings.startTitle)), NarrativeCatalogData(), NarrativeStore.DEFAULT_LANGUAGES
                 ).also(store::saveAll)
             }
-            return NarrativeEditorState(store, project, languageCode)
+            val catalog = try {
+                store.pictures.adoptOld(project.catalog, project.languages.map { it.code }, store::saveCatalog)
+            } catch (_: Exception) {
+                project.catalog // The pictures are fine where they are.
+            }
+            return NarrativeEditorState(
+                store, NarrativeProject(project.graph, project.cards, catalog, project.languages, recreated = project.recreated), languageCode
+            )
         }
     }
 }

@@ -224,7 +224,9 @@ tabs/<tab name>/cards/<title>_<id>/
 - Only visible chunks of the board are drawn. `NarrativeStore` reads the same data in the game.
 - A character, an item or a location has a sprite, and a location may have a screenshot instead. Type the path or pick the file, and the preview shows it.
   Without "Use for all localizations" the current language gets a picture of its own.
-  Paths start from the folder `pictures`. A picture from elsewhere is copied into `images` of the narrative when you save.
+  Paths start from the folder `pictures`. A picture from elsewhere is copied when you save: `characters/<name>_<id>/character_<name>_<id>.png`, and the same for `items` and `locations`.
+  The copy is deleted when you replace the picture or delete the entry. Originals and other files of the game are never touched.
+- Lists of characters, items and locations have a search by name in any language and by id. The name and the id of the speaker suggest characters while you type.
 - The labels of the editor are in the language of the system. If your game has a language setting, pass the selected code, and the editor follows it.
   There are labels in English and Russian, all other languages get English.
 
@@ -580,7 +582,9 @@ tabs/<название вкладки>/cards/<название>_<id>/
 - Рисуются только видимые чанки схемы. В игре те же данные читает `NarrativeStore`.
 - У персонажа, предмета или локации есть спрайт, у локации вместо него может быть принтскрин. Путь можно вписать или выбрать файл, картинка сразу видна в превью.
   Без галочки «Использовать для всех локализаций» у текущего языка будет своя картинка.
-  Пути считаются от папки `pictures`. Картинка из другого места при сохранении копируется в `images` нарратива.
+  Пути считаются от папки `pictures`. Картинка из другого места при сохранении копируется: `characters/<имя>_<id>/character_<имя>_<id>.png`, так же для `items` и `locations`.
+  Копия удаляется, когда вы меняете картинку или удаляете запись. Исходники и остальные файлы игры редактор не трогает.
+- В списках персонажей, предметов и локаций есть поиск по имени на любом языке и по id. Поля имени и id говорящего подсказывают персонажей при вводе.
 - Подписи редактора на языке системы. Если в игре есть настройка языка, передайте выбранный код, и редактор будет следовать за ней.
   Подписи есть на русском и английском, для остальных языков английские.
 

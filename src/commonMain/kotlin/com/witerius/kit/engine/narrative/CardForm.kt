@@ -83,11 +83,17 @@ internal fun CardForm(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                InputField(
-                                    strings.speakerName, speech.speakerName, { onSpeech(speech.copy(speakerName = it)) }, Modifier.weight(1f),
-                                    placeholder = hint.dialogue?.speakerName.orEmpty()
+                                val onPick: (NarrativeEntry) -> Unit = { entry ->
+                                    state.entry(NarrativeKind.CHARACTER, entry.id)?.let { draft = draft.withSpeaker(it) }
+                                }
+                                EntryField(
+                                    state, NarrativeKind.CHARACTER, language, strings.speakerName, speech.speakerName,
+                                    { onSpeech(speech.copy(speakerName = it)) }, onPick, Modifier.weight(1f), hint.dialogue?.speakerName.orEmpty()
                                 )
-                                InputField(strings.speakerId, speech.speakerId, { onSpeech(speech.copy(speakerId = it)) }, Modifier.weight(1f))
+                                EntryField(
+                                    state, NarrativeKind.CHARACTER, language, strings.speakerId, speech.speakerId,
+                                    { onSpeech(speech.copy(speakerId = it)) }, onPick, Modifier.weight(1f)
+                                )
                             }
                             TextButton(strings.pickSpeaker, { picker = Picker(NarrativeKind.CHARACTER, isSpeaker = true) })
                             InputField(
@@ -109,7 +115,7 @@ internal fun CardForm(
                 TextButton(strings.save, { if (state.saveCard(node, draft)) onClose() }, primary = true)
                 TextButton(strings.cancel, onClose)
             }
-            state.error?.let { Label("${strings.saveFailed}: $it", Modifier.padding(20.dp), EditorColors.danger) }
+            state.errorText(strings)?.let { Label(it, Modifier.padding(20.dp), EditorColors.danger) }
         }
 
         picker?.let { open ->

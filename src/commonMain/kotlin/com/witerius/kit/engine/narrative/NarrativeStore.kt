@@ -29,8 +29,8 @@ interface NarrativeFiles {
 
     /** Reads a picture by the path that an entry keeps. Such paths may start from a folder of their own. */
     fun readPicture(path: String): ByteArray? = read(path)
-    /** Turns what the user typed or picked into the path to keep. Copies the picture if the game cannot reach it. */
-    fun importPicture(path: String): String = path
+    /** Turns what the user typed or picked into the path to keep. Returns null if the game cannot reach the picture there. */
+    fun picturePath(path: String): String? = path
     /** The path to keep for a picture that lies at [path] in the narrative folder. */
     fun pictureInside(path: String): String = path
 }
@@ -59,6 +59,7 @@ class NarrativeProject(
  * - `tabs/<name>/cards/<title>_<id>/<title>_<id>_<language>.json`: texts of the card in one language
  * - `languages.json`: languages of the game
  * - `catalog.json`: characters, items and locations with paths of their pictures
+ * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
 class NarrativeStore(private val files: NarrativeFiles) {
 
@@ -362,11 +363,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
-    fun importPicture(path: String): String = when {
-        path.isBlank() -> ""
-        NarrativeArt.idOf(path) != null -> path.trim()
-        else -> files.importPicture(path)
-    }
+    internal val pictures = PictureCopies(files)
 
     private fun tabFolder(name: String): String {
         require(NarrativeNames.isValid(name)) { "A tab cannot have the name \"$name\"" }
@@ -383,8 +380,6 @@ class NarrativeStore(private val files: NarrativeFiles) {
     }
 
     private fun textFile(id: String, title: String, code: String) = "${nameOf(id, title)}_$code.json"
-
-    private fun isNameOf(id: String, name: String) = name == id || name.endsWith("_$id")
 
     /** Cards are told apart by ids, so the folder is found even if the title in its name is another one. */
     private fun List<String>.folderOf(id: String): String? = find { it == id } ?: find { isNameOf(id, it) }
@@ -476,6 +471,8 @@ class NarrativeStore(private val files: NarrativeFiles) {
             val name = NarrativeNames.clean(title)
             return if (name.isEmpty()) id else "${name}_$id"
         }
+
+        internal fun isNameOf(id: String, name: String) = name == id || name.endsWith("_$id")
 
         /** Random, so that cards added in two git branches do not collide. */
         internal fun newId(isTaken: (String) -> Boolean = { false }): String {

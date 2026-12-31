@@ -132,7 +132,7 @@ internal fun AddLanguageDialog(
                     }
                 }
             }
-            error?.let { Label("${strings.saveFailed}: $it", color = EditorColors.danger) }
+            error?.let { Label(it, color = EditorColors.danger) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(
                     strings.add, { code?.let { if (onAdd(NarrativeLanguage(it, name))) onClose() } }, primary = true, enabled = code != null

@@ -157,7 +157,7 @@ private fun Editor(
                 state.deleteTab(open.board)
             }
             Popup.AddLanguage -> AddLanguageDialog(
-                state.languages, strings, onAdd = state::addLanguage, state.error, close
+                state.languages, strings, onAdd = state::addLanguage, state.errorText(strings), close
             )
             is Popup.DeleteLanguage -> ConfirmDialog(strings.deleteLanguage(open.language.name), strings, close) {
                 state.deleteLanguage(open.language)
@@ -214,13 +214,13 @@ private fun BoxScope.TopBar(
 private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: NarrativeStrings) {
     val shape = RoundedCornerShape(14.dp)
     Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        state.error?.let {
+        state.errorText(strings)?.let {
             Row(
                 Modifier.background(EditorColors.panel, shape).border(1.dp, EditorColors.danger, shape)
                     .pointerInput(Unit) { }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Label("${strings.saveFailed}: $it", Modifier.widthIn(max = 560.dp), EditorColors.danger)
+                Label(it, Modifier.widthIn(max = 560.dp), EditorColors.danger)
                 TextButton(strings.retry, { state.saveAll() })
             }
         }
