@@ -43,6 +43,46 @@ class NarrativeBoardTest {
     }
 
     @Test
+    fun deadEndsAreFound() {
+        val relations = listOf(NarrativeRelation("trust", start = 50), NarrativeRelation("fear"))
+        fun card(vararg requirements: NarrativeRequirement, speaker: String = "BOT") = NarrativeCardData(speakerId = speaker, requirements = requirements.toList())
+        fun stops(vararg cards: NarrativeCardData) = mayStop(cards.toList(), relations)
+        val high = card(NarrativeRequirement("trust", min = 30))
+        assertFalse(stops(), "an ending on purpose")
+        assertTrue(stops(high))
+        assertFalse(stops(high, card().copy(isFallback = true)))
+        assertFalse(stops(high, card(NarrativeRequirement("trust", max = 29))), "together they fit any value")
+        assertTrue(stops(high, card(NarrativeRequirement("trust", max = 28))), "29 is left out")
+        assertTrue(stops(high, card(NarrativeRequirement("trust", max = 29), speaker = "OTHER")), "values of different characters")
+        assertFalse(stops(card(NarrativeRequirement("trust", min = 0, max = 100))))
+        assertFalse(stops(card(NarrativeRequirement("deleted", min = 30))))
+        assertFalse(stops(high.copy(eventId = "meet")), "it waits")
+        assertTrue(stops(high.copy(eventId = "find", type = NarrativeCardType.ACTION)), "the task may be not given")
+        val low = NarrativeRequirement("trust", max = 29)
+        assertTrue(stops(high, card(low, NarrativeRequirement("fear", min = 10))))
+        assertFalse(stops(high, card(low, NarrativeRequirement("fear", min = 10)), card(low, NarrativeRequirement("fear", max = 9))))
+    }
+
+    /** The warning of a card depends on the cards after it. */
+    @Test
+    fun warningFollowsTheNextCards() {
+        val board = board()
+        val a = board["a"]!!
+        val height = a.layout.height
+        board.connect(NarrativeLink("a", "b"))
+        assertEquals(emptySet(), a.layout.stops)
+        val hard = NarrativeCardData(speakerId = "BOT", requirements = listOf(NarrativeRequirement("trust", min = 30)))
+        board.update("b", hard)
+        assertEquals(setOf<String?>("x"), a.layout.stops)
+        assertTrue(a.layout.height > height)
+        board.translate(listOf("en"), NarrativeRelations(isEnabled = false))
+        assertEquals(emptySet(), a.layout.stops)
+        board.translate(listOf("en"), NarrativeRelations())
+        board.update("b", hard.copy(requirements = emptyList()))
+        assertEquals(emptySet(), a.layout.stops)
+    }
+
+    @Test
     fun linkEndsFollowTheMinuses() {
         val board = board()
         val a = board["a"]!!

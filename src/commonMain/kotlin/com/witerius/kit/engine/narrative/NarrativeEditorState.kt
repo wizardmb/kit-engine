@@ -38,7 +38,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     /** Grows with every change of a board, which is not observable by itself. */
     var revision by mutableIntStateOf(0)
         private set
-    var boards by mutableStateOf(project.graph.tabs.map { NarrativeBoard(it, project.cards, codes(), project.relations.isEnabled) })
+    var boards by mutableStateOf(project.graph.tabs.map { NarrativeBoard(it, project.cards, codes(), project.relations) })
         private set
     var board by mutableStateOf(boards.first())
         private set
@@ -179,7 +179,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     fun addTab(name: String, startTitle: String): Boolean {
         val cardId = NarrativeStore.newId { id -> boards.any { it[id] != null } }
         val card = startCard(startTitle)
-        val added = NarrativeBoard(NarrativeTab(name, cardId, listOf(NarrativePlacement(cardId, 0, 0))), mapOf(cardId to card), codes(), relations.isEnabled)
+        val added = NarrativeBoard(NarrativeTab(name, cardId, listOf(NarrativePlacement(cardId, 0, 0))), mapOf(cardId to card), codes(), relations)
         val saved = write {
             store.saveCard(name, cardId, card, codes())
             store.saveTab(added.toTab())
@@ -257,6 +257,9 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         return true
     }
 
+    /** The form of a card has fields for relations. */
+    val usesRelations: Boolean get() = relations.isEnabled && relations.parameters.isNotEmpty()
+
     /** In the current language. */
     fun relationName(id: String): String = relations.parameters.find { it.id == id }?.name(codes()) ?: id
 
@@ -276,7 +279,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         }
         if (saved) {
             relations = updated
-            for (board in boards) board.translate(codes(), updated.isEnabled)
+            for (board in boards) board.translate(codes(), updated)
         }
         changed()
         return saved

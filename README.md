@@ -235,6 +235,7 @@ tabs/<tab name>/cards/<title>_<id>/
 - A card has one character, who says the line. When somebody else answers, that is the next card.
 - **Settings** hold the attitude of characters to the main character: a list of parameters such as trust or fear, with limits and a value to start from. The example can be changed, deleted or turned off.
   The languages are on the left, as in the form of a card: every parameter has a name in each of them.
+- An answer whose next cards may all fail their conditions is marked on the board. Add a card with "Open if the others did not fit" there, or the dialogue stops.
   Every character has values of its own. An answer has effects on the character of the card, such as "respect -10", and a card may open only if a value is within limits.
 - The labels of the editor are in the language of the system. If your game has a language setting, pass the selected code, and the editor follows it.
   There are labels in English and Russian, all other languages get English.
@@ -618,6 +619,7 @@ tabs/<название вкладки>/cards/<название>_<id>/
 - В карточке один персонаж, он и говорит реплику. Если отвечает другой, это следующая карточка.
 - В **Настройках** задаётся отношение персонажей к главному герою: список параметров, например доверие и страх, с пределами и начальным значением. Набор для примера можно изменить, удалить или отключить.
   Слева список языков, как в окне карточки: у каждого параметра своё название на каждом языке.
+- Если после ответа могут не подойти условия всех карточек, на схеме у него появляется предупреждение. Добавьте туда карточку с галочкой «Открыть, если остальные не подошли», иначе диалог оборвётся.
   У каждого персонажа свои значения. У ответа есть последствия для персонажа карточки, например «Уважение -10», а карточка может открываться, только если значение в заданных пределах.
 - Подписи редактора на языке системы. Если в игре есть настройка языка, передайте выбранный код, и редактор будет следовать за ней.
   Подписи есть на русском и английском, для остальных языков английские.

@@ -26,6 +26,7 @@ class NarrativeRunningCard internal constructor(val tab: String, val id: String,
  *
  * - An answer changes relations of the character of the card. A card whose requirements are not met does not open:
  *   a linked one is skipped, and one with an event waits for the event to happen again. A task checks them when it is given.
+ * - A fallback card opens only if none of the other cards after the same answer does. Cards that wait for their events do not count.
  *
  * Not thread-safe, use it on the UI thread. [current], [tasks] and [relation] are Compose state.
  *
@@ -148,9 +149,11 @@ class NarrativeRunner(
     private fun nextOf(card: NarrativeRunningCard, outcome: String?): List<NarrativeRunningCard> {
         val own = links[card.id].orEmpty()
         val chosen = if (outcome == null) emptyList() else own.filter { it.outcome == outcome }
-        return (chosen + own.filter { it.outcome == null }).mapNotNull { cards[it.to] }.distinct()
+        val fitting = (chosen + own.filter { it.outcome == null }).mapNotNull { cards[it.to] }.distinct()
             // A card with an event checks its requirements when the event happens.
-            .filter { it.data.eventId.isNotEmpty() && it.data.type != NarrativeCardType.ACTION || meetsRequirements(it) }
+            .filter { it.data.waitsForEvent || meetsRequirements(it) }
+        val needsFallback = fitting.all { it.data.waitsForEvent || it.data.isFallback }
+        return if (needsFallback) fitting else fitting.filter { it.data.waitsForEvent || !it.data.isFallback }
     }
 
     /** There is nothing to show in any language. The text of a task is shown while it waits. */

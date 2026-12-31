@@ -36,7 +36,9 @@ data class NarrativeCardData(
     /** By ids of outcomes, see [NarrativeOutcome.effects]. */
     val effects: Map<String, List<NarrativeEffect>> = emptyMap(),
     /** See [NarrativeCard.requirements]. */
-    val requirements: List<NarrativeRequirement> = emptyList()
+    val requirements: List<NarrativeRequirement> = emptyList(),
+    /** See [NarrativeCard.isFallback]. */
+    val isFallback: Boolean = false
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
         NarrativeKind.CHARACTER -> (listOf(speakerId) + characters).filter { it.isNotEmpty() }.distinct()
@@ -89,7 +91,7 @@ data class NarrativeCardData(
             title, type, separateStart, startCondition, eventId, text { it.description },
             dialogue.takeIf { it != NarrativeDialogue() },
             outcomes.map { id -> NarrativeOutcome(id, text { it.outcomes[id] }, effects[id].orEmpty()) },
-            characters, items, locations, text { it.task }, requirements
+            characters, items, locations, text { it.task }, requirements, isFallback
         )
     }
 
@@ -104,7 +106,7 @@ data class NarrativeCardData(
         return NarrativeCardData(
             card.title, card.type, card.separateStart, card.startCondition, card.eventId, card.dialogue?.speakerId.orEmpty(), ids,
             card.characters, card.items, card.locations, if (text == NarrativeCardText()) others else others + (code to text),
-            card.outcomes.filter { it.effects.isNotEmpty() }.associate { it.id to it.effects }, card.requirements
+            card.outcomes.filter { it.effects.isNotEmpty() }.associate { it.id to it.effects }, card.requirements, card.isFallback
         )
     }
 }

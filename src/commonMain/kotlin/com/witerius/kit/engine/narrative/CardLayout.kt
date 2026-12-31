@@ -9,12 +9,17 @@ import kotlin.math.max
  * The right edge holds a plus for the card and for every outcome, the left edge holds the input.
  * Every link adds a minus under the plus it starts from and under the input it comes to.
  */
-internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, incoming: Int) {
+internal class CardLayout(
+    card: NarrativeCard, outgoing: List<NarrativeLink>, incoming: Int,
+    /** Answers after which the dialogue may stop, see [mayStop]. Null is the card itself, if it has no answers. */
+    val stops: Set<String?> = emptySet()
+) {
 
     val conditionY: Float
     val eventY: Float
     val eventLines = lines(card.eventId, 2)
     val requirementsY: Float
+    val fallbackY: Float
     val taskY: Float
     val taskLines = if (card.type == NarrativeCardType.ACTION) lines(card.task, 2) else 0
     val descriptionY: Float
@@ -23,6 +28,8 @@ internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, in
     val dialogueLines = card.dialogue?.let { lines("${it.speakerName}: ${it.text}", 2) } ?: 0
     val referencesY: Float
     val references: List<Reference> = NarrativeKind.entries.flatMap { kind -> card.references(kind).map { Reference(kind, it) } }
+    /** The warning of a card without answers. */
+    val stopY: Float
     val outcomeY: List<Float>
     val height: Float
     val input = Offset(0f, PORT_Y)
@@ -41,6 +48,8 @@ internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, in
         if (eventLines > 0) y += eventLines * LINE + 4f
         requirementsY = y
         if (card.requirements.isNotEmpty()) y += LINE + 4f
+        fallbackY = y
+        if (card.isFallback) y += LINE + 4f
         taskY = y
         if (taskLines > 0) y += taskLines * LINE + 6f
         descriptionY = y
@@ -49,6 +58,8 @@ internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, in
         if (dialogueLines > 0) y += dialogueLines * LINE + 6f
         referencesY = y
         if (references.isNotEmpty()) y += (references.size + 1) / 2 * REFERENCE_ROW + 4f
+        stopY = y
+        if (null in stops) y += LINE + 4f
 
         val outputs = mutableListOf<Output>()
         fun output(outcome: String?, plusY: Float): Float {
@@ -60,7 +71,8 @@ internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, in
         outcomeY = card.outcomes.map { outcome ->
             val top = y
             y = output(outcome.id, top + OUTCOME_ROW / 2)
-            if (outcome.effects.isNotEmpty()) y = max(y, top + OUTCOME_ROW + LINE)
+            val notes = (if (outcome.effects.isNotEmpty()) 1 else 0) + (if (outcome.id in stops) 1 else 0)
+            y = max(y, top + OUTCOME_ROW + LINE * notes)
             top
         }
         this.outputs = outputs

@@ -169,6 +169,37 @@ class RunnerTest {
         assertEquals("later", restored.current?.id)
     }
 
+    /** The fallback opens only when nothing else does, and a saved game remembers which way it was. */
+    @Test
+    fun fallbackOpensWhenOthersDoNotFit() {
+        fun shown(ask: NarrativeCardData, vararg others: Pair<String, NarrativeCardData>): List<String> {
+            steps.clear()
+            val cards = mapOf("ask" to ask, "plan" to speech().copy(isFallback = true)) + others
+            val plain = project(cards, *(cards.keys - "ask").map { NarrativeLink("ask", it, "yes") }.toTypedArray())
+            val project = NarrativeProject(
+                plain.graph, cards, plain.catalog, plain.languages, relations = NarrativeRelations(true, listOf(relation("respect", 0..100, 50)))
+            )
+            val runner = run(project)
+            runner.emit("meet")
+            runner.choose("yes")
+            // Restored with the values of that time, whatever changed later.
+            runner.changeRelation("BOT", "respect", 7)
+            val restored = run(project, steps.toList())
+            assertEquals(runner.current?.id, restored.current?.id)
+            assertEquals(runner.tasks.map { it.id }, restored.tasks.map { it.id })
+            return generateSequence { restored.current?.also { restored.choose() }?.id }.toList()
+        }
+        val ask = speech("meet", "yes").copy(speakerId = "BOT")
+        val hard = speech().copy(speakerId = "BOT", requirements = listOf(NarrativeRequirement("respect", min = 60)))
+        assertEquals(listOf("plan"), shown(ask, "hard" to hard))
+        val kind = ask.copy(effects = mapOf("yes" to listOf(NarrativeEffect("respect", 10))))
+        assertEquals(listOf("hard"), shown(kind, "hard" to hard), "the effect of the answer counts")
+        assertEquals(listOf("free"), shown(ask, "hard" to hard, "free" to speech()))
+        assertEquals(listOf("plan"), shown(ask, "hard" to hard, "later" to speech("bell")), "a waiting card shows nothing now")
+        assertEquals(emptyList(), shown(ask, "hard" to hard, "task" to task("find")), "the task is given")
+        assertEquals(listOf("plan"), shown(ask, "task" to task("find").copy(speakerId = "BOT", requirements = hard.requirements)))
+    }
+
     @Test
     fun relationsCanBeOff() {
         val runner = run(refusal(isEnabled = false))

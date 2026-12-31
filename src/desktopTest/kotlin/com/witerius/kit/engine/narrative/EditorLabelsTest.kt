@@ -57,6 +57,10 @@ class EditorLabelsTest {
             NarrativeGraph(ids.mapIndexed { i, id -> NarrativeTab("Tab ${i + 1}", id, listOf(NarrativePlacement(id, 0, 0))) }),
             ids.associateWith { card }, NarrativeCatalogData(), listOf(NarrativeLanguage("ru", "Русский"), NarrativeLanguage("en", "English"))
         ))
+        show()
+    }
+
+    private fun show() {
         scene = ImageComposeScene(1400, 900, Density(1f), coroutineContext = dispatcher) { NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru") }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
@@ -170,6 +174,43 @@ class EditorLabelsTest {
         assertFalse(strings.requirements in labels() || strings.effect in labels())
         click(strings.save)
         assertEquals(card, store.load()!!.cards.values.single())
+    }
+
+    /** The check box belongs to linked cards, and those that wait for an event cannot be a fallback. */
+    @Test
+    fun fallbackIsSetInForm() {
+        val hard = NarrativeCardData("Доверяет", speakerId = "BOT", requirements = listOf(NarrativeRequirement("trust", min = 30)))
+        val cards = mapOf(
+            "ask" to NarrativeCardData(
+                "Просьба", outcomes = listOf("yes", "no"), effects = mapOf("yes" to listOf(NarrativeEffect("trust", 10))),
+                texts = mapOf("ru" to NarrativeCardText(outcomes = mapOf("yes" to "Помогу", "no" to "Нет")))
+            ),
+            "hard" to hard, "plan" to NarrativeCardData("Не доверяет"), "wait" to NarrativeCardData("Потом", eventId = "event:player:meet:BOT")
+        )
+        val places = listOf(0 to 0, 400 to -120, 400 to 60, 400 to 200)
+        store.saveAll(NarrativeProject(
+            NarrativeGraph(listOf(NarrativeTab(
+                "Tab 1", "ask", cards.keys.zip(places) { id, [x, y] -> NarrativePlacement(id, x, y) },
+                listOf(NarrativeLink("ask", "hard", "yes"), NarrativeLink("ask", "hard", "no"), NarrativeLink("ask", "plan", "no"))
+            ))), cards, NarrativeCatalogData(), listOf(NarrativeLanguage("ru", "Русский"))
+        ))
+        show()
+        val state = NarrativeEditorState.open(store, "ru")
+        assertEquals(setOf<String?>("yes"), state.board.start.layout.stops)
+        val center = state.board.start.bounds.center
+        fun at(id: String) = state.board[id]!!.position + Offset(60f, 18f) - center + Offset(700f, 450f)
+        openForm()
+        assertFalse(strings.fallback in labels(), "nothing leads to the main start")
+        click(strings.cancel)
+        openForm(at("wait"))
+        assertFalse(strings.fallback in labels())
+        click(strings.cancel)
+        openForm(at("plan"))
+        click(strings.fallback)
+        click(strings.save)
+        assertEquals(cards.mapValues { [id, card] -> card.copy(isFallback = id == "plan") }, store.load()!!.cards)
+        openForm(at("plan"))
+        assertTrue(strings.fallbackHint in labels())
     }
 
     /** Names of the parameters are edited in the language picked on the left. */

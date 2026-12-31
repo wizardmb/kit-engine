@@ -34,11 +34,15 @@ internal class CardNode(val id: String, var data: NarrativeCardData, var positio
     /** The first of [languages] is the current one. */
     fun translate(languages: List<String>, showsRelations: Boolean) {
         card = data.inLanguage(languages.first())
-        shown = (if (showsRelations) data else data.copy(effects = emptyMap(), requirements = emptyList())).inLanguage(languages.first(), languages)
+        shown = (if (showsRelations) data else data.copy(effects = emptyMap(), requirements = emptyList(), isFallback = false)).inLanguage(languages.first(), languages)
     }
 
-    fun relayout() {
-        layout = CardLayout(shown, outgoing.map { it.link }, incoming.size)
+    fun relayout(relations: NarrativeRelations) {
+        val answers = data.outcomes.ifEmpty { listOf(null) }
+        val stops = if (!relations.isEnabled) emptySet() else answers.filter { answer ->
+            mayStop(outgoing.filter { it.link.outcome == null || it.link.outcome == answer }.map { it.to.data }, relations.parameters)
+        }.toSet()
+        layout = CardLayout(shown, outgoing.map { it.link }, incoming.size, stops)
     }
 }
 
@@ -90,8 +94,8 @@ internal class NarrativeBoard(
     details: Map<String, NarrativeCardData>,
     /** Codes, the current one first. The others stand in for missing translations. */
     private var languages: List<String>,
-    /** Effects and requirements take place on the cards. */
-    private var showsRelations: Boolean = true
+    /** If they are off, effects and requirements take no place on the cards. */
+    private var relations: NarrativeRelations = NarrativeRelations()
 ) {
     var name = tab.name
     val startId = tab.start
@@ -111,7 +115,7 @@ internal class NarrativeBoard(
 
     init {
         for (place in tab.cards) {
-            val node = CardNode(place.id, details.getValue(place.id), Offset(place.x.toFloat(), place.y.toFloat()), languages, showsRelations)
+            val node = CardNode(place.id, details.getValue(place.id), Offset(place.x.toFloat(), place.y.toFloat()), languages, relations.isEnabled)
             node.order = nextOrder++
             nodes[place.id] = node
         }
@@ -120,17 +124,17 @@ internal class NarrativeBoard(
         lookAtStart()
     }
 
-    fun translate(languages: List<String>, showsRelations: Boolean = this.showsRelations) {
+    fun translate(languages: List<String>, relations: NarrativeRelations = this.relations) {
         this.languages = languages
-        this.showsRelations = showsRelations
-        for (node in nodes.values) node.translate(languages, showsRelations)
+        this.relations = relations
+        for (node in nodes.values) node.translate(languages, relations.isEnabled)
         layoutAll()
     }
 
     private fun layoutAll() {
         for (node in nodes.values) {
             node.texts.clear()
-            node.relayout()
+            node.relayout(relations)
             cardIndex.put(node, node.bounds)
         }
         for (link in links.values) linkIndex.put(link, link.relayout())
@@ -150,7 +154,7 @@ internal class NarrativeBoard(
 
     fun add(id: String, card: NarrativeCardData, position: Offset): CardNode {
         require(id !in nodes)
-        val node = CardNode(id, card, position.rounded(), languages, showsRelations)
+        val node = CardNode(id, card, position.rounded(), languages, relations.isEnabled)
         node.order = nextOrder++
         nodes[id] = node
         refresh(node)
@@ -174,8 +178,10 @@ internal class NarrativeBoard(
             if (link.link.outcome != null && link.link.outcome !in outcomes) disconnect(link.link)
         }
         node.data = card
-        node.translate(languages, showsRelations)
+        node.translate(languages, relations.isEnabled)
         refresh(node)
+        // The conditions of this card decide if the dialogue may stop at the cards before it.
+        for (before in node.incoming.map { it.from }.distinct()) refresh(before)
     }
 
     fun move(node: CardNode, position: Offset) {
@@ -191,8 +197,8 @@ internal class NarrativeBoard(
     fun connect(link: NarrativeLink): Boolean {
         if (link.from == link.to || link in links) return false
         val node = attach(link)
-        node.from.relayout()
-        node.to.relayout()
+        node.from.relayout(relations)
+        node.to.relayout(relations)
         refresh(node.from)
         refresh(node.to)
         return true
@@ -250,7 +256,7 @@ internal class NarrativeBoard(
     private fun refresh(node: CardNode, contentChanged: Boolean = true) {
         if (contentChanged) {
             node.texts.clear()
-            node.relayout()
+            node.relayout(relations)
         }
         cardIndex.put(node, node.bounds)
         for (link in node.outgoing) linkIndex.put(link, link.relayout())

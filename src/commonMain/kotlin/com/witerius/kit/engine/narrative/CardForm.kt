@@ -86,6 +86,12 @@ internal fun CardForm(
                         onPickEntry = { picker = Picker(it, PickerGoal.EVENT_PART) }
                     )
                     Requirements(state, draft.requirements, strings) { draft = draft.copy(requirements = it) }
+                    if (state.usesRelations && !isMainStart && !draft.waitsForEvent) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Checkbox(strings.fallback, draft.isFallback) { draft = draft.copy(isFallback = it) }
+                            Label(strings.fallbackHint, color = EditorColors.muted, size = 12)
+                        }
+                    }
                     // Fields of another language must not take over the cursor and the undo history.
                     key(language) {
                         if (draft.type == NarrativeCardType.ACTION) {

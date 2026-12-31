@@ -37,7 +37,7 @@ internal fun Requirements(
     state: NarrativeEditorState, requirements: List<NarrativeRequirement>, strings: NarrativeStrings, onChange: (List<NarrativeRequirement>) -> Unit
 ) {
     val relations = state.relations
-    if (!relations.isEnabled || relations.parameters.isEmpty()) return
+    if (!state.usesRelations) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Label(strings.requirements, color = EditorColors.muted, size = 12)
         for (requirement in requirements) {
@@ -63,7 +63,7 @@ internal fun Requirements(
 @Composable
 internal fun Effects(state: NarrativeEditorState, effects: List<NarrativeEffect>, strings: NarrativeStrings, onChange: (List<NarrativeEffect>) -> Unit) {
     val relations = state.relations
-    if (!relations.isEnabled || relations.parameters.isEmpty()) return
+    if (!state.usesRelations) return
     var isOpen by remember { mutableStateOf(false) }
     var added by remember { mutableStateOf<String?>(null) }
     val free = relations.parameters.filter { relation -> effects.none { it.relation == relation.id } }

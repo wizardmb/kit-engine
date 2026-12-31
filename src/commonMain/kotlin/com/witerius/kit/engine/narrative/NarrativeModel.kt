@@ -32,7 +32,9 @@ data class NarrativeCard(
     /** What the player has to do. Only for [NarrativeCardType.ACTION]. */
     val task: String = "",
     /** The card opens only if all of them are met. They are about its character. */
-    val requirements: List<NarrativeRequirement> = emptyList()
+    val requirements: List<NarrativeRequirement> = emptyList(),
+    /** Opens only if no other card opens after the same answer. A card that waits for its event does not count and cannot be a fallback. */
+    val isFallback: Boolean = false
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
         NarrativeKind.CHARACTER -> (listOf(dialogue?.speakerId.orEmpty()) + characters).filter { it.isNotEmpty() }.distinct()
