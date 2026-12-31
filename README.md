@@ -195,11 +195,11 @@ It is a tool for debug builds. The data stays in the game project:
 NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack = ::returnToMenu)
 ```
 
-- Any number of tabs. Each one has its own start card, and any other card can be a separate starting point.
+- Any number of tabs. If there are more than six, they are in a list under the button **Tabs**. Each one has its own start card, and any other card can be a separate starting point.
 - Every card has a condition, which tells the developer in words what starts it, and an event id for the code, such as `action:npc-unical:find:artifact:need-react`.
   The id is built from buttons and from ids of characters, items and locations. The parts are joined with colons, so a part cannot contain one.
   The set of buttons is yours to change. Ids that are already on cards do not change with it. Several cards may have the same id, and the editor shows them.
-- A card is a dialogue, an action or an event. It holds a description, a line of a character, answers, characters, items and locations.
+- A card is a dialogue, an action or an event. It holds a line of a character, answers, characters, items and locations. An action also has the text of the task for the player.
 - A link starts from the plus of a card or of one of its answers, so every answer can lead to its own cards.
 - Every tab and every card has a folder of its own:
 
@@ -572,11 +572,11 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack = ::returnToMenu)
 ```
 
-- Вкладок сколько угодно. У каждой своя стартовая карточка, а любую другую можно сделать обособленной точкой старта.
+- Вкладок сколько угодно. Если их больше шести, они в списке под кнопкой **Вкладки**. У каждой своя стартовая карточка, а любую другую можно сделать обособленной точкой старта.
 - У каждой карточки есть условие, то есть описание для разработчика, что её запускает, и id события для кода, например `action:npc-unical:find:artifact:need-react`.
   Id собирается из кнопок и из id персонажей, предметов и локаций. Части соединяет двоеточие, поэтому внутри части его быть не может.
   Набор кнопок можно менять, уже собранные id от этого не меняются. Один id может стоять у нескольких карточек, редактор их покажет.
-- Карточка — это диалог, действие или событие. В ней есть описание, реплика персонажа, ответы, персонажи, предметы и локации.
+- Карточка — это диалог, действие или событие. В ней есть реплика персонажа, ответы, персонажи, предметы и локации. У действия есть ещё текст задания для игрока.
 - Связь начинается от плюса карточки или её ответа, поэтому каждый ответ может вести к своим карточкам.
 - У каждой вкладки и каждой карточки свой каталог:
 

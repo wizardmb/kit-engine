@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -179,30 +177,10 @@ private fun BoxScope.TopBar(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         TextButton(strings.back, onBack)
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            for (board in state.boards) {
-                val isOpen = board === state.board
-                Row(
-                    Modifier.clip(RoundedCornerShape(8.dp))
-                        .background(if (isOpen) EditorColors.board else Color.Transparent)
-                        .clickable { state.select(board) }.padding(horizontal = 12.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Label(
-                        board.name, Modifier.padding(vertical = 4.dp).widthIn(max = 220.dp),
-                        if (isOpen) EditorColors.text else EditorColors.muted, bold = isOpen, maxLines = 1
-                    )
-                    if (isOpen) {
-                        GlyphButton(Glyph.PENCIL, { onPopup(Popup.TabName(board)) }, size = 24.dp)
-                        if (state.boards.size > 1) GlyphButton(Glyph.CLOSE, { onPopup(Popup.DeleteTab(board)) }, size = 24.dp)
-                    }
-                }
-            }
-            GlyphButton(Glyph.PLUS, { onPopup(Popup.TabName(null)) })
-        }
+        TabBar(
+            state, strings, onNew = { onPopup(Popup.TabName(null)) }, onRename = { onPopup(Popup.TabName(it)) },
+            onDelete = { onPopup(Popup.DeleteTab(it)) }, Modifier.weight(1f)
+        )
         TextButton(strings.toStart, {
             state.board.lookAtStart()
             state.changed()

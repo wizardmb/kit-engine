@@ -110,7 +110,7 @@ internal fun EntryField(
 }
 
 /** Under the field, or over it if there is no room. */
-private object BelowOrAbove : PopupPositionProvider {
+internal object BelowOrAbove : PopupPositionProvider {
     private const val GAP = 4
 
     override fun calculatePosition(

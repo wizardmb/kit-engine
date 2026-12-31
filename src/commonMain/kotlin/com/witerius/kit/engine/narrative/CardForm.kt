@@ -80,8 +80,11 @@ internal fun CardForm(
                     )
                     // Fields of another language must not take over the cursor and the undo history.
                     key(language) {
-                        InputField(
-                            strings.description, card.description, { onChange(card.copy(description = it)) }, lines = 5, placeholder = hint.description
+                        // The condition describes the card for the authors. This text is for the player, so only a task needs it.
+                        // Other cards show it if somebody has already written it.
+                        val isTask = draft.type == NarrativeCardType.ACTION
+                        if (isTask || node.data.hasDescription || draft.hasDescription) InputField(
+                            if (isTask) strings.taskText else strings.narration, card.description, { onChange(card.copy(description = it)) }, lines = 5, placeholder = hint.description
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -154,6 +157,8 @@ internal fun NarrativeCardData.withSpeaker(entry: NarrativeEntryData): Narrative
         val speech = card.dialogue ?: NarrativeDialogue()
         data.with(code, card.copy(dialogue = speech.copy(speakerName = entry.texts[code]?.name.orEmpty())))
     }
+
+private val NarrativeCardData.hasDescription: Boolean get() = texts.values.any { it.description.isNotBlank() }
 
 private enum class PickerGoal { REFERENCES, SPEAKER, EVENT_PART }
 

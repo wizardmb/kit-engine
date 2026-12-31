@@ -21,6 +21,7 @@ data class NarrativeCard(
     val startCondition: String = "",
     /** The same for the code of the game, see [NarrativeEventId]. Several cards may wait for one event. */
     val eventId: String = "",
+    /** For the player: the text of a task, or what the narrator tells before the line of a character. */
     val description: String = "",
     val dialogue: NarrativeDialogue? = null,
     val outcomes: List<NarrativeOutcome> = emptyList(),
