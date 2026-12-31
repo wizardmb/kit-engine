@@ -32,13 +32,13 @@ import androidx.compose.ui.unit.dp
 /** Builds the event id of the card from parts: the result on top, buttons under it, and the editor of the buttons at the bottom. */
 @Composable
 internal fun EventIdEditor(
-    state: NarrativeEditorState, node: CardNode, eventId: String, strings: NarrativeStrings,
+    state: NarrativeEditorState, node: CardNode, eventId: String, strings: NarrativeStrings, hint: String,
     onChange: (String) -> Unit, onPickEntry: (NarrativeKind) -> Unit
 ) {
     var isEditing by remember { mutableStateOf(false) }
     val parts = NarrativeEventId.parts(eventId)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Result(parts, strings, onChange)
+        Result(parts, strings, hint, onChange)
         val others = state.cardsWithEvent(eventId, node)
         if (others.isNotEmpty()) {
             val names = others.take(3).joinToString { [tab, card] -> "$tab / ${card.title.ifBlank { strings.untitled }}" }
@@ -63,7 +63,7 @@ internal fun EventIdEditor(
 
 /** The id as it is. A click on a part takes it away. */
 @Composable
-private fun Result(parts: List<String>, strings: NarrativeStrings, onChange: (String) -> Unit) {
+private fun Result(parts: List<String>, strings: NarrativeStrings, hint: String, onChange: (String) -> Unit) {
     // The new clipboard has no common way to put a text there.
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
@@ -80,6 +80,7 @@ private fun Result(parts: List<String>, strings: NarrativeStrings, onChange: (St
                 Chip("$part  ×") { onChange(NarrativeEventId.of(parts.filterIndexed { index, _ -> index != i })) }
             }
         }
+        Label(hint, color = EditorColors.muted, size = 12)
         // Always there, so that the buttons below do not jump away after the first click.
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp)) {
             TextButton(strings.copy, { clipboard.setText(AnnotatedString(NarrativeEventId.of(parts))) }, enabled = parts.isNotEmpty())

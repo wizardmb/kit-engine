@@ -276,6 +276,12 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                 imported.undo()
                 throw e
             }
+            if (kind == NarrativeKind.CHARACTER && old != null) for (board in boards) for (node in board.cards) {
+                val card = node.data.withRenamedSpeaker(old, data)
+                if (card == node.data) continue
+                store.saveCard(board.name, node.id, card, codes())
+                board.update(node.id, card)
+            }
             // The files may have changed since they were read.
             for (path in data.texts.values.mapNotNull { it.picture } + data.picture) forgetPicture(path)
         }

@@ -230,7 +230,8 @@ tabs/<tab name>/cards/<title>_<id>/
   Without "Use for all localizations" the current language gets a picture of its own.
   Paths start from the folder `pictures`. A picture from elsewhere is copied when you save: `characters/<name>_<id>/character_<name>_<id>.png`, and the same for `items` and `locations`.
   The copy is deleted when you replace the picture or delete the entry. Originals and other files of the game are never touched.
-- Lists of characters, items and locations have a search by name in any language and by id. The name and the id of the speaker suggest characters while you type.
+- Lists of characters, items and locations have a search by name in any language and by id.
+- A card has one character, who says the line. When somebody else answers, that is the next card.
 - The labels of the editor are in the language of the system. If your game has a language setting, pass the selected code, and the editor follows it.
   There are labels in English and Russian, all other languages get English.
 
@@ -268,7 +269,7 @@ runner.current?.data?.inLanguage("en")  // show it, then runner.choose(outcomeId
 runner.tasks                            // what the player has to do
 ```
 
-- An event opens starts with its id that are not passed yet, and cards with its id that a passed card leads to. A linked card without an event id opens at once.
+- An event opens starts with its id that are not passed yet, and cards with its id that a passed card leads to. A linked card without an event id opens at once. So starts, tasks and cards that have to wait need an id, the others do not.
 - A linked card of the type "action" is a task until its event happens.
 - The saved steps are enough to restore everything. In BaseGameField, override `isPaused` to stop the world behind a dialogue and `onKey` for its keys.
 
@@ -607,7 +608,8 @@ tabs/<название вкладки>/cards/<название>_<id>/
   Без галочки «Использовать для всех локализаций» у текущего языка будет своя картинка.
   Пути считаются от папки `pictures`. Картинка из другого места при сохранении копируется: `characters/<имя>_<id>/character_<имя>_<id>.png`, так же для `items` и `locations`.
   Копия удаляется, когда вы меняете картинку или удаляете запись. Исходники и остальные файлы игры редактор не трогает.
-- В списках персонажей, предметов и локаций есть поиск по имени на любом языке и по id. Поля имени и id говорящего подсказывают персонажей при вводе.
+- В списках персонажей, предметов и локаций есть поиск по имени на любом языке и по id.
+- В карточке один персонаж, он и говорит реплику. Если отвечает другой, это следующая карточка.
 - Подписи редактора на языке системы. Если в игре есть настройка языка, передайте выбранный код, и редактор будет следовать за ней.
   Подписи есть на русском и английском, для остальных языков английские.
 
@@ -645,7 +647,7 @@ runner.current?.data?.inLanguage("en")  // show it, then runner.choose(outcomeId
 runner.tasks                            // what the player has to do
 ```
 
-- Событие открывает ещё не пройденные старты с таким id и карточки с таким id, к которым ведёт пройденная. Карточка по связи без id события открывается сразу.
+- Событие открывает ещё не пройденные старты с таким id и карточки с таким id, к которым ведёт пройденная. Карточка по связи без id события открывается сразу. Поэтому id нужен стартам, заданиям и карточкам, которые должны чего-то дождаться, а остальным нет.
 - Карточка типа «Действие», к которой пришли по связи, считается заданием, пока не случится её событие.
 - Чтобы всё восстановить, достаточно сохранённых шагов. В BaseGameField `isPaused` останавливает мир на время диалога, а `onKey` получает клавиши для него.
 

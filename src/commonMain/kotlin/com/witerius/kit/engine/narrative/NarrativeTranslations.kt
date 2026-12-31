@@ -35,15 +35,38 @@ data class NarrativeCardData(
     val texts: Map<String, NarrativeCardText> = emptyMap()
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
-        NarrativeKind.CHARACTER -> characters
+        NarrativeKind.CHARACTER -> (listOf(speakerId) + characters).filter { it.isNotEmpty() }.distinct()
         NarrativeKind.ITEM -> items
         NarrativeKind.LOCATION -> locations
     }
 
+    /** The speaker leaves the card if the id is not in [ids]. */
     fun withReferences(kind: NarrativeKind, ids: List<String>): NarrativeCardData = when (kind) {
-        NarrativeKind.CHARACTER -> copy(characters = ids)
+        NarrativeKind.CHARACTER -> (if (speakerId.isEmpty() || speakerId in ids) this else withoutSpeaker()).copy(characters = ids)
         NarrativeKind.ITEM -> copy(items = ids)
         NarrativeKind.LOCATION -> copy(locations = ids)
+    }
+
+    /** Fills the id and the name of the speaker in all languages at once. The previous speaker leaves the card. */
+    internal fun withSpeaker(entry: NarrativeEntryData): NarrativeCardData = copy(
+        speakerId = entry.id, characters = characters - setOf(speakerId, entry.id),
+        texts = (texts.keys + entry.texts.keys).associateWith { code ->
+            (texts[code] ?: NarrativeCardText()).copy(speakerName = entry.texts[code]?.name.orEmpty())
+        }
+    )
+
+    internal fun withoutSpeaker(): NarrativeCardData = copy(
+        speakerId = "", characters = characters - speakerId, texts = texts.mapValues { [_, text] -> text.copy(speakerName = "") }
+    )
+
+    /** The name follows the catalog, unless the card has a name of its own, such as "Stranger". */
+    internal fun withRenamedSpeaker(old: NarrativeEntryData, new: NarrativeEntryData): NarrativeCardData {
+        if (speakerId != new.id) return this
+        val names = new.texts.filter { [code, text] ->
+            val shown = texts[code]?.speakerName.orEmpty()
+            shown == old.texts[code]?.name.orEmpty() && shown != text.name
+        }
+        return copy(texts = texts + names.mapValues { [code, text] -> (texts[code] ?: NarrativeCardText()).copy(speakerName = text.name) })
     }
 
     /** The card in the language [code]. A text without a translation comes from the first of [fallbacks] that has it. */

@@ -71,11 +71,18 @@ internal fun CardForm(
                     SegmentSwitch(
                         NarrativeCardType.entries, draft.type, strings::type, EditorColors::of, { draft = draft.copy(type = it) }, Modifier.fillMaxWidth()
                     )
-                    if (node.id == state.board.startId) Label(strings.mainStart, color = EditorColors.start)
+                    val isMainStart = node.id == state.board.startId
+                    if (isMainStart) Label(strings.mainStart, color = EditorColors.start)
                     else Toggle(strings.separateStart, draft.separateStart) { draft = draft.copy(separateStart = it) }
                     InputField(strings.startCondition, draft.startCondition, { draft = draft.copy(startCondition = it) }, lines = 2)
                     EventIdEditor(
-                        state, node, draft.eventId, strings, { draft = draft.copy(eventId = it) },
+                        state, node, draft.eventId, strings,
+                        hint = when {
+                            isMainStart || draft.separateStart -> strings.eventIdOfStart
+                            draft.type == NarrativeCardType.ACTION -> strings.eventIdOfTask
+                            else -> strings.eventIdOfOther
+                        },
+                        onChange = { draft = draft.copy(eventId = it) },
                         onPickEntry = { picker = Picker(it, PickerGoal.EVENT_PART) }
                     )
                     // Fields of another language must not take over the cursor and the undo history.
@@ -86,29 +93,13 @@ internal fun CardForm(
                         InputField(
                             strings.narration, card.description, { onChange(card.copy(description = it)) }, lines = 5, placeholder = hint.description
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val onPick: (NarrativeEntry) -> Unit = { entry ->
-                                    state.entry(NarrativeKind.CHARACTER, entry.id)?.let { draft = draft.withSpeaker(it) }
-                                }
-                                EntryField(
-                                    state, NarrativeKind.CHARACTER, language, strings.speakerName, speech.speakerName,
-                                    { onSpeech(speech.copy(speakerName = it)) }, onPick, Modifier.weight(1f), hint.dialogue?.speakerName.orEmpty()
-                                )
-                                EntryField(
-                                    state, NarrativeKind.CHARACTER, language, strings.speakerId, speech.speakerId,
-                                    { onSpeech(speech.copy(speakerId = it)) }, onPick, Modifier.weight(1f)
-                                )
-                            }
-                            TextButton(strings.pickSpeaker, { picker = Picker(NarrativeKind.CHARACTER, PickerGoal.SPEAKER) })
-                            InputField(
-                                strings.speech, speech.text, { onSpeech(speech.copy(text = it)) }, lines = 3,
-                                placeholder = hint.dialogue?.text.orEmpty()
-                            )
-                        }
+                        Speaker(state, draft, hint, language, strings, onPick = { picker = Picker(NarrativeKind.CHARACTER, PickerGoal.SPEAKER) }) { draft = it }
+                        InputField(
+                            strings.speech, speech.text, { onSpeech(speech.copy(text = it)) }, lines = 3, placeholder = hint.dialogue?.text.orEmpty()
+                        )
                         Outcomes(card, hint, strings, onChange)
                     }
-                    for (kind in NarrativeKind.entries) {
+                    for (kind in NarrativeKind.entries - NarrativeKind.CHARACTER) {
                         References(state, kind, draft, language, strings, onAdd = { picker = Picker(kind) }) { draft = it }
                     }
                 }
@@ -150,14 +141,6 @@ internal fun CardForm(
     }
 }
 
-/** Fills the id and the name of the speaker in all languages at once. */
-internal fun NarrativeCardData.withSpeaker(entry: NarrativeEntryData): NarrativeCardData =
-    (texts.keys + entry.texts.keys).fold(copy(speakerId = entry.id)) { data, code ->
-        val card = data.inLanguage(code)
-        val speech = card.dialogue ?: NarrativeDialogue()
-        data.with(code, card.copy(dialogue = speech.copy(speakerName = entry.texts[code]?.name.orEmpty())))
-    }
-
 private enum class PickerGoal { REFERENCES, SPEAKER, EVENT_PART }
 
 private class Picker(val kind: NarrativeKind, val goal: PickerGoal = PickerGoal.REFERENCES)
@@ -180,20 +163,20 @@ private fun Toggle(text: String, checked: Boolean, onChange: (Boolean) -> Unit) 
 }
 
 @Composable
-private fun SectionTitle(text: String, onAdd: () -> Unit) {
+private fun SectionTitle(text: String, onAdd: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Label(text, Modifier.weight(1f), bold = true)
-        GlyphButton(Glyph.PLUS, onAdd)
+        if (onAdd != null) GlyphButton(Glyph.PLUS, onAdd)
     }
 }
 
 @Composable
 private fun Outcomes(draft: NarrativeCard, hint: NarrativeCard, strings: NarrativeStrings, onChange: (NarrativeCard) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(strings.outcomes) {
+        SectionTitle(strings.outcomes, onAdd = {
             val id = NarrativeStore.newId { id -> draft.outcomes.any { it.id == id } }
             onChange(draft.copy(outcomes = draft.outcomes + NarrativeOutcome(id)))
-        }
+        })
         for (outcome in draft.outcomes) key(outcome.id) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 InputField(
@@ -203,6 +186,37 @@ private fun Outcomes(draft: NarrativeCard, hint: NarrativeCard, strings: Narrati
                     placeholder = hint.outcomes.find { it.id == outcome.id }?.text.orEmpty()
                 )
                 GlyphButton(Glyph.MINUS, { onChange(draft.copy(outcomes = draft.outcomes.filter { it.id != outcome.id })) })
+            }
+        }
+    }
+}
+
+/**
+ * The only character of the card, who says the line. A click picks another one.
+ * Old files may have more characters, or a name without an id. They stay until somebody removes them.
+ */
+@Composable
+private fun Speaker(
+    state: NarrativeEditorState, draft: NarrativeCardData, hint: NarrativeCard, language: String, strings: NarrativeStrings,
+    onPick: () -> Unit, onChange: (NarrativeCardData) -> Unit
+) {
+    val ids = draft.references(NarrativeKind.CHARACTER)
+    val name = hint.dialogue?.speakerName.orEmpty()
+    val isNameOnly = draft.speakerId.isEmpty() && name.isNotBlank()
+    val catalog = state.catalogIn(language)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(strings.character, onPick.takeIf { ids.isEmpty() && !isNameOnly })
+        for (id in if (isNameOnly) listOf("") + ids else ids) {
+            val entry = catalog.find(NarrativeKind.CHARACTER, id) ?: NarrativeEntry(id, id)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EntryText(
+                    // The player sees the name from the card.
+                    NarrativeKind.CHARACTER, if (id == draft.speakerId && name.isNotBlank()) entry.copy(name = name) else entry, state,
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClick = onPick)
+                )
+                GlyphButton(Glyph.MINUS, {
+                    onChange(if (id == draft.speakerId) draft.withoutSpeaker() else draft.withReferences(NarrativeKind.CHARACTER, ids - id))
+                })
             }
         }
     }

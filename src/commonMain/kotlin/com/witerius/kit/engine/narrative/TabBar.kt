@@ -26,8 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 
 /** With more tabs than this they are in a list that drops down. */
@@ -92,5 +97,18 @@ private fun TabMenu(state: NarrativeEditorState, strings: NarrativeStrings) {
                 )
             }
         }
+    }
+}
+
+/** Under the button, or over it if there is no room. */
+private object BelowOrAbove : PopupPositionProvider {
+    private const val GAP = 4
+
+    override fun calculatePosition(
+        anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize
+    ): IntOffset {
+        val below = anchorBounds.bottom + GAP
+        val fits = below + popupContentSize.height <= windowSize.height
+        return IntOffset(anchorBounds.left, if (fits) below else (anchorBounds.top - GAP - popupContentSize.height).coerceAtLeast(0))
     }
 }

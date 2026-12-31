@@ -231,5 +231,29 @@ class PicturesTest {
         val card = NarrativeCardData().with("ru", NarrativeCard("Встреча", dialogue = NarrativeDialogue("Кто-то", "", "Стой!"))).withSpeaker(tripod)
         assertEquals(NarrativeDialogue("Треног", "TRIPOD", "Стой!"), card.inLanguage("ru").dialogue)
         assertEquals(NarrativeDialogue("Tripod", "TRIPOD", ""), card.inLanguage("en").dialogue)
+
+        val ant = NarrativeEntryData("ANT", texts = mapOf("ru" to NarrativeEntryText("Муравей")))
+        val next = card.copy(characters = listOf("TRIPOD", "RHINO")).withSpeaker(ant)
+        assertEquals(listOf("ANT", "RHINO"), next.references(NarrativeKind.CHARACTER), "only the speaker is replaced")
+        assertEquals(NarrativeDialogue("Муравей", "ANT", "Стой!"), next.inLanguage("ru").dialogue)
+        val none = next.withReferences(NarrativeKind.CHARACTER, listOf("RHINO"))
+        assertEquals(NarrativeDialogue("", "", "Стой!"), none.inLanguage("ru").dialogue)
+    }
+
+    @Test
+    fun speakerFollowsCatalog() {
+        val tripod = NarrativeEntryData("TRIPOD", texts = mapOf("ru" to NarrativeEntryText("Треног")))
+        val state = open()
+        state.saveEntry(NarrativeKind.CHARACTER, tripod)
+        val node = state.board.start
+        state.saveCard(node, node.data.withSpeaker(tripod))
+        state.saveEntry(NarrativeKind.CHARACTER, tripod.with("ru", NarrativeEntryText("Костыль")))
+        assertEquals("Костыль", node.card.dialogue?.speakerName)
+
+        state.saveCard(node, node.card.copy(dialogue = NarrativeDialogue("Незнакомец", "TRIPOD")))
+        state.saveEntry(NarrativeKind.CHARACTER, tripod)
+        assertEquals("Незнакомец", node.card.dialogue?.speakerName, "a name of the card's own stays")
+        state.deleteEntry(NarrativeKind.CHARACTER, state.catalog.characters.single())
+        assertNull(node.card.dialogue)
     }
 }

@@ -25,6 +25,7 @@ data class NarrativeCard(
     val description: String = "",
     val dialogue: NarrativeDialogue? = null,
     val outcomes: List<NarrativeOutcome> = emptyList(),
+    /** Files made before cards had one character may list more of them. The editor does not add any. */
     val characters: List<String> = emptyList(),
     val items: List<String> = emptyList(),
     val locations: List<String> = emptyList(),
@@ -32,7 +33,7 @@ data class NarrativeCard(
     val task: String = ""
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
-        NarrativeKind.CHARACTER -> characters
+        NarrativeKind.CHARACTER -> (listOf(dialogue?.speakerId.orEmpty()) + characters).filter { it.isNotEmpty() }.distinct()
         NarrativeKind.ITEM -> items
         NarrativeKind.LOCATION -> locations
     }
@@ -44,6 +45,7 @@ data class NarrativeCard(
     }
 }
 
+/** A card has one character, who says the line. An answer of somebody else is the next card. */
 @Serializable
 data class NarrativeDialogue(val speakerName: String = "", val speakerId: String = "", val text: String = "")
 

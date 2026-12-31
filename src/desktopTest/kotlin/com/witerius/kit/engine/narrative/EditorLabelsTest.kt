@@ -90,8 +90,8 @@ class EditorLabelsTest {
     private fun click(label: String) = click(labels().getValue(label).let { it.positionInWindow + Offset(it.size.width / 2f, it.size.height / 2f) })
 
     /** The camera shows the start card in the middle. */
-    private fun openForm() {
-        click(Offset(700f, 450f), PointerButton.Secondary)
+    private fun openForm(at: Offset = Offset(700f, 450f)) {
+        click(at, PointerButton.Secondary)
         click(strings.edit)
         assertTrue(strings.speech in labels())
     }
@@ -125,6 +125,33 @@ class EditorLabelsTest {
             assertTrue(strings.narration in labels())
             assertEquals(type == strings.action, strings.taskText in labels())
         }
+    }
+
+    @Test
+    fun hintTellsWhenEventIdIsNeeded() {
+        open(tabs = 1)
+        openForm()
+        assertTrue(strings.eventIdOfStart in labels())
+        click(strings.cancel)
+        click(strings.addCard)
+        click(Offset(300f, 300f))
+        openForm(Offset(300f, 300f))
+        assertTrue(strings.eventIdOfOther in labels())
+        click(strings.action)
+        assertTrue(strings.eventIdOfTask in labels())
+        click(strings.separateStart)
+        assertTrue(strings.eventIdOfStart in labels())
+    }
+
+    @Test
+    fun cardHasOneCharacter() {
+        val text = NarrativeCardText(speakerName = "Tripod", speech = "Stop!")
+        open(tabs = 1, NarrativeCardData("Card", speakerId = "TRIPOD", characters = listOf("TRIPOD"), texts = mapOf("en" to text)))
+        openForm()
+        assertTrue(strings.character in labels() && "Tripod" in labels())
+        assertFalse(strings.characters in labels())
+        click(strings.save)
+        assertEquals(text, store.load()!!.cards.values.single().texts["en"])
     }
 
     /** Tasks used to be written in the description. */

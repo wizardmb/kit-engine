@@ -60,6 +60,20 @@ class RunnerTest {
         )
     }
 
+    /** Nothing waits without an event id: a start never opens, and a task is passed before the player sees it. */
+    @Test
+    fun eventIdIsNeededToWait() {
+        val runner = run(project(mapOf("start" to speech(), "other" to speech())))
+        assertFalse(runner.emit("meet"))
+        assertNull(runner.current)
+
+        val chain = run(project(mapOf("start" to speech("meet"), "task" to task(""), "end" to speech()), NarrativeLink("start", "task"), NarrativeLink("task", "end")))
+        chain.emit("meet")
+        chain.choose()
+        assertTrue(chain.tasks.isEmpty())
+        assertEquals("end", chain.current?.id)
+    }
+
     /** The saved steps are enough to go on from any place. */
     @Test
     fun savedStepsRestoreEverything() {
