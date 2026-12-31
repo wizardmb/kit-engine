@@ -198,14 +198,28 @@ NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack 
 - Any number of tabs. Each one has its own start card, and any other card can be a separate starting point with a condition.
 - A card is a dialogue, an action or an event. It holds a description, a line of a character, answers, characters, items and locations.
 - A link starts from the plus of a card or of one of its answers, so every answer can lead to its own cards.
-- `graph.json` keeps the tabs, the places of the cards and all links. `cards/<id>/card.json` keeps the details of a card.
-  `catalog.json` keeps characters, items and locations.
+- Every tab and every card has a folder of its own:
+
+```
+graph.json                          names of the tabs
+catalog.json                        characters, items and locations
+languages.json                      languages of the game
+tabs/<tab name>/tab.json            places of the cards and links
+tabs/<tab name>/cards/<id>/
+    card.json                       everything common to all languages
+    <id>_<title>_en.json            texts in English
+    <id>_<title>_ru.json            texts in Russian
+```
+
+- Names of tabs are unique and become folders, so the characters that Windows forbids in names are not allowed.
+  A card has one title for all languages. Renaming a tab or a card renames its folder or files.
+- If a file is missing, the editor creates it anew. A lost card comes back empty with the same id, so its links stay.
 - `languages.json` keeps the languages the game is translated to. The list is in the top-right corner, and the plus under it adds one: search by name, then choose a code.
-  The form of a card has the same list on the left: pick a language, fill in its texts, pick the next one. Ids, links and pictures are common.
+  The form of a card has the same list on the left: pick a language, fill in its texts, pick the next one. The title, ids, links and pictures are common.
   A text that is not translated yet is shown faded in another language.
   Deleting a language hides its texts and keeps them in the files, so they return with the language. At least one language stays.
   In the game, `inLanguage(code)` gives a card in one language.
-- Data without languages gets Russian if it has Cyrillic letters, and English otherwise. The files are rewritten when the editor opens.
+- Data in older formats is moved to these folders when the editor opens. Texts without a language get Russian if they have Cyrillic letters, and English otherwise.
 - Every change is saved at once. Damaged files are reported and never overwritten.
 - Only visible chunks of the board are drawn. `NarrativeStore` reads the same data in the game.
 - A character, an item or a location has a sprite, and a location may have a screenshot instead. Type the path or pick the file, and the preview shows it.
@@ -526,14 +540,28 @@ NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack 
 - Вкладок сколько угодно. У каждой своя стартовая карточка, а любую другую можно сделать обособленной точкой старта с условием.
 - Карточка — это диалог, действие или событие. В ней есть описание, реплика персонажа, ответы, персонажи, предметы и локации.
 - Связь начинается от плюса карточки или её ответа, поэтому каждый ответ может вести к своим карточкам.
-- В `graph.json` вкладки, места карточек и все связи. В `cards/<id>/card.json` детали карточки.
-  В `catalog.json` персонажи, предметы и локации.
+- У каждой вкладки и каждой карточки свой каталог:
+
+```
+graph.json                              названия вкладок
+catalog.json                            персонажи, предметы и локации
+languages.json                          языки локализации игры
+tabs/<название вкладки>/tab.json        места карточек и связи
+tabs/<название вкладки>/cards/<id>/
+    card.json                           всё общее для всех языков
+    <id>_<название>_en.json             тексты на английском
+    <id>_<название>_ru.json             тексты на русском
+```
+
+- Названия вкладок уникальны и становятся каталогами, поэтому знаки, которые Windows запрещает в именах, вводить нельзя.
+  Название карточки одно на все языки. Переименование вкладки или карточки переименовывает её каталог или файлы.
+- Если файла нет, редактор создаёт его заново. Пропавшая карточка вернётся пустой с тем же id, поэтому связи сохраняются.
 - В `languages.json` языки локализации игры. Список справа вверху, плюс под ним добавляет язык: поиск по названию, затем выбор кода.
-  В окне карточки такой же список слева: выбрали язык, заполнили тексты, выбрали следующий. Id, связи и картинки общие.
+  В окне карточки такой же список слева: выбрали язык, заполнили тексты, выбрали следующий. Название, id, связи и картинки общие.
   Непереведённый текст виден бледным на другом языке.
   Удаление языка скрывает его тексты, но оставляет их в файлах, и они возвращаются вместе с языком. Один язык остаётся всегда.
   В игре карточку на одном языке даёт `inLanguage(code)`.
-- Данные без языков считаются русскими, если в них есть кириллица, иначе английскими. Файлы переписываются при открытии редактора.
+- Данные в старых форматах переносятся в эти каталоги при открытии редактора. Тексты без языка считаются русскими, если в них есть кириллица, иначе английскими.
 - Каждое изменение сохраняется сразу. О повреждённых файлах редактор сообщает и никогда их не перезаписывает.
 - Рисуются только видимые чанки схемы. В игре те же данные читает `NarrativeStore`.
 - У персонажа, предмета или локации есть спрайт, у локации вместо него может быть принтскрин. Путь можно вписать или выбрать файл, картинка сразу видна в превью.

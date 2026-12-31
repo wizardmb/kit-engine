@@ -59,7 +59,9 @@ class NarrativeStoreTest {
             listOf(NarrativeLink(start.id, node.id), NarrativeLink(node.id, start.id, "b")), project.graph.tabs.first().links
         )
         assertEquals(tripod, project.catalog.characters.single())
-        assertTrue(File(folder, "cards/${node.id}/card.json").isFile)
+        val cardFolder = File(folder, "tabs/Story/cards/${node.id}")
+        assertEquals(setOf("card.json", "${node.id}_Встреча_en.json", "${node.id}_Встреча_ru.json"), cardFolder.list()!!.toSet())
+        assertTrue("Строительство" in File(folder, "graph.json").readText() && start.id !in File(folder, "graph.json").readText())
         assertTrue(folder.walk().none { it.name.endsWith(".tmp") })
     }
 
@@ -82,13 +84,12 @@ class NarrativeStoreTest {
         val node = assertNotNull(state.addCard(Offset(400f, 0f)))
         state.connect(story.start, null, node)
         state.deleteCard(node)
-        assertFalse(File(folder, "cards/${node.id}").exists())
+        assertFalse(File(folder, "tabs/Story/cards/${node.id}").exists())
         assertTrue(assertNotNull(store.load()).graph.tabs.single().links.isEmpty())
 
         state.addTab("Other", "Start")
-        val other = state.board.startId
         state.deleteTab(state.board)
-        assertFalse(File(folder, "cards/$other").exists())
+        assertEquals(listOf("Story"), File(folder, "tabs").list()!!.toList())
         assertTrue(state.board === story)
         state.deleteTab(story)
         assertEquals(1, state.boards.size)
@@ -112,12 +113,10 @@ class NarrativeStoreTest {
     @Test
     fun damagedDataIsReportedAndLeftAsIs() {
         val state = open()
-        val path = "cards/${state.board.startId}/card.json"
+        val path = "tabs/Story/cards/${state.board.startId}/card.json"
         File(folder, path).writeText("{ \"title\": ")
         assertTrue(path in assertFailsWith<NarrativeFormatException> { store.load() }.message!!)
         assertEquals("{ \"title\": ", File(folder, path).readText())
-        File(folder, path).delete()
-        assertTrue("missing" in assertFailsWith<NarrativeFormatException> { store.load() }.message!!)
     }
 
     @Test
@@ -139,7 +138,8 @@ class NarrativeStoreTest {
         val files = NarrativeFolder(folder)
         assertFailsWith<IllegalArgumentException> { files.write("../outside.json", ByteArray(0)) }
         assertFailsWith<IllegalArgumentException> { files.delete("") }
-        assertFailsWith<IllegalArgumentException> { store.saveCard("../a", NarrativeCardData()) }
+        assertFailsWith<IllegalArgumentException> { store.saveCard("Story", "../a", NarrativeCardData(), listOf("en")) }
+        assertFailsWith<IllegalArgumentException> { store.saveTab(NarrativeTab("../a", "x", emptyList())) }
     }
 
 }

@@ -55,6 +55,10 @@ internal fun CardForm(
             Modifier.align(Alignment.CenterEnd).widthIn(max = 660.dp).fillMaxWidth().fillMaxHeight()
                 .background(EditorColors.panel)
         ) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(10.dp)) {
+                Label("tabs/${state.board.name}/cards/${node.id}", color = EditorColors.muted, size = 12, maxLines = 1)
+                InputField(strings.title, draft.title, { draft = draft.copy(title = it) }, focused = draft.title.isEmpty())
+            }
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 LanguageList(
                     state.languages, language, { language = it.code },
@@ -64,14 +68,6 @@ internal fun CardForm(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Label("cards/${node.id}", color = EditorColors.muted, size = 12)
-                    // Fields of another language must not take over the cursor and the undo history.
-                    key(language) {
-                        InputField(
-                            strings.title, card.title, { onChange(card.copy(title = it)) },
-                            focused = hint.title.isEmpty(), placeholder = hint.title
-                        )
-                    }
                     SegmentSwitch(
                         NarrativeCardType.entries, draft.type, strings::type, EditorColors::of, { draft = draft.copy(type = it) }, Modifier.fillMaxWidth()
                     )
@@ -80,6 +76,7 @@ internal fun CardForm(
                     if (draft.separateStart) {
                         InputField(strings.startCondition, draft.startCondition, { draft = draft.copy(startCondition = it) }, lines = 2)
                     }
+                    // Fields of another language must not take over the cursor and the undo history.
                     key(language) {
                         InputField(
                             strings.description, card.description, { onChange(card.copy(description = it)) }, lines = 5, placeholder = hint.description
@@ -175,7 +172,7 @@ private fun SectionTitle(text: String, onAdd: () -> Unit) {
 private fun Outcomes(draft: NarrativeCard, hint: NarrativeCard, strings: NarrativeStrings, onChange: (NarrativeCard) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(strings.outcomes) {
-            val id = NarrativeEditorState.newId { id -> draft.outcomes.any { it.id == id } }
+            val id = NarrativeStore.newId { id -> draft.outcomes.any { it.id == id } }
             onChange(draft.copy(outcomes = draft.outcomes + NarrativeOutcome(id)))
         }
         for (outcome in draft.outcomes) key(outcome.id) {

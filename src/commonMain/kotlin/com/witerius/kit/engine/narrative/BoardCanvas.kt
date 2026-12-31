@@ -258,7 +258,6 @@ private class CardPainter(
     fun drawCard(node: CardNode, highlighted: LinkNode?) = with(scope) {
         val layout = node.layout
         val card = node.shown
-        val own = node.card
         val at = node.position
         val size = Size(CardLayout.WIDTH, layout.height)
         val color = EditorColors.of(card.type)
@@ -273,7 +272,7 @@ private class CardPainter(
         drawRect(color, at + Offset(0f, CardLayout.HEADER / 2), Size(CardLayout.WIDTH, CardLayout.HEADER / 2))
         val border = if (isStart) EditorColors.start else EditorColors.line
         drawRoundRect(border, at, size, CORNER, style = Stroke(if (isStart) 2.5f else 1f))
-        text(node, "title", card.title.ifBlank { strings.untitled }, Offset(CardLayout.PADDING, 9f), TITLE.orFaded(own.title))
+        text(node, "title", card.title.ifBlank { strings.untitled }, Offset(CardLayout.PADDING, 9f), TITLE)
         if (hasDetails) drawDetails(node, isStart)
         drawPorts(node, highlighted)
     }

@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 class NarrativeBoardTest {
     private fun board() = NarrativeBoard(
-        NarrativeTab("t", "T", "a", listOf(NarrativePlacement("a", 0, 0), NarrativePlacement("b", 600, 0))),
+        NarrativeTab("T", "a", listOf(NarrativePlacement("a", 0, 0), NarrativePlacement("b", 600, 0))),
         mapOf("a" to NarrativeCardData(outcomes = listOf("x")), "b" to NarrativeCardData()), listOf("en")
     )
 
@@ -69,7 +69,7 @@ class NarrativeBoardTest {
         val ids = (0 until 40).map { "c$it" }
         val board = NarrativeBoard(
             NarrativeTab(
-                "t", "T", "a", listOf(NarrativePlacement("a", 0, 0)) + ids.mapIndexed { i, id -> NarrativePlacement(id, 600, i * 100) },
+                "T", "a", listOf(NarrativePlacement("a", 0, 0)) + ids.mapIndexed { i, id -> NarrativePlacement(id, 600, i * 100) },
                 ids.map { NarrativeLink("a", it) }
             ),
             ids.associateWith { NarrativeCardData() } + ("a" to NarrativeCardData(outcomes = listOf("x"))), listOf("en")

@@ -36,7 +36,16 @@ class NarrativeFolder(root: File, private val pictures: File = root) : Narrative
     override fun delete(path: String) {
         val target = resolve(path)
         check(target.toFile().deleteRecursively()) { "Cannot delete $target" }
+        // Folders that became empty go too. Others are not deleted by this call.
+        var parent = target.parent
+        while (parent != root && parent.toFile().delete()) parent = parent.parent
     }
+
+    override fun move(from: String, to: String) {
+        Files.move(resolve(from), resolve(to))
+    }
+
+    override fun list(path: String): List<String> = resolve(path).toFile().list().orEmpty().sorted()
 
     override fun readPicture(path: String): ByteArray? = pictureFile(path).takeIf { it.isFile }?.readBytes()
 

@@ -91,7 +91,6 @@ internal class NarrativeBoard(
     /** Codes, the current one first. The others stand in for missing translations. */
     private var languages: List<String>
 ) {
-    val id = tab.id
     var name = tab.name
     val startId = tab.start
 
@@ -135,7 +134,7 @@ internal class NarrativeBoard(
     }
 
     fun toTab(without: Set<NarrativeLink> = emptySet()) = NarrativeTab(
-        id, name, startId,
+        name, startId,
         nodes.values.map { NarrativePlacement(it.id, it.position.x.roundToInt(), it.position.y.roundToInt()) },
         links.keys.filter { it !in without }
     )

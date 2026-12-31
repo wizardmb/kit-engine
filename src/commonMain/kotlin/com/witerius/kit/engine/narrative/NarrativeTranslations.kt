@@ -9,16 +9,16 @@ data class NarrativeLanguage(val code: String, val name: String)
 /** Everything on a card that is translated. [outcomes] maps ids to texts. */
 @Serializable
 data class NarrativeCardText(
-    val title: String = "",
     val description: String = "",
     val speakerName: String = "",
     val speech: String = "",
     val outcomes: Map<String, String> = emptyMap()
 )
 
-/** Details of one card in all languages, `cards/<id>/card.json`. [texts] are by codes of languages. */
-@Serializable
+/** Details of one card in all languages. [texts] are by codes of languages. */
 data class NarrativeCardData(
+    /** The same in all languages, because files of the card are named after it. */
+    val title: String = "",
     val type: NarrativeCardType = NarrativeCardType.DIALOGUE,
     val separateStart: Boolean = false,
     /** For the authors, not for the player, so there is no translation. */
@@ -48,7 +48,7 @@ data class NarrativeCardData(
         fun text(of: (NarrativeCardText) -> String?) = sources.firstNotNullOfOrNull { source -> of(source)?.takeIf { it.isNotBlank() } }.orEmpty()
         val dialogue = NarrativeDialogue(text { it.speakerName }, speakerId, text { it.speech })
         return NarrativeCard(
-            text { it.title }, type, separateStart, startCondition, text { it.description },
+            title, type, separateStart, startCondition, text { it.description },
             dialogue.takeIf { it != NarrativeDialogue() },
             outcomes.map { id -> NarrativeOutcome(id, text { it.outcomes[id] }) },
             characters, items, locations
@@ -59,12 +59,12 @@ data class NarrativeCardData(
     fun with(code: String, card: NarrativeCard): NarrativeCardData {
         val ids = card.outcomes.map { it.id }
         val text = NarrativeCardText(
-            card.title, card.description, card.dialogue?.speakerName.orEmpty(), card.dialogue?.text.orEmpty(),
+            card.description, card.dialogue?.speakerName.orEmpty(), card.dialogue?.text.orEmpty(),
             card.outcomes.filter { it.text.isNotBlank() }.associate { it.id to it.text }
         )
         val others = texts.mapValues { [_, other] -> other.copy(outcomes = other.outcomes.filterKeys { it in ids }) } - code
         return NarrativeCardData(
-            card.type, card.separateStart, card.startCondition, card.dialogue?.speakerId.orEmpty(), ids,
+            card.title, card.type, card.separateStart, card.startCondition, card.dialogue?.speakerId.orEmpty(), ids,
             card.characters, card.items, card.locations, if (text == NarrativeCardText()) others else others + (code to text)
         )
     }

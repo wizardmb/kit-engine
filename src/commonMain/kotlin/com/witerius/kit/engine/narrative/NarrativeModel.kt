@@ -56,7 +56,7 @@ data class NarrativePlacement(val id: String, val x: Int, val y: Int)
 /** A board of its own, such as the story, construction or upgrades. Links stay within a tab. */
 @Serializable
 data class NarrativeTab(
-    val id: String,
+    /** Unique. It is also the name of the folder of the tab. */
     val name: String,
     /** The card this tab begins with. */
     val start: String,
@@ -64,7 +64,7 @@ data class NarrativeTab(
     val links: List<NarrativeLink> = emptyList()
 )
 
-/** All tabs with the places of their cards and all links, `graph.json`. A card id is unique across the tabs. */
+/** All tabs with the places of their cards and all links. A card id is unique across the tabs. */
 @Serializable
 data class NarrativeGraph(val tabs: List<NarrativeTab>)
 

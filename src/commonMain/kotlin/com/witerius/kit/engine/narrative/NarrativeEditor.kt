@@ -144,8 +144,8 @@ private fun Editor(
             is Popup.DeleteCard -> ConfirmDialog(strings.deleteCard(open.node.shown.title.ifBlank { strings.untitled }), strings, close) {
                 state.deleteCard(open.node)
             }
-            is Popup.TabName -> TabNameDialog(open.board?.name.orEmpty(), if (open.board == null) strings.newTab else strings.renameTab, strings, close) {
-                if (open.board == null) state.addTab(it, NarrativeStrings.of(state.language.code).startTitle) else state.renameTab(open.board, it)
+            is Popup.TabName -> TabNameDialog(open.board?.name.orEmpty(), if (open.board == null) strings.newTab else strings.renameTab, strings, { state.checkTabName(it, open.board) }, close) {
+                if (open.board == null) state.addTab(it, strings.startTitle) else state.renameTab(open.board, it)
             }
             is Popup.DeleteTab -> ConfirmDialog(strings.deleteTab(open.board.name, open.board.cards.size), strings, close) {
                 state.deleteTab(open.board)
@@ -215,8 +215,16 @@ private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: Narrative
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Label("${strings.saveFailed}: $it", Modifier.widthIn(max = 560.dp), EditorColors.danger)
-                TextButton(strings.retry, { state.saveGraph() })
+                TextButton(strings.retry, { state.saveAll() })
             }
+        }
+        if (state.recreated > 0) Row(
+            Modifier.background(EditorColors.panel, shape).border(1.dp, EditorColors.start, shape)
+                .pointerInput(Unit) { }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Label(strings.recreated(state.recreated), Modifier.widthIn(max = 560.dp))
+            TextButton(strings.close, { state.recreated = 0 })
         }
         Row(
             Modifier.background(EditorColors.panel, shape).border(1.dp, EditorColors.line, shape)
@@ -270,13 +278,19 @@ private fun CardMenu(
 }
 
 @Composable
-private fun TabNameDialog(initial: String, title: String, strings: NarrativeStrings, onClose: () -> Unit, onSave: (String) -> Unit) {
+private fun TabNameDialog(
+    initial: String, title: String, strings: NarrativeStrings, check: (String) -> TabNameCheck, onClose: () -> Unit, onSave: (String) -> Unit
+) {
     var name by remember { mutableStateOf(initial) }
+    val result = remember(name) { check(name.trim()) }
     Modal(onClose) {
         Window {
             InputField(title, name, { name = it }, focused = true)
+            if (name.isNotBlank() && result != TabNameCheck.FREE) {
+                Label(if (result == TabNameCheck.TAKEN) strings.tabNameTaken else strings.tabNameRule, color = EditorColors.danger, size = 12)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(strings.save, { onClose(); onSave(name.trim()) }, primary = true, enabled = name.isNotBlank())
+                TextButton(strings.save, { onClose(); onSave(name.trim()) }, primary = true, enabled = result == TabNameCheck.FREE)
                 TextButton(strings.cancel, onClose)
             }
         }

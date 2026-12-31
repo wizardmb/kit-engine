@@ -34,15 +34,15 @@ class TranslationsTest {
         )
         state.saveCard(start, russian)
         assertTrue(state.addLanguage(german))
-        assertEquals("", start.card.title)
-        assertEquals("Встреча", start.shown.title, "the board shows another language until there is a translation")
+        assertEquals("Встреча", start.card.title, "the title is common")
+        assertEquals("", start.card.description)
+        assertEquals("Описание", start.shown.description, "the board shows another language until there is a translation")
         assertEquals("TRIPOD", start.card.dialogue?.speakerId)
 
-        state.saveCard(start, start.card.copy(title = "Begegnung", outcomes = listOf(NarrativeOutcome("a", "Fliehen"))))
-        assertEquals("Описание", start.shown.description)
+        state.saveCard(start, start.card.copy(description = "Beschreibung", outcomes = listOf(NarrativeOutcome("a", "Fliehen"))))
         val reopened = open("de")
         assertEquals(german, reopened.language)
-        assertEquals("Begegnung", reopened.board.start.card.title)
+        assertEquals("Beschreibung", reopened.board.start.card.description)
         reopened.selectLanguage(reopened.languages.first { it.code == "ru" })
         // The removed answer is gone from all languages, everything else stays.
         assertEquals(russian.copy(outcomes = russian.outcomes.take(1)), reopened.board.start.card)
@@ -64,15 +64,15 @@ class TranslationsTest {
     @Test
     fun removedLanguageComesBackWithItsTexts() {
         val state = open()
-        state.saveCard(state.board.start, state.board.start.card.copy(title = "Встреча"))
+        state.saveCard(state.board.start, state.board.start.card.copy(description = "Описание"))
         val russian = state.language
         state.deleteLanguage(russian)
         assertEquals("en", state.language.code)
-        assertEquals("", state.board.start.shown.title)
+        assertEquals("", state.board.start.shown.description)
         state.deleteLanguage(state.language)
         assertEquals(listOf("en"), assertNotNull(store.load()).languages.map { it.code }, "the last language stays")
         state.addLanguage(russian)
-        assertEquals("Встреча", state.board.start.card.title)
+        assertEquals("Описание", state.board.start.card.description)
     }
 
     @Test
@@ -96,6 +96,7 @@ class TranslationsTest {
         open()
         val project = assertNotNull(store.load())
         assertFalse(project.isOutdated)
+        assertFalse(File(folder, "cards").exists())
         assertEquals(expected, project.cards.getValue("a").inLanguage("ru"))
         assertEquals("Meeting", project.cards.getValue("b").inLanguage("ru").title)
         assertEquals(NarrativeEntry("key", "Ключ", picture = "icons/item-key.png"), project.catalog.inLanguage("ru").items.single())
