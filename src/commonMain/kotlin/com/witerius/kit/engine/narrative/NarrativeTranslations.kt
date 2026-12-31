@@ -12,7 +12,9 @@ data class NarrativeCardText(
     val description: String = "",
     val speakerName: String = "",
     val speech: String = "",
-    val outcomes: Map<String, String> = emptyMap()
+    val outcomes: Map<String, String> = emptyMap(),
+    /** See [NarrativeCard.task]. */
+    val task: String = ""
 )
 
 /** Details of one card in all languages. [texts] are by codes of languages. */
@@ -53,7 +55,7 @@ data class NarrativeCardData(
             title, type, separateStart, startCondition, eventId, text { it.description },
             dialogue.takeIf { it != NarrativeDialogue() },
             outcomes.map { id -> NarrativeOutcome(id, text { it.outcomes[id] }) },
-            characters, items, locations
+            characters, items, locations, text { it.task }
         )
     }
 
@@ -62,7 +64,7 @@ data class NarrativeCardData(
         val ids = card.outcomes.map { it.id }
         val text = NarrativeCardText(
             card.description, card.dialogue?.speakerName.orEmpty(), card.dialogue?.text.orEmpty(),
-            card.outcomes.filter { it.text.isNotBlank() }.associate { it.id to it.text }
+            card.outcomes.filter { it.text.isNotBlank() }.associate { it.id to it.text }, card.task
         )
         val others = texts.mapValues { [_, other] -> other.copy(outcomes = other.outcomes.filterKeys { it in ids }) } - code
         return NarrativeCardData(

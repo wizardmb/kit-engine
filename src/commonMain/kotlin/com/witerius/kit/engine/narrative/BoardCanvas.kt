@@ -289,6 +289,7 @@ private class CardPainter(
         }
         text(node, "condition", card.startCondition, Offset(left, layout.conditionY), START)
         if (layout.eventLines > 0) text(node, "event", card.eventId, Offset(left, layout.eventY), EVENT, layout.eventLines)
+        if (layout.taskLines > 0) text(node, "task", card.task.trim(), Offset(left, layout.taskY), BODY.orFaded(own.task), layout.taskLines)
         if (layout.descriptionLines > 0) {
             text(node, "description", card.description.trim(), Offset(left, layout.descriptionY), BODY.orFaded(own.description), layout.descriptionLines)
         }

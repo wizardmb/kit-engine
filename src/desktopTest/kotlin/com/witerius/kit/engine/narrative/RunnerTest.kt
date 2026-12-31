@@ -16,7 +16,7 @@ class RunnerTest {
         eventId = event, separateStart = isStart, outcomes = outcomes.toList(), texts = mapOf("en" to NarrativeCardText(speech = "Hi"))
     )
 
-    private fun task(event: String) = NarrativeCardData(type = ACTION, eventId = event, texts = mapOf("en" to NarrativeCardText("Find it")))
+    private fun task(event: String) = NarrativeCardData(type = ACTION, eventId = event, texts = mapOf("en" to NarrativeCardText(task = "Find it")))
 
     private fun project(cards: Map<String, NarrativeCardData>, vararg links: NarrativeLink) = NarrativeProject(
         NarrativeGraph(listOf(NarrativeTab("Story", cards.keys.first(), cards.keys.map { NarrativePlacement(it, 0, 0) }, links.toList()))),

@@ -117,22 +117,34 @@ class EditorLabelsTest {
     }
 
     @Test
-    fun onlyTaskAsksForText() {
+    fun everyCardHasNarrationAndActionHasTask() {
         open(tabs = 1)
         openForm()
-        assertFalse(strings.narration in labels() || strings.taskText in labels())
-        click(strings.action)
-        assertTrue(strings.taskText in labels())
+        for (type in listOf(strings.dialogue, strings.event, strings.action)) {
+            click(type)
+            assertTrue(strings.narration in labels())
+            assertEquals(type == strings.action, strings.taskText in labels())
+        }
     }
 
-    /** What was written before stays in sight and is not lost. */
+    /** Tasks used to be written in the description. */
     @Test
-    fun writtenTextStays() {
-        val card = NarrativeCardData("Card", texts = mapOf("en" to NarrativeCardText("Once upon a time")))
-        open(tabs = 1, card)
-        openForm()
-        assertTrue(strings.narration in labels())
-        click(strings.save)
-        assertEquals(card, store.load()!!.cards.values.single())
+    fun oldTaskMovesToItsOwnField() {
+        val old = NarrativeCardData("Card", NarrativeCardType.ACTION, texts = mapOf("en" to NarrativeCardText("Find the gear")))
+        store.saveAll(NarrativeProject(
+            NarrativeGraph(listOf(NarrativeTab("Tab", "a", listOf(NarrativePlacement("a", 0, 0), NarrativePlacement("b", 0, 0))))),
+            mapOf("a" to old, "b" to old.copy(type = NarrativeCardType.EVENT)), NarrativeCatalogData(), listOf(NarrativeLanguage("en", "English"))
+        ))
+        for (file in folder.walk().filter { it.name.endsWith("_en.json") }) {
+            file.writeText(file.readText().replace(Regex(""",\s*"task": """""), ""))
+            assertFalse("task" in file.readText())
+        }
+        val cards = store.load()!!.cards
+        assertEquals(NarrativeCardText(task = "Find the gear"), cards.getValue("a").texts["en"])
+        assertEquals(NarrativeCardText("Find the gear"), cards.getValue("b").texts["en"])
+        // Once saved, the narration of a task stays where it is.
+        val both = cards.getValue("a").copy(texts = mapOf("en" to NarrativeCardText("At night", task = "Find the gear")))
+        store.saveCard("Tab", "a", both, listOf("en"))
+        assertEquals(both, store.load()!!.cards.getValue("a"))
     }
 }

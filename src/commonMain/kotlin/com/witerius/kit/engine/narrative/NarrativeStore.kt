@@ -180,12 +180,20 @@ class NarrativeStore(private val files: NarrativeFiles) {
             // Files are looked for only if one is not where it should be.
             val others by lazy(LazyThreadSafetyMode.NONE) { files.list(folder).associateBy { languageOf(id, it) } }
             for (code in (codes + file.languages).distinct()) {
-                val text = read("$folder/${textFile(id, file.title, code)}", NarrativeCardText.serializer())
+                val text = readText("$folder/${textFile(id, file.title, code)}", file.type)
                 if (text == null) isOutdated = true
-                val found = text ?: others[code]?.let { read("$folder/$it", NarrativeCardText.serializer()) }
+                val found = text ?: others[code]?.let { readText("$folder/$it", file.type) }
                 if (found != null) texts[code] = found
             }
             return file.toData(texts)
+        }
+
+        /** Texts of tasks used to be in the description. Files without `task` are from that time. */
+        private fun readText(path: String, type: NarrativeCardType): NarrativeCardText? {
+            val file = readJson(path) ?: return null
+            val text = decode(path, NarrativeCardText.serializer(), file)
+            val isOld = type == NarrativeCardType.ACTION && "task" !in file.jsonObject
+            return if (isOld) text.copy(description = "", task = text.description) else text
         }
 
         /** Without `card.json` the texts and the title are still in the other files. */

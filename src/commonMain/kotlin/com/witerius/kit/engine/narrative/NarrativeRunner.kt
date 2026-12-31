@@ -15,7 +15,7 @@ class NarrativeRunningCard internal constructor(val tab: String, val id: String,
  * - A passed card opens all the cards it leads to, by the link of the chosen answer and by the link of the card itself.
  *   A card with an event id waits for the event instead.
  * - A waiting card of the type [NarrativeCardType.ACTION] is a task for the player, see [tasks].
- * - A card with nothing to show passes by itself. A task without a line and answers does so when its event happens.
+ * - A card with nothing to show passes by itself. A task without a narration, a line and answers does so when its event happens.
  *
  * Not thread-safe, use it on the UI thread. [current] and [tasks] are Compose state.
  *
@@ -106,9 +106,7 @@ class NarrativeRunner(
         return (chosen + own.filter { it.outcome == null }).mapNotNull { cards[it.to] }.distinct()
     }
 
-    /** There is nothing to show in any language. The description of a task is shown while it waits. */
+    /** There is nothing to show in any language. The text of a task is shown while it waits. */
     private val NarrativeCardData.isSilent: Boolean
-        get() = outcomes.isEmpty() && texts.values.all {
-            it.speech.isBlank() && (type == NarrativeCardType.ACTION || it.description.isBlank())
-        }
+        get() = outcomes.isEmpty() && texts.values.all { it.speech.isBlank() && it.description.isBlank() }
 }
