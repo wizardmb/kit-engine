@@ -38,7 +38,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     /** Grows with every change of a board, which is not observable by itself. */
     var revision by mutableIntStateOf(0)
         private set
-    var boards by mutableStateOf(project.graph.tabs.map { NarrativeBoard(it, project.cards, codes()) })
+    var boards by mutableStateOf(project.graph.tabs.map { NarrativeBoard(it, project.cards, codes(), project.relations.isEnabled) })
         private set
     var board by mutableStateOf(boards.first())
         private set
@@ -48,6 +48,8 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         private set
     /** Buttons of the editor of event ids. */
     var eventParts by mutableStateOf(project.eventParts)
+        private set
+    var relations by mutableStateOf(project.relations)
         private set
     var mode by mutableStateOf<BoardMode>(BoardMode.Browse)
     /** The last write that failed. */
@@ -177,7 +179,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     fun addTab(name: String, startTitle: String): Boolean {
         val cardId = NarrativeStore.newId { id -> boards.any { it[id] != null } }
         val card = startCard(startTitle)
-        val added = NarrativeBoard(NarrativeTab(name, cardId, listOf(NarrativePlacement(cardId, 0, 0))), mapOf(cardId to card), codes())
+        val added = NarrativeBoard(NarrativeTab(name, cardId, listOf(NarrativePlacement(cardId, 0, 0))), mapOf(cardId to card), codes(), relations.isEnabled)
         val saved = write {
             store.saveCard(name, cardId, card, codes())
             store.saveTab(added.toTab())
@@ -235,7 +237,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
 
     /** Writes everything again after a failure. */
     fun saveAll() {
-        write { store.saveAll(NarrativeProject(NarrativeGraph(boards.map { it.toTab() }), boards.flatMap { it.cards }.associate { it.id to it.data }, catalogData, languages, eventParts)) }
+        write { store.saveAll(NarrativeProject(NarrativeGraph(boards.map { it.toTab() }), boards.flatMap { it.cards }.associate { it.id to it.data }, catalogData, languages, eventParts, relations)) }
     }
 
     /** Returns false if there is such a part in the group or it could not be written. */
@@ -253,6 +255,31 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         if (!write { store.saveEventParts(updated) }) return false
         eventParts = updated
         return true
+    }
+
+    /** In the current language. */
+    fun relationName(id: String): String = relations.parameters.find { it.id == id }?.name(codes()) ?: id
+
+    fun cardsWithRelation(id: String): Int = boards.sumOf { board -> board.cards.count { it.data.hasRelation(id) } }
+
+    /** Deleted relations leave the cards too. */
+    fun saveRelations(updated: NarrativeRelations): Boolean {
+        val deleted = relations.parameters.map { it.id }.toSet() - updated.parameters.map { it.id }.toSet()
+        val saved = write {
+            if (deleted.isNotEmpty()) for (board in boards) for (node in board.cards) {
+                val card = node.data.withoutRelations(deleted)
+                if (card == node.data) continue
+                store.saveCard(board.name, node.id, card, codes())
+                board.update(node.id, card)
+            }
+            store.saveRelations(updated)
+        }
+        if (saved) {
+            relations = updated
+            for (board in boards) board.translate(codes(), updated.isEnabled)
+        }
+        changed()
+        return saved
     }
 
     /** Other cards that wait for the same event, with the names of their tabs. */
@@ -386,7 +413,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                 val starts = found.graph.tabs.map { it.start }.filter { it in found.recreated }
                 NarrativeProject(
                     found.graph, found.cards + starts.associateWith { found.cards.getValue(it).let { card -> card.copy(title = card.title.ifBlank { strings.startTitle }) } },
-                    found.catalog, found.languages, found.eventParts, recreated = found.recreated, oldCards = found.oldCards
+                    found.catalog, found.languages, found.eventParts, found.relations, recreated = found.recreated, oldCards = found.oldCards
                 ).also(store::saveAll)
             } ?: run {
                 val id = NarrativeStore.newId()
@@ -401,7 +428,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                 project.catalog // The pictures are fine where they are.
             }
             return NarrativeEditorState(
-                store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, recreated = project.recreated), languageCode
+                store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, project.relations, recreated = project.recreated), languageCode
             )
         }
     }

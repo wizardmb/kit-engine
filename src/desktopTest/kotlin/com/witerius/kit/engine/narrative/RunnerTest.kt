@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RunnerTest {
-    private val steps = ArrayList<NarrativeStep>()
+    private val steps = ArrayList<NarrativeRecord>()
 
     private fun speech(event: String = "", vararg outcomes: String, isStart: Boolean = false) = NarrativeCardData(
         eventId = event, separateStart = isStart, outcomes = outcomes.toList(), texts = mapOf("en" to NarrativeCardText(speech = "Hi"))
@@ -23,7 +23,9 @@ class RunnerTest {
         cards, NarrativeCatalogData(), listOf(NarrativeLanguage("en", "English"))
     )
 
-    private fun run(project: NarrativeProject, passed: List<NarrativeStep> = emptyList()) = NarrativeRunner(project, passed) { steps += it }
+    private fun relation(id: String, limits: IntRange, start: Int) = NarrativeRelation(id, limits.first, limits.last, start)
+
+    private fun run(project: NarrativeProject, history: List<NarrativeRecord> = emptyList()) = NarrativeRunner(project, history) { steps += it }
 
     /** A meeting with a choice, then a task that waits for its own event. */
     private val meeting = project(
@@ -55,7 +57,7 @@ class RunnerTest {
         runner.choose()
         assertFailsWith<IllegalStateException> { runner.choose() }
         assertEquals(
-            listOf(NarrativeStep("Story", "start", "yes"), NarrativeStep("Story", "offer"), NarrativeStep("Story", "task"), NarrativeStep("Story", "thanks")),
+            listOf<NarrativeRecord>(NarrativeStep("Story", "start", "yes"), NarrativeStep("Story", "offer"), NarrativeStep("Story", "task"), NarrativeStep("Story", "thanks")),
             steps
         )
     }
@@ -124,6 +126,73 @@ class RunnerTest {
         runner.emit("go")
         val shown = generateSequence { runner.current?.also { runner.choose() }?.id }.toList()
         assertEquals(listOf("end", "note", "own"), shown)
-        assertEquals(listOf("start", "a", "b", "end", "note", "own"), steps.map { it.cardId })
+        assertEquals(listOf("start", "a", "b", "end", "note", "own"), steps.map { (it as NarrativeStep).cardId })
+    }
+
+    /** A refusal lowers respect, and the next cards depend on it. */
+    private fun refusal(isEnabled: Boolean = true): NarrativeProject {
+        val ask = speech("meet", "yes", "no").copy(speakerId = "BOT", effects = mapOf("no" to listOf(NarrativeEffect("respect", -10), NarrativeEffect("deleted", 5))))
+        fun reply(vararg requirements: NarrativeRequirement, event: String = "") = speech(event).copy(speakerId = "BOT", requirements = requirements.toList())
+        val cards = mapOf(
+            "ask" to ask, "calm" to reply(NarrativeRequirement("respect", min = 50)), "sad" to reply(NarrativeRequirement("respect", max = 49)),
+            "later" to reply(NarrativeRequirement("respect", min = 45), event = "meet")
+        )
+        val links = listOf("calm", "sad", "later").flatMap { listOf(NarrativeLink("ask", it, "yes"), NarrativeLink("ask", it, "no")) }
+        val plain = project(cards, *links.toTypedArray())
+        return NarrativeProject(plain.graph, cards, plain.catalog, plain.languages, relations = NarrativeRelations(isEnabled, listOf(relation("respect", 0..100, 50))))
+    }
+
+    @Test
+    fun answersChangeRelations() {
+        val runner = run(refusal())
+        assertEquals(50, runner.relation("BOT", "respect"))
+        assertNull(runner.relation("BOT", "deleted"))
+        runner.emit("meet")
+        runner.choose("no")
+        assertEquals(40, runner.relation("BOT", "respect"))
+        assertEquals(50, runner.relation("ANOTHER", "respect"), "everybody has a value of their own")
+        assertEquals("sad", runner.current?.id)
+        assertEquals(listOf(NarrativeRelationChange("BOT", "respect", -10), NarrativeStep("Story", "ask", "no")), steps)
+        runner.choose()
+        assertNull(runner.current, "the calm reply is skipped")
+
+        assertFalse(runner.emit("meet"), "not enough respect yet")
+        runner.changeRelation("BOT", "respect", 5)
+        // The calm reply was skipped with the values of that time, and it does not come back.
+        runner.changeRelation("BOT", "respect", 1000)
+        assertEquals(100, runner.relation("BOT", "respect"))
+        assertEquals(NarrativeRelationChange("BOT", "respect", 55), steps.last(), "only what really changed is saved")
+        val restored = run(refusal(), steps.toList())
+        assertEquals(100, restored.relation("BOT", "respect"))
+        assertNull(restored.current)
+        assertTrue(restored.emit("meet"))
+        assertEquals("later", restored.current?.id)
+    }
+
+    @Test
+    fun relationsCanBeOff() {
+        val runner = run(refusal(isEnabled = false))
+        runner.emit("meet")
+        runner.choose("no")
+        runner.changeRelation("BOT", "respect", 5)
+        assertNull(runner.relation("BOT", "respect"))
+        assertEquals(listOf<NarrativeRecord>(NarrativeStep("Story", "ask", "no")), steps)
+        val shown = generateSequence { runner.current?.also { runner.choose() }?.id }.toList()
+        assertEquals(listOf("calm", "sad"), shown, "the requirements are not checked")
+    }
+
+    /** A task checks its requirements when it is given, not when it is done. */
+    @Test
+    fun givenTaskStays() {
+        val hard = task("find").copy(speakerId = "BOT", requirements = listOf(NarrativeRequirement("respect", min = 50)))
+        val cards = mapOf("ask" to speech("meet"), "task" to hard)
+        val project = NarrativeProject(project(cards, NarrativeLink("ask", "task")).graph, cards, NarrativeCatalogData(), listOf(NarrativeLanguage("en", "English")))
+        val runner = run(project)
+        runner.emit("meet")
+        runner.choose()
+        runner.changeRelation("BOT", "respect", -20)
+        assertEquals(listOf("task"), runner.tasks.map { it.id })
+        assertEquals(listOf("task"), run(project, steps.toList()).tasks.map { it.id })
+        assertTrue(runner.emit("find"))
     }
 }

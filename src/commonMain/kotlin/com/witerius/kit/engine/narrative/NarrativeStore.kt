@@ -44,6 +44,7 @@ class NarrativeProject(
     /** Never empty. */
     val languages: List<NarrativeLanguage>,
     val eventParts: NarrativeEventParts = NarrativeEventParts(),
+    val relations: NarrativeRelations = NarrativeRelations(),
     /** Something was missing or is in an old format, so everything should be saved again. */
     val isOutdated: Boolean = false,
     /** Cards whose files are gone. They are empty now. */
@@ -61,6 +62,7 @@ class NarrativeProject(
  * - `languages.json`: languages of the game
  * - `catalog.json`: characters, items and locations with paths of their pictures
  * - `events.json`: parts to build event ids from
+ * - `relations.json`: what characters may feel for the main character
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
 class NarrativeStore(private val files: NarrativeFiles) {
@@ -130,8 +132,15 @@ class NarrativeStore(private val files: NarrativeFiles) {
             if (saved == null) isOutdated = true
             return NarrativeProject(
                 NarrativeGraph(whole), cards, catalog, saved ?: foundLanguages(hasOldGraph),
-                read(EVENTS, NarrativeEventParts.serializer()) ?: NarrativeEventParts(), isOutdated, recreated, oldCards
+                read(EVENTS, NarrativeEventParts.serializer()) ?: NarrativeEventParts(), relations(), isOutdated, recreated, oldCards
             )
+        }
+
+        private fun relations(): NarrativeRelations {
+            val relations = read(RELATIONS, NarrativeRelations.serializer()) ?: return NarrativeRelations()
+            relations.parameters.find { !it.isValid }?.let { throw NarrativeFormatException("$RELATIONS: \"${it.id}\" has a wrong id or limits") }
+            if (relations.parameters.distinctBy { it.id }.size != relations.parameters.size) throw NarrativeFormatException("$RELATIONS: an id is listed twice")
+            return relations
         }
 
         private fun readTab(name: String): NarrativeTab {
@@ -340,6 +349,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         saveCatalog(project.catalog)
         saveLanguages(project.languages)
         saveEventParts(project.eventParts)
+        saveRelations(project.relations)
         saveTabs(project.graph.tabs.map { it.name })
         for (id in project.oldCards) files.delete("cards/$id")
     }
@@ -374,6 +384,8 @@ class NarrativeStore(private val files: NarrativeFiles) {
     fun saveCatalog(catalog: NarrativeCatalogData) = write(CATALOG, NarrativeCatalogData.serializer(), catalog)
 
     fun saveEventParts(parts: NarrativeEventParts) = write(EVENTS, NarrativeEventParts.serializer(), parts)
+
+    fun saveRelations(relations: NarrativeRelations) = write(RELATIONS, NarrativeRelations.serializer(), relations)
 
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
@@ -450,18 +462,21 @@ class NarrativeStore(private val files: NarrativeFiles) {
         val characters: List<String> = emptyList(),
         val items: List<String> = emptyList(),
         val locations: List<String> = emptyList(),
+        val effects: Map<String, List<NarrativeEffect>> = emptyMap(),
+        val requirements: List<NarrativeRequirement> = emptyList(),
         /** Codes that have files, including the languages that were taken off the list. */
         val languages: List<String> = emptyList()
     ) {
         constructor(card: NarrativeCardData, languages: List<String>) : this(
             card.title, card.type, card.separateStart, card.startCondition, card.eventId, card.speakerId, card.outcomes,
-            card.characters, card.items, card.locations, languages
+            card.characters, card.items, card.locations, card.effects, card.requirements, languages
         )
 
         fun toData(texts: Map<String, NarrativeCardText>) = NarrativeCardData(
             title, type, separateStart, startCondition, eventId, speakerId, outcomes, characters, items, locations,
             texts.mapValues { [_, text] -> text.copy(outcomes = text.outcomes.filter { it.key in outcomes && it.value.isNotBlank() }) }
-                .filterValues { it != NarrativeCardText() }
+                .filterValues { it != NarrativeCardText() },
+            effects.filter { [id, list] -> id in outcomes && list.isNotEmpty() }, requirements
         )
     }
 
@@ -470,6 +485,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val TABS = "tabs"
         private const val CARD = "card.json"
         private const val EVENTS = "events.json"
+        private const val RELATIONS = "relations.json"
         private const val CATALOG = "catalog.json"
         private const val LANGUAGES = "languages.json"
         /** From a card to the one created next to it. */

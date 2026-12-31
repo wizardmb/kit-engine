@@ -82,7 +82,7 @@ internal object EditorColors {
     }
 }
 
-internal enum class Glyph { PLUS, MINUS, CLOSE, PENCIL, ARROW, CHECK }
+internal enum class Glyph { PLUS, MINUS, CLOSE, PENCIL, ARROW, CHECK, LEFT, RIGHT }
 
 /** Drawn with lines, because fonts of the system may lack such symbols. */
 internal fun DrawScope.drawGlyph(glyph: Glyph, center: Offset, radius: Float, color: Color, width: Float) {
@@ -94,6 +94,14 @@ internal fun DrawScope.drawGlyph(glyph: Glyph, center: Offset, radius: Float, co
             line(0f, -1f, 0f, 1f)
         }
         Glyph.MINUS -> line(-1f, 0f, 1f, 0f)
+        Glyph.LEFT -> {
+            line(.4f, -.9f, -.5f, 0f)
+            line(-.5f, 0f, .4f, .9f)
+        }
+        Glyph.RIGHT -> {
+            line(-.4f, -.9f, .5f, 0f)
+            line(.5f, 0f, -.4f, .9f)
+        }
         Glyph.CLOSE -> {
             line(-.8f, -.8f, .8f, .8f)
             line(-.8f, .8f, .8f, -.8f)

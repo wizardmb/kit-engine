@@ -30,7 +30,9 @@ data class NarrativeCard(
     val items: List<String> = emptyList(),
     val locations: List<String> = emptyList(),
     /** What the player has to do. Only for [NarrativeCardType.ACTION]. */
-    val task: String = ""
+    val task: String = "",
+    /** The card opens only if all of them are met. They are about its character. */
+    val requirements: List<NarrativeRequirement> = emptyList()
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
         NarrativeKind.CHARACTER -> (listOf(dialogue?.speakerId.orEmpty()) + characters).filter { it.isNotEmpty() }.distinct()
@@ -51,7 +53,12 @@ data class NarrativeDialogue(val speakerName: String = "", val speakerId: String
 
 /** An answer in a dialogue or a result of an action. Each one can lead to its own cards. */
 @Serializable
-data class NarrativeOutcome(val id: String, val text: String = "")
+data class NarrativeOutcome(
+    val id: String,
+    val text: String = "",
+    /** What the answer changes in the character of the card. */
+    val effects: List<NarrativeEffect> = emptyList()
+)
 
 /** Leads from a card, or from one of its outcomes, to another card. */
 @Serializable

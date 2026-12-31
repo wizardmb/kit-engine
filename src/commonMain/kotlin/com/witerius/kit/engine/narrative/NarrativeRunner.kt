@@ -1,9 +1,16 @@
 package com.witerius.kit.engine.narrative
 
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+
+/** One line of the progress of the player. The game saves them in the order they come. */
+sealed interface NarrativeRecord
 
 /** The player passed the card [cardId] of the tab [tab], with the answer [outcome] if the card has answers. */
-data class NarrativeStep(val tab: String, val cardId: String, val outcome: String? = null)
+data class NarrativeStep(val tab: String, val cardId: String, val outcome: String? = null) : NarrativeRecord
+
+/** The value [relationId] of the character changed by [amount]. */
+data class NarrativeRelationChange(val characterId: String, val relationId: String, val amount: Int) : NarrativeRecord
 
 /** A card in the game: on the screen or waiting for its event. */
 class NarrativeRunningCard internal constructor(val tab: String, val id: String, val data: NarrativeCardData)
@@ -17,20 +24,27 @@ class NarrativeRunningCard internal constructor(val tab: String, val id: String,
  * - A waiting card of the type [NarrativeCardType.ACTION] is a task for the player, see [tasks].
  * - A card with nothing to show passes by itself. A task without a narration, a line and answers does so when its event happens.
  *
- * Not thread-safe, use it on the UI thread. [current] and [tasks] are Compose state.
+ * - An answer changes relations of the character of the card. A card whose requirements are not met does not open:
+ *   a linked one is skipped, and one with an event waits for the event to happen again. A task checks them when it is given.
  *
- * @param passed what [onPass] reported before, in the same order. Everything else is restored from it
- * @param onPass save the step here
+ * Not thread-safe, use it on the UI thread. [current], [tasks] and [relation] are Compose state.
+ *
+ * @param history what [onRecord] reported before, in the same order. Everything else is restored from it
+ * @param onRecord save the record here
  */
 class NarrativeRunner(
     project: NarrativeProject,
-    passed: List<NarrativeStep> = emptyList(),
-    private val onPass: (NarrativeStep) -> Unit = {}
+    history: List<NarrativeRecord> = emptyList(),
+    private val onRecord: (NarrativeRecord) -> Unit = {}
 ) {
     private val cards = LinkedHashMap<String, NarrativeRunningCard>()
     private val starts = HashSet<String>()
     private val links = HashMap<String, List<NarrativeLink>>()
     private val passedIds = HashSet<String>()
+    /** Empty if relations are off. */
+    private val relations = project.relations.takeIf { it.isEnabled }?.parameters.orEmpty().associateBy { it.id }
+    /** By ids of the character and of the relation. */
+    private val values = mutableStateMapOf<Pair<String, String>, Int>()
 
     private val opened = mutableStateListOf<NarrativeRunningCard>()
     private val waiting = mutableStateListOf<NarrativeRunningCard>()
@@ -52,11 +66,14 @@ class NarrativeRunner(
         }
         // Cards may have been deleted since the steps were saved.
         val next = LinkedHashSet<NarrativeRunningCard>()
-        for (step in passed) {
-            val card = cards[step.cardId] ?: continue
-            passedIds += card.id
-            next -= card
-            next += nextOf(card, step.outcome)
+        for (record in history) when (record) {
+            is NarrativeRelationChange -> change(record.characterId, record.relationId, record.amount)
+            is NarrativeStep -> {
+                val card = cards[record.cardId] ?: continue
+                passedIds += card.id
+                next -= card
+                next += nextOf(card, record.outcome)
+            }
         }
         follow(next, HashSet())
     }
@@ -66,7 +83,8 @@ class NarrativeRunner(
         if (eventId.isEmpty()) return false
         // The list is ready before the first card opens: one event does not open two cards of a chain in a row.
         val found = cards.values.filter {
-            it.data.eventId == eventId && it !in opened && (it in waiting || it.id in starts && it.id !in passedIds)
+            it.data.eventId == eventId && it !in opened && (it in waiting || it.id in starts && it.id !in passedIds) &&
+                (it in waiting && it.data.type == NarrativeCardType.ACTION || meetsRequirements(it))
         }
         waiting -= found.toSet()
         for (card in found) open(card, HashSet())
@@ -77,9 +95,36 @@ class NarrativeRunner(
     fun choose(outcome: String? = null) {
         val card = checkNotNull(current) { "There is no open card" }
         require(if (outcome == null) card.data.outcomes.isEmpty() else outcome in card.data.outcomes) { "Card ${card.id} has no answer $outcome" }
+        // Before the step, so that the requirements of the next cards see the same values when everything is restored.
+        for (effect in card.data.effects[outcome].orEmpty()) changeRelation(card.data.speakerId, effect.relation, effect.amount)
         opened.removeAt(0)
         pass(card, outcome, HashSet())
     }
+
+    /** How the character feels about the main character. Null if there is no such relation or relations are off. */
+    fun relation(characterId: String, relationId: String): Int? {
+        val relation = relations[relationId] ?: return null
+        return values[characterId to relationId] ?: relation.start
+    }
+
+    /** Adds [amount] and stays within the limits of the relation. Does nothing if there is no such relation or relations are off. */
+    fun changeRelation(characterId: String, relationId: String, amount: Int) {
+        if (characterId.isEmpty()) return
+        val changed = change(characterId, relationId, amount)
+        if (changed != 0) onRecord(NarrativeRelationChange(characterId, relationId, changed))
+    }
+
+    /** Returns how much the value really changed. */
+    private fun change(characterId: String, relationId: String, amount: Int): Int {
+        val old = relation(characterId, relationId) ?: return 0
+        val limits = relations.getValue(relationId)
+        val new = (old.toLong() + amount).coerceIn(limits.min.toLong(), limits.max.toLong()).toInt()
+        values[characterId to relationId] = new
+        return new - old
+    }
+
+    private fun meetsRequirements(card: NarrativeRunningCard): Boolean = card.data.speakerId.isEmpty() ||
+        card.data.requirements.all { requirement -> relation(card.data.speakerId, requirement.relation)?.let(requirement::isMetBy) ?: true }
 
     private fun open(card: NarrativeRunningCard, silent: MutableSet<String>) {
         if (!card.data.isSilent) opened += card
@@ -89,7 +134,7 @@ class NarrativeRunner(
 
     private fun pass(card: NarrativeRunningCard, outcome: String?, silent: MutableSet<String>) {
         passedIds += card.id
-        onPass(NarrativeStep(card.tab, card.id, outcome))
+        onRecord(NarrativeStep(card.tab, card.id, outcome))
         follow(nextOf(card, outcome), silent)
     }
 
@@ -104,6 +149,8 @@ class NarrativeRunner(
         val own = links[card.id].orEmpty()
         val chosen = if (outcome == null) emptyList() else own.filter { it.outcome == outcome }
         return (chosen + own.filter { it.outcome == null }).mapNotNull { cards[it.to] }.distinct()
+            // A card with an event checks its requirements when the event happens.
+            .filter { it.data.eventId.isNotEmpty() && it.data.type != NarrativeCardType.ACTION || meetsRequirements(it) }
     }
 
     /** There is nothing to show in any language. The text of a task is shown while it waits. */

@@ -208,6 +208,7 @@ graph.json                          names of the tabs
 catalog.json                        characters, items and locations
 languages.json                      languages of the game
 events.json                         buttons for event ids
+relations.json                      what characters may feel for the main character
 tabs/<tab name>/tab.json            places of the cards and links
 tabs/<tab name>/cards/<title>_<id>/
     card.json                       everything common to all languages
@@ -232,6 +233,9 @@ tabs/<tab name>/cards/<title>_<id>/
   The copy is deleted when you replace the picture or delete the entry. Originals and other files of the game are never touched.
 - Lists of characters, items and locations have a search by name in any language and by id.
 - A card has one character, who says the line. When somebody else answers, that is the next card.
+- **Settings** hold the attitude of characters to the main character: a list of parameters such as trust or fear, with limits and a value to start from. The example can be changed, deleted or turned off.
+  The languages are on the left, as in the form of a card: every parameter has a name in each of them.
+  Every character has values of its own. An answer has effects on the character of the card, such as "respect -10", and a card may open only if a value is within limits.
 - The labels of the editor are in the language of the system. If your game has a language setting, pass the selected code, and the editor follows it.
   There are labels in English and Russian, all other languages get English.
 
@@ -262,7 +266,7 @@ NarrativeEditor(
 
 ```kotlin
 val project = NarrativeStore(files).load()!!
-val runner = NarrativeRunner(project, savedSteps) { step -> save(step) }
+val runner = NarrativeRunner(project, savedRecords) { record -> save(record) }
 
 runner.emit("event:player:meet:npc-unical_sharokid")
 runner.current?.data?.inLanguage("en")  // show it, then runner.choose(outcomeId)
@@ -272,6 +276,7 @@ runner.tasks                            // what the player has to do
 - An event opens starts with its id that are not passed yet, and cards with its id that a passed card leads to. A linked card without an event id opens at once. So starts, tasks and cards that have to wait need an id, the others do not.
 - A linked card of the type "action" is a task until its event happens.
 - The saved steps are enough to restore everything. In BaseGameField, override `isPaused` to stop the world behind a dialogue and `onKey` for its keys.
+- `runner.relation("npc-unical_sharokid", "trust")` reads the attitude of a character, `runner.changeRelation(...)` changes it from the code. Changes are saved as records, in one order with the steps.
 
 ### Your own game field
 
@@ -586,6 +591,7 @@ graph.json                              названия вкладок
 catalog.json                            персонажи, предметы и локации
 languages.json                          языки локализации игры
 events.json                             кнопки для id событий
+relations.json                          отношение персонажей к главному герою
 tabs/<название вкладки>/tab.json        места карточек и связи
 tabs/<название вкладки>/cards/<название>_<id>/
     card.json                           всё общее для всех языков
@@ -610,6 +616,9 @@ tabs/<название вкладки>/cards/<название>_<id>/
   Копия удаляется, когда вы меняете картинку или удаляете запись. Исходники и остальные файлы игры редактор не трогает.
 - В списках персонажей, предметов и локаций есть поиск по имени на любом языке и по id.
 - В карточке один персонаж, он и говорит реплику. Если отвечает другой, это следующая карточка.
+- В **Настройках** задаётся отношение персонажей к главному герою: список параметров, например доверие и страх, с пределами и начальным значением. Набор для примера можно изменить, удалить или отключить.
+  Слева список языков, как в окне карточки: у каждого параметра своё название на каждом языке.
+  У каждого персонажа свои значения. У ответа есть последствия для персонажа карточки, например «Уважение -10», а карточка может открываться, только если значение в заданных пределах.
 - Подписи редактора на языке системы. Если в игре есть настройка языка, передайте выбранный код, и редактор будет следовать за ней.
   Подписи есть на русском и английском, для остальных языков английские.
 
@@ -640,7 +649,7 @@ NarrativeEditor(
 
 ```kotlin
 val project = NarrativeStore(files).load()!!
-val runner = NarrativeRunner(project, savedSteps) { step -> save(step) }
+val runner = NarrativeRunner(project, savedRecords) { record -> save(record) }
 
 runner.emit("event:player:meet:npc-unical_sharokid")
 runner.current?.data?.inLanguage("en")  // show it, then runner.choose(outcomeId)
@@ -650,6 +659,7 @@ runner.tasks                            // what the player has to do
 - Событие открывает ещё не пройденные старты с таким id и карточки с таким id, к которым ведёт пройденная. Карточка по связи без id события открывается сразу. Поэтому id нужен стартам, заданиям и карточкам, которые должны чего-то дождаться, а остальным нет.
 - Карточка типа «Действие», к которой пришли по связи, считается заданием, пока не случится её событие.
 - Чтобы всё восстановить, достаточно сохранённых шагов. В BaseGameField `isPaused` останавливает мир на время диалога, а `onKey` получает клавиши для него.
+- `runner.relation("npc-unical_sharokid", "trust")` читает отношение персонажа, `runner.changeRelation(...)` меняет его из кода. Изменения сохраняются записями, в одном порядке с шагами.
 
 ### Своё игровое поле
 

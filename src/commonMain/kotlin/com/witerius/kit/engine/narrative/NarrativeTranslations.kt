@@ -32,7 +32,11 @@ data class NarrativeCardData(
     val characters: List<String> = emptyList(),
     val items: List<String> = emptyList(),
     val locations: List<String> = emptyList(),
-    val texts: Map<String, NarrativeCardText> = emptyMap()
+    val texts: Map<String, NarrativeCardText> = emptyMap(),
+    /** By ids of outcomes, see [NarrativeOutcome.effects]. */
+    val effects: Map<String, List<NarrativeEffect>> = emptyMap(),
+    /** See [NarrativeCard.requirements]. */
+    val requirements: List<NarrativeRequirement> = emptyList()
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
         NarrativeKind.CHARACTER -> (listOf(speakerId) + characters).filter { it.isNotEmpty() }.distinct()
@@ -69,6 +73,13 @@ data class NarrativeCardData(
         return copy(texts = texts + names.mapValues { [code, text] -> (texts[code] ?: NarrativeCardText()).copy(speakerName = text.name) })
     }
 
+    internal fun hasRelation(id: String): Boolean = requirements.any { it.relation == id } || effects.values.any { list -> list.any { it.relation == id } }
+
+    internal fun withoutRelations(ids: Set<String>): NarrativeCardData = copy(
+        effects = effects.mapValues { [_, list] -> list.filter { it.relation !in ids } }.filterValues { it.isNotEmpty() },
+        requirements = requirements.filter { it.relation !in ids }
+    )
+
     /** The card in the language [code]. A text without a translation comes from the first of [fallbacks] that has it. */
     fun inLanguage(code: String, fallbacks: List<String> = emptyList()): NarrativeCard {
         val sources = (listOf(code) + fallbacks).mapNotNull { texts[it] }
@@ -77,8 +88,8 @@ data class NarrativeCardData(
         return NarrativeCard(
             title, type, separateStart, startCondition, eventId, text { it.description },
             dialogue.takeIf { it != NarrativeDialogue() },
-            outcomes.map { id -> NarrativeOutcome(id, text { it.outcomes[id] }) },
-            characters, items, locations, text { it.task }
+            outcomes.map { id -> NarrativeOutcome(id, text { it.outcomes[id] }, effects[id].orEmpty()) },
+            characters, items, locations, text { it.task }, requirements
         )
     }
 
@@ -92,7 +103,8 @@ data class NarrativeCardData(
         val others = texts.mapValues { [_, other] -> other.copy(outcomes = other.outcomes.filterKeys { it in ids }) } - code
         return NarrativeCardData(
             card.title, card.type, card.separateStart, card.startCondition, card.eventId, card.dialogue?.speakerId.orEmpty(), ids,
-            card.characters, card.items, card.locations, if (text == NarrativeCardText()) others else others + (code to text)
+            card.characters, card.items, card.locations, if (text == NarrativeCardText()) others else others + (code to text),
+            card.outcomes.filter { it.effects.isNotEmpty() }.associate { it.id to it.effects }, card.requirements
         )
     }
 }

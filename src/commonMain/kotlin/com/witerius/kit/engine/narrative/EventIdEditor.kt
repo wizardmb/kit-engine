@@ -125,7 +125,7 @@ private fun PartRow(name: String, chips: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Chip(text: String, color: Color = EditorColors.text, onClick: () -> Unit) {
+internal fun Chip(text: String, color: Color = EditorColors.text, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     Label(
         text,

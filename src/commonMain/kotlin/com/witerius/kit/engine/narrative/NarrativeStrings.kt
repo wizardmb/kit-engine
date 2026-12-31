@@ -5,6 +5,24 @@ class NarrativeStrings(
     val code: String = "en",
     val back: String = "Back",
     val toStart: String = "To the start",
+    val settings: String = "Settings",
+    val relations: String = "Attitude to the main character",
+    val useRelations: String = "Use in the game",
+    val relationsHint: String = "Every character has values of its own. Answers in cards change them, and conditions of cards check them.",
+    val relationsOff: String = "Turned off: effects and conditions in cards are hidden and do nothing, but they stay in the files and come back.",
+    val parameterName: String = "Name",
+    val min: String = "Min",
+    val max: String = "Max",
+    val initial: String = "At first",
+    val relationRule: String = "The minimum has to be less than the maximum, and the first value between them.",
+    val relationsLost: (String) -> String = { "Saving also removes from cards: $it" },
+    val newRelation: String = "New parameter",
+    val requirements: String = "Condition: attitude of the character (optional)",
+    val requirementsHint: String = "The card opens only if the value fits. Otherwise it is skipped, and a card with an event waits for the next one.",
+    val from: String = "from",
+    val to: String = "to",
+    val effect: String = "Effect",
+    val needsCharacter: String = "Pick a character: it is their attitude that is checked and changed.",
     val addCard: String = "Add a card",
     val hintIdle: String = "To link cards, click the plus on the right of a card, then the circle on the left of another one. " +
         "A minus removes its link.\nDrag a card to move it. Right-click it for the menu. Drag the board to look around, scroll to zoom.",
@@ -96,6 +114,10 @@ class NarrativeStrings(
     },
     val lastLanguage: String = "There must be at least one language. Add a new one, then you can remove this one."
 ) {
+    /** Such as "Trust from 30 to 60". */
+    fun limits(name: String, min: Int?, max: Int?): String =
+        listOfNotNull(name, min?.let { "$from $it" }, max?.let { "$to $it" }).joinToString(" ")
+
     fun kind(kind: NarrativeKind): String = when (kind) {
         NarrativeKind.CHARACTER -> characters
         NarrativeKind.ITEM -> items
@@ -131,6 +153,24 @@ class NarrativeStrings(
             code = "ru",
             back = "Назад",
             toStart = "К старту",
+            settings = "Настройки",
+            relations = "Отношение к главному герою",
+            useRelations = "Использовать в игре",
+            relationsHint = "У каждого персонажа свои значения. Ответы в карточках меняют их, а условия карточек проверяют.",
+            relationsOff = "Отключено: последствия и условия в карточках не видны и не действуют, но остаются в файлах и вернутся при включении.",
+            parameterName = "Название",
+            min = "От",
+            max = "До",
+            initial = "В начале",
+            relationRule = "«От» должно быть меньше «До», а начальное значение между ними.",
+            relationsLost = { "После сохранения пропадёт и из карточек: $it" },
+            newRelation = "Новый параметр",
+            requirements = "Условие: отношение персонажа (необязательно)",
+            requirementsHint = "Карточка откроется, только если значение подходит. Иначе она пропускается, а карточка с событием ждёт следующего.",
+            from = "от",
+            to = "до",
+            effect = "Последствие",
+            needsCharacter = "Выберите персонажа: проверяется и меняется именно его отношение.",
             addCard = "Добавить карточку",
             hintIdle = "Чтобы связать карточки, нажмите плюс справа на одной, затем кружок слева на другой. Минус убирает свою связь.\n" +
                 "Карточку можно перетащить, правая кнопка открывает её меню. Схему двигайте за пустое место, масштаб меняет колесо.",

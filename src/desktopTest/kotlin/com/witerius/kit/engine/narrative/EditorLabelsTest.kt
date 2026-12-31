@@ -6,6 +6,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -141,6 +144,78 @@ class EditorLabelsTest {
         assertTrue(strings.eventIdOfTask in labels())
         click(strings.separateStart)
         assertTrue(strings.eventIdOfStart in labels())
+    }
+
+    /** Relations are set up in the panel and used in cards. */
+    @Test
+    fun relationsAreSetUp() {
+        val card = NarrativeCardData(
+            "Card", speakerId = "BOT", outcomes = listOf("no"), texts = mapOf("en" to NarrativeCardText(outcomes = mapOf("no" to "No"))),
+            effects = mapOf("no" to listOf(NarrativeEffect("respect", -10), NarrativeEffect("fear", 5))),
+            requirements = listOf(NarrativeRequirement("trust", min = 30))
+        )
+        open(tabs = 1, card)
+        assertEquals(card, store.load()!!.cards.values.single())
+        openForm()
+        assertTrue(listOf(strings.requirements, strings.effect, "Доверие", "Уважение", "Страх").all { it in labels() })
+        click(strings.cancel)
+
+        click(strings.settings)
+        assertTrue(strings.relations in labels())
+        click(strings.useRelations)
+        click(strings.save)
+        assertFalse(store.load()!!.relations.isEnabled)
+        assertEquals(card, store.load()!!.cards.values.single(), "everything stays in the files")
+        openForm()
+        assertFalse(strings.requirements in labels() || strings.effect in labels())
+        click(strings.save)
+        assertEquals(card, store.load()!!.cards.values.single())
+    }
+
+    /** Names of the parameters are edited in the language picked on the left. */
+    @Test
+    fun relationsHaveNamesInEveryLanguage() {
+        open(tabs = 1)
+        fun label(language: String) = "${strings.parameterName} ($language), id: trust"
+        click(strings.settings)
+        assertTrue(label("Русский") in labels())
+        // The first list is the one of the board, under the panel. The last is in the panel.
+        click("English")
+        val name = labels().getValue(label("English"))
+        click(name.positionInWindow + Offset(200f, 35f))
+        scene!!.sendKeyEvent(KeyEvent(Key.MoveEnd, KeyEventType.KeyDown))
+        scene!!.sendKeyEvent(KeyEvent(Key.Backspace, KeyEventType.KeyDown))
+        click("Русский")
+        assertTrue(label("Русский") in labels())
+        click(strings.save)
+        val trust = store.load()!!.relations.parameters.single { it.id == "trust" }
+        assertEquals(mapOf("en" to "Trus", "ru" to "Доверие"), trust.names)
+    }
+
+    @Test
+    fun deletedRelationLeavesCards() {
+        val card = NarrativeCardData(
+            "Card", outcomes = listOf("no"), effects = mapOf("no" to listOf(NarrativeEffect("respect", -10))),
+            requirements = listOf(NarrativeRequirement("respect", max = 10), NarrativeRequirement("trust", min = 30))
+        )
+        open(tabs = 1, card)
+        val state = NarrativeEditorState.open(store, "ru")
+        assertEquals(1, state.cardsWithRelation("respect"))
+        assertTrue(state.saveRelations(state.relations.copy(parameters = state.relations.parameters.filter { it.id != "respect" })))
+        val saved = store.load()!!
+        assertEquals(listOf("sympathy", "trust", "fear"), saved.relations.parameters.map { it.id })
+        assertEquals(card.copy(effects = emptyMap(), requirements = card.requirements.drop(1)), saved.cards.values.single())
+    }
+
+    @Test
+    fun hintCanBeCollapsed() {
+        open(tabs = 1)
+        val hint = labels().getValue(strings.hintIdle)
+        val button = hint.positionInWindow + Offset(hint.size.width + 28f, hint.size.height / 2f)
+        click(button)
+        assertFalse(strings.hintIdle in labels())
+        click(labels().getValue(strings.addCard).let { it.positionInWindow + Offset(it.size.width + 42f, it.size.height / 2f) })
+        assertTrue(strings.hintIdle in labels())
     }
 
     @Test

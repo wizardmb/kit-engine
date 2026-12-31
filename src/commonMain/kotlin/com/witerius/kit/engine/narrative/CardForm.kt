@@ -85,6 +85,7 @@ internal fun CardForm(
                         onChange = { draft = draft.copy(eventId = it) },
                         onPickEntry = { picker = Picker(it, PickerGoal.EVENT_PART) }
                     )
+                    Requirements(state, draft.requirements, strings) { draft = draft.copy(requirements = it) }
                     // Fields of another language must not take over the cursor and the undo history.
                     key(language) {
                         if (draft.type == NarrativeCardType.ACTION) {
@@ -94,10 +95,14 @@ internal fun CardForm(
                             strings.narration, card.description, { onChange(card.copy(description = it)) }, lines = 5, placeholder = hint.description
                         )
                         Speaker(state, draft, hint, language, strings, onPick = { picker = Picker(NarrativeKind.CHARACTER, PickerGoal.SPEAKER) }) { draft = it }
+                        val usesRelations = draft.requirements.isNotEmpty() || draft.effects.isNotEmpty()
+                        if (state.relations.isEnabled && usesRelations && draft.speakerId.isEmpty()) {
+                            Label(strings.needsCharacter, color = EditorColors.danger, size = 12)
+                        }
                         InputField(
                             strings.speech, speech.text, { onSpeech(speech.copy(text = it)) }, lines = 3, placeholder = hint.dialogue?.text.orEmpty()
                         )
-                        Outcomes(card, hint, strings, onChange)
+                        Outcomes(state, card, hint, strings, onChange)
                     }
                     for (kind in NarrativeKind.entries - NarrativeKind.CHARACTER) {
                         References(state, kind, draft, language, strings, onAdd = { picker = Picker(kind) }) { draft = it }
@@ -171,7 +176,9 @@ private fun SectionTitle(text: String, onAdd: (() -> Unit)?) {
 }
 
 @Composable
-private fun Outcomes(draft: NarrativeCard, hint: NarrativeCard, strings: NarrativeStrings, onChange: (NarrativeCard) -> Unit) {
+private fun Outcomes(
+    state: NarrativeEditorState, draft: NarrativeCard, hint: NarrativeCard, strings: NarrativeStrings, onChange: (NarrativeCard) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(strings.outcomes, onAdd = {
             val id = NarrativeStore.newId { id -> draft.outcomes.any { it.id == id } }
@@ -186,6 +193,9 @@ private fun Outcomes(draft: NarrativeCard, hint: NarrativeCard, strings: Narrati
                     placeholder = hint.outcomes.find { it.id == outcome.id }?.text.orEmpty()
                 )
                 GlyphButton(Glyph.MINUS, { onChange(draft.copy(outcomes = draft.outcomes.filter { it.id != outcome.id })) })
+            }
+            Effects(state, outcome.effects, strings) { effects ->
+                onChange(draft.copy(outcomes = draft.outcomes.map { if (it.id == outcome.id) it.copy(effects = effects) else it }))
             }
         }
     }

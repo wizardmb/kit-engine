@@ -55,7 +55,11 @@ private sealed interface Popup {
     data object AddLanguage : Popup
     class DeleteLanguage(val language: NarrativeLanguage) : Popup
     data object LastLanguage : Popup
+    data object Settings : Popup
 }
+
+/** Stays collapsed when the editor is opened again, until the program is closed. */
+private var isHintCollapsed by mutableStateOf(false)
 
 /**
  * An editor of the story as a board of linked cards, for debug builds of a game.
@@ -161,6 +165,7 @@ private fun Editor(
                 state.deleteLanguage(open.language)
             }
             Popup.LastLanguage -> MessageDialog(strings.lastLanguage, strings, close)
+            Popup.Settings -> SettingsPanel(state, strings, close)
         }
     }
 }
@@ -181,6 +186,7 @@ private fun BoxScope.TopBar(
             state, strings, onNew = { onPopup(Popup.TabName(null)) }, onRename = { onPopup(Popup.TabName(it)) },
             onDelete = { onPopup(Popup.DeleteTab(it)) }, Modifier.weight(1f)
         )
+        TextButton(strings.settings, { onPopup(Popup.Settings) })
         TextButton(strings.toStart, {
             state.board.lookAtStart()
             state.changed()
@@ -222,7 +228,10 @@ private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: Narrative
                 BoardMode.Placing -> strings.hintPlacing
                 is BoardMode.Linking -> strings.hintLinking
             }
-            Label(hint, Modifier.widthIn(max = 720.dp), EditorColors.muted, 13)
+            // The other hints are short and tell what to do right now.
+            val canCollapse = state.mode == BoardMode.Browse
+            if (!canCollapse || !isHintCollapsed) Label(hint, Modifier.widthIn(max = 720.dp), EditorColors.muted, 13)
+            if (canCollapse) GlyphButton(if (isHintCollapsed) Glyph.RIGHT else Glyph.LEFT, { isHintCollapsed = !isHintCollapsed })
         }
     }
 }

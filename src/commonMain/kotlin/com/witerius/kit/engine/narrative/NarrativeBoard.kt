@@ -10,7 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal class CardNode(val id: String, var data: NarrativeCardData, var position: Offset, languages: List<String>) {
+internal class CardNode(val id: String, var data: NarrativeCardData, var position: Offset, languages: List<String>, showsRelations: Boolean) {
     /** In the current language only. */
     lateinit var card: NarrativeCard
         private set
@@ -28,13 +28,13 @@ internal class CardNode(val id: String, var data: NarrativeCardData, var positio
 
     val bounds get() = Rect(position, Size(CardLayout.WIDTH, layout.height))
     init {
-        translate(languages)
+        translate(languages, showsRelations)
     }
 
     /** The first of [languages] is the current one. */
-    fun translate(languages: List<String>) {
+    fun translate(languages: List<String>, showsRelations: Boolean) {
         card = data.inLanguage(languages.first())
-        shown = data.inLanguage(languages.first(), languages)
+        shown = (if (showsRelations) data else data.copy(effects = emptyMap(), requirements = emptyList())).inLanguage(languages.first(), languages)
     }
 
     fun relayout() {
@@ -89,7 +89,9 @@ internal class NarrativeBoard(
     tab: NarrativeTab,
     details: Map<String, NarrativeCardData>,
     /** Codes, the current one first. The others stand in for missing translations. */
-    private var languages: List<String>
+    private var languages: List<String>,
+    /** Effects and requirements take place on the cards. */
+    private var showsRelations: Boolean = true
 ) {
     var name = tab.name
     val startId = tab.start
@@ -109,7 +111,7 @@ internal class NarrativeBoard(
 
     init {
         for (place in tab.cards) {
-            val node = CardNode(place.id, details.getValue(place.id), Offset(place.x.toFloat(), place.y.toFloat()), languages)
+            val node = CardNode(place.id, details.getValue(place.id), Offset(place.x.toFloat(), place.y.toFloat()), languages, showsRelations)
             node.order = nextOrder++
             nodes[place.id] = node
         }
@@ -118,9 +120,10 @@ internal class NarrativeBoard(
         lookAtStart()
     }
 
-    fun translate(languages: List<String>) {
+    fun translate(languages: List<String>, showsRelations: Boolean = this.showsRelations) {
         this.languages = languages
-        for (node in nodes.values) node.translate(languages)
+        this.showsRelations = showsRelations
+        for (node in nodes.values) node.translate(languages, showsRelations)
         layoutAll()
     }
 
@@ -147,7 +150,7 @@ internal class NarrativeBoard(
 
     fun add(id: String, card: NarrativeCardData, position: Offset): CardNode {
         require(id !in nodes)
-        val node = CardNode(id, card, position.rounded(), languages)
+        val node = CardNode(id, card, position.rounded(), languages, showsRelations)
         node.order = nextOrder++
         nodes[id] = node
         refresh(node)
@@ -171,7 +174,7 @@ internal class NarrativeBoard(
             if (link.link.outcome != null && link.link.outcome !in outcomes) disconnect(link.link)
         }
         node.data = card
-        node.translate(languages)
+        node.translate(languages, showsRelations)
         refresh(node)
     }
 

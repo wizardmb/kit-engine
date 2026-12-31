@@ -14,6 +14,7 @@ internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, in
     val conditionY: Float
     val eventY: Float
     val eventLines = lines(card.eventId, 2)
+    val requirementsY: Float
     val taskY: Float
     val taskLines = if (card.type == NarrativeCardType.ACTION) lines(card.task, 2) else 0
     val descriptionY: Float
@@ -38,6 +39,8 @@ internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, in
         if (card.startCondition.isNotBlank()) y += LINE + 4f
         eventY = y
         if (eventLines > 0) y += eventLines * LINE + 4f
+        requirementsY = y
+        if (card.requirements.isNotEmpty()) y += LINE + 4f
         taskY = y
         if (taskLines > 0) y += taskLines * LINE + 6f
         descriptionY = y
@@ -57,6 +60,7 @@ internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, in
         outcomeY = card.outcomes.map { outcome ->
             val top = y
             y = output(outcome.id, top + OUTCOME_ROW / 2)
+            if (outcome.effects.isNotEmpty()) y = max(y, top + OUTCOME_ROW + LINE)
             top
         }
         this.outputs = outputs
