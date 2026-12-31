@@ -107,6 +107,59 @@ sealed class Locomotion {
         override val cycleLength get() = distance
     }
 
+    /**
+     * Leaps over planted legs, like a person on crutches: the legs stay in place while the body flies past them,
+     * then they catch up while the body stands. For long arms used as crutches, make them legs of the skeleton.
+     *
+     * Unlike in the other kinds, the picture does not hide that the way is uneven. The character itself must follow
+     * [wayAt], otherwise it slides.
+     *
+     * @param distance length of a leap
+     * @param reach how far the legs are thrown ahead of the body before the leap. With it a long leap does not need
+     * to stretch them as much. 0 leaves them in place until the body has landed
+     * @param crouch share of the cycle before the leap
+     * @param flight share of the cycle spent in the air. The legs catch up in the rest of it
+     * @param stepHeight how high the legs are raised while they are moved
+     * @param backward the character leaps away from where it looks
+     */
+    class Vault(
+        val distance: Float = 60f,
+        val height: Float = 50f,
+        val crouch: Float = .125f,
+        val flight: Float = .5f,
+        val stepHeight: Float = 30f,
+        val backward: Boolean = false,
+        val reach: Float = 0f
+    ) : Locomotion() {
+        init {
+            require(distance > 0f) { "Distance must be positive, not $distance" }
+            require(crouch >= 0f && flight > 0f && crouch + flight < 1f) {
+                "Crouch and flight must leave time for the legs, not $crouch and $flight"
+            }
+            require(reach in 0f..distance && (reach == 0f || crouch > 0f)) {
+                "Reach must be from 0 to the distance and needs a crouch, not $reach"
+            }
+        }
+
+        override val cycleLength get() = distance
+
+        /** Share of the leap the body has covered, from 0 to 1. It speeds up while the legs push. */
+        fun wayAt(progress: Float): Float {
+            val share = ((progress - crouch) / flight).coerceIn(0f, 1f)
+            return share * share * (2f - share)
+        }
+
+        /** Share of [reach] the legs have covered. */
+        internal fun reachAt(progress: Float): Float =
+            if (reach == 0f) 0f else (progress / crouch).coerceIn(0f, 1f)
+
+        /** Share of the way back to the body the legs have covered. */
+        internal fun catchUpAt(progress: Float): Float {
+            val landed = crouch + flight
+            return ((progress - landed) / (1f - landed)).coerceIn(0f, 1f)
+        }
+    }
+
     /** The whole body turns over like a wheel of this [radius], together with everything attached to it. */
     class Roll(val radius: Float) : Locomotion() {
         init {

@@ -11,7 +11,7 @@ import kotlin.random.Random
  * Makes one character wander: it walks in a random direction and, after a random time,
  * picks a new one or pauses.
  *
- * Ignores collisions and walkability.
+ * Lets a character finish its leap first, see [CharacterInt.isBusy]. Ignores collisions and walkability.
  */
 class Wanderer(
     private val character: CharacterInt,
@@ -26,10 +26,10 @@ class Wanderer(
         timeLeft *= random.nextFloat()
     }
 
-    /** Returns true if the character moved. Update any spatial index of positions in that case. */
+    /** Returns true if the character was moving. Update any spatial index of positions in that case. */
     fun update(deltaTime: Float): Boolean {
         timeLeft -= deltaTime
-        if (timeLeft <= 0f) {
+        if (timeLeft <= 0f && !character.isBusy) {
             chooseNext()
             if (direction == Offset.Zero) character.stop()
         }

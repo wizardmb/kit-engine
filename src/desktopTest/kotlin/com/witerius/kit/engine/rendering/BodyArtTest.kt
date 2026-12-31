@@ -34,7 +34,7 @@ class BodyArtTest {
 
     private val moves = listOf(
         Locomotion.Walk(), Locomotion.Walk(rowDelay = .1f, contact = .7f), Locomotion.Crawl(hump = 20f),
-        Locomotion.Fly(), Locomotion.Fly(restAltitude = 0f), Locomotion.Jump(), Locomotion.Roll(90f)
+        Locomotion.Fly(), Locomotion.Fly(restAltitude = 0f), Locomotion.Jump(), Locomotion.Roll(90f), Locomotion.Vault(), Locomotion.Vault(crouch = .25f, flight = .45f, reach = 25f)
     )
 
     private fun assertNear(expected: Offset, actual: Offset, message: String) =
@@ -95,6 +95,32 @@ class BodyArtTest {
             assertEquals(0f, BodyPose(everything, jump, view, .2f, 1f).altitude)
             assertEquals(jump.height, BodyPose(everything, jump, view, .7f, 1f).altitude, .01f)
         }
+    }
+
+    @Test
+    fun vaultingBodyFliesPastPlantedLegsAndThenStands() {
+        for (backward in listOf(false, true)) for (view in DirectionWay.entries) {
+            val vault = Locomotion.Vault(distance = 80f, backward = backward)
+            fun at(progress: Float) = BodyPose(beetle, vault, view, progress, 1f)
+            // Where the leg is on the ground when the character itself moves by wayAt.
+            fun foot(progress: Float) = at(progress).let { it.segments[0].legs[0].tip + it.travel * (80f * vault.wayAt(progress)) }
+            for (progress in listOf(.05f, .2f, .4f, .6f)) assertNear(foot(0f), foot(progress), "$view $progress planted")
+            assertNear(foot(0f) + at(0f).travel * 80f, foot(.9999f), "$view caught up")
+            assertEquals(0f, at(.1f).altitude)
+            assertTrue(at(.45f).altitude > vault.height * .9f)
+            assertEquals(0f, at(.7f).altitude, .01f)
+        }
+        val reaching = Locomotion.Vault(distance = 80f, crouch = .25f, flight = .45f, reach = 30f)
+        fun foot(progress: Float) = BodyPose(beetle, reaching, LEFT, progress, 1f)
+            .let { it.segments[0].legs[0].tip + it.travel * (80f * reaching.wayAt(progress)) }
+        assertNear(foot(0f) + Offset(-30f, 0f), foot(.25f), "reached ahead")
+        assertNear(foot(.25f), foot(.7f), "planted")
+        assertNear(foot(0f) + Offset(-80f, 0f), foot(.9999f), "caught up")
+        assertFailsWith<IllegalArgumentException> { Locomotion.Vault(distance = 50f, reach = 60f) }
+        val back = BodyPose(beetle, Locomotion.Vault(backward = true), DOWN, 0f, 1f)
+        assertEquals(-1f, back.travel.y)
+        assertFailsWith<IllegalArgumentException> { Locomotion.Vault(crouch = .5f, flight = .5f) }
+        assertFailsWith<IllegalArgumentException> { OnlyBody(snake, Locomotion.Vault()) }
     }
 
     @Test

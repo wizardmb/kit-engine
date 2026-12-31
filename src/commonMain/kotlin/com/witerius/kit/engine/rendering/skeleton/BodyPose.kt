@@ -51,7 +51,8 @@ class BodyPose(
     val travel: Offset = run {
         val x = if (turn > 0f) -1f else if (turn < 0f) 1f else 0f
         val y = if (facing > 0f) 1f else if (facing < 0f) -1f else 0f
-        Offset(x, y) / sqrt(x * x + y * y)
+        val length = sqrt(x * x + y * y)
+        Offset(x, y) / if ((locomotion as? Locomotion.Vault)?.backward == true) -length else length
     }
 
     // How long a unit of the body's length is in this view.
@@ -83,6 +84,8 @@ class BodyPose(
     val altitude: Float = when (locomotion) {
         is Locomotion.Fly -> locomotion.restAltitude + (locomotion.altitude - locomotion.restAltitude) * this.walk
         is Locomotion.Jump -> locomotion.height * 4f * air * (1f - air) * this.walk
+        is Locomotion.Vault ->
+            locomotion.wayAt(progress.mod(1f)).let { way -> locomotion.height * 4f * way * (1f - way) * this.walk }
         else -> 0f
     }
 
@@ -230,6 +233,16 @@ class BodyPose(
             is Locomotion.Fly ->
                 trailing(rest, flight * (locomotion.restTrail + (locomotion.trail - locomotion.restTrail) * walk))
             is Locomotion.Jump -> trailing(rest, sin(air * PI.toFloat()) * walk)
+            is Locomotion.Vault -> {
+                val time = progress.mod(1f)
+                // Two steps: ahead of the body before the leap and the rest of the way after it.
+                val reach = locomotion.reachAt(time) * PI.toFloat()
+                val catchUp = locomotion.catchUpAt(time) * PI.toFloat()
+                val stepped = locomotion.reach * (1f - cos(reach)) / 2f +
+                        (locomotion.distance - locomotion.reach) * (1f - cos(catchUp)) / 2f
+                val lift = (sin(reach) + sin(catchUp)) * locomotion.stepHeight
+                stand + (travel * (stepped - locomotion.wayAt(time) * locomotion.distance) - Offset(0f, lift)) * walk
+            }
             else -> placed(rest.last())
         }
         val rootMove = placed(rest.first()) - project(rest.first())

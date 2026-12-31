@@ -26,6 +26,7 @@ abstract class BodyArt(
         require(locomotion !is Locomotion.Walk || skeleton.hasLegs) {
             "A character without legs cannot walk. Add legs or choose Crawl, Fly, Jump or Roll"
         }
+        require(locomotion !is Locomotion.Vault || skeleton.hasLegs) { "A character needs legs to vault over them" }
     }
 
     protected abstract fun KitDrawScope.drawSegment(pose: BodyPose, segment: BodyPose.Segment)

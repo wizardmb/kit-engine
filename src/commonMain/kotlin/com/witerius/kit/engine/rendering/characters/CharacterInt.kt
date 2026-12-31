@@ -13,5 +13,8 @@ interface CharacterInt : Positionable {
     val type: BaseCharacterType
     val skin: BaseCharacterSkin
     val scale: Float
+
+    /** In the middle of a move that has to be finished, like a leap. Until then keep calling [move] with the same direction. */
+    val isBusy: Boolean get() = false
 }
 

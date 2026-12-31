@@ -146,7 +146,9 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 ```
 
 - Joints are places on the body: `forward` and `out` from the middle of the segment, `up` from the ground. `pair()` adds the other side.
-- The parts do not tell how a character moves, so choose a [Locomotion](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/Locomotion.kt): `Walk`, `Crawl`, `Fly`, `Jump` or `Roll`.
+- The parts do not tell how a character moves, so choose a [Locomotion](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/Locomotion.kt): `Walk`, `Crawl`, `Fly`, `Jump`, `Vault` or `Roll`.
+- `Vault` is a leap over planted legs, like on crutches, also backward. The body stands and flies in turns, so the character moves
+  itself by `wayAt` and reports `isBusy` until the leap is over.
 - The engine computes the eight views, draws the pieces from the farthest to the nearest one and swings the parts.
 - `toAtlas` picks the pace at which the character does not slide. A fifth leg on a segment or a walk without legs is an error.
 - `pose.offset` and `pose.nearness` place eyes and spots on a round body and tell whether they are visible.
@@ -156,6 +158,18 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 
 One art has one way to move. A bird that walks and flies needs two arts with the same skeleton.
 [SegmentedKitArt.kt](sample/src/desktopMain/kotlin/SegmentedKitArt.kt) has five examples for the demo.
+
+### Characters drawn by hand
+
+[DrawnBodyArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/DrawnBodyArt.kt) is a ready BodyArt for a character with its own
+vector picture in each of five views. Without it every such character repeats the same code that attaches pieces to joints,
+keeps their order and mirrors the right views. With it a character is only data: `DrawnView` lists the pieces with their joints
+and layers, and the skeleton moves them. At rest the picture stays as drawn. It does not support `Roll`.
+
+[character-rules-for-gpt.md](docs/character-rules-for-gpt.md) (in Russian) is a prompt for ChatGPT that asks for characters in
+this form: vector pieces, joints, motion numbers and Kotlin instead of PNG frames. Attach it to the chat as a file and describe
+the character. Packages, palette and registration in it belong to The Willbearer, so change them for another game.
+Update it when the skeleton or Locomotion changes.
 
 ### Graphics memory
 
@@ -421,7 +435,9 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 ```
 
 - Суставы задаются местом на теле: `forward` и `out` от середины сегмента, `up` от земли. `pair()` добавляет вторую сторону.
-- По набору частей нельзя понять, как персонаж движется, поэтому выберите [Locomotion](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/Locomotion.kt): `Walk`, `Crawl`, `Fly`, `Jump` или `Roll`.
+- По набору частей нельзя понять, как персонаж движется, поэтому выберите [Locomotion](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/Locomotion.kt): `Walk`, `Crawl`, `Fly`, `Jump`, `Vault` или `Roll`.
+- `Vault` это прыжок с опорой на стоящие ноги, как на костылях, можно и спиной вперёд. Тело то стоит, то летит, поэтому персонаж
+  сам движется по `wayAt` и сообщает `isBusy`, пока прыжок не закончен.
 - Движок сам считает восемь видов, рисует детали от дальних к ближним и двигает их.
 - `toAtlas` подбирает темп, при котором персонаж не скользит. Пятая нога на сегменте или ходьба без ног вызывают ошибку.
 - `pose.offset` и `pose.nearness` размещают глаза и пятна на круглом теле и говорят, видны ли они.
@@ -431,6 +447,18 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 
 У одного рисунка один способ движения. Птице, которая ходит и летает, нужны два рисунка с общим скелетом.
 Пять примеров для демо: [SegmentedKitArt.kt](sample/src/desktopMain/kotlin/SegmentedKitArt.kt).
+
+### Персонажи, нарисованные вручную
+
+[DrawnBodyArt](src/commonMain/kotlin/com/witerius/kit/engine/rendering/skeleton/DrawnBodyArt.kt) это готовый BodyArt для персонажа, у которого есть
+свой векторный рисунок в каждом из пяти ракурсов. Без него каждый такой персонаж повторяет один и тот же код: крепит детали
+к суставам, держит их порядок и отражает правые ракурсы. С ним персонаж состоит только из данных: `DrawnView` перечисляет детали
+с суставами и слоями, а двигает их скелет. В покое рисунок остаётся таким, как нарисован. `Roll` не поддерживается.
+
+[character-rules-for-gpt.md](docs/character-rules-for-gpt.md) это правила для ChatGPT, по которым он готовит персонажей в таком
+виде: векторные детали, суставы, числа движения и Kotlin вместо PNG-кадров. Прикрепите файл к чату и опишите персонажа.
+Пакеты, палитра и регистрация в нём от игры The Willbearer, для другой игры их нужно заменить.
+Обновляйте правила, когда меняется скелет или Locomotion.
 
 ### Память графики
 
