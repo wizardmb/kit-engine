@@ -23,6 +23,7 @@ Control KiT the robot cat on a meadow with sandy shores and water.
 - **Q** — switch between the cat and the free camera. Press again to return the camera to KiT.
 - **Mouse wheel** — zoom from 0.5× to 2×. **Esc** — exit.
 - **The button in the top-right corner** — switch between KiT's bodies: the classic one and the humanoid one.
+- **Narrative editor** — opens the [editor](#narrative-editor). The demo keeps its cards in `sample/narrative`, which is not in Git. **Back** returns to the meadow.
 - The demo runs full screen. The top-left corner shows the control mode, keys and FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) draws the cat with curves and gradients.
@@ -185,6 +186,24 @@ within a limit, 256 MB by default. Change it before the field opens: `SpriteCach
 - With a limit above 256 MB also give the GPU more room before the window opens, or the frame rate will collapse:
   `System.setProperty("skiko.gpu.resourceCacheLimit", "1G")`. Set it to about twice the limit.
 
+### Narrative editor
+
+[NarrativeEditor](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeEditor.kt) is a board of linked cards for the story, construction, upgrades and anything else.
+It is a tool for debug builds. The data stays in the game project:
+
+```kotlin
+NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack = ::returnToMenu)
+```
+
+- Any number of tabs. Each one has its own start card, and any other card can be a separate starting point with a condition.
+- A card is a dialogue, an action or an event. It holds a description, a line of a character, answers, characters, items and locations.
+- A link starts from the plus of a card or of one of its answers, so every answer can lead to its own cards.
+- `graph.json` keeps the tabs, the places of the cards and all links. `cards/<id>/card.json` keeps the details of a card.
+  `catalog.json` and `icons` keep characters, items and locations.
+- Every change is saved at once. Damaged files are reported and never overwritten.
+- Only visible chunks of the board are drawn. `NarrativeStore` reads the same data in the game.
+- The interface is in English and Russian. It takes the language of the system, and the switch in the top-right corner changes it.
+
 ### Your own game field
 
 [BaseGameField](src/commonMain/kotlin/com/witerius/kit/engine/core/BaseGameField.kt) owns the game loop, input, camera
@@ -246,6 +265,7 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Skeleton with idle and walk for two-legged vector characters.
 - [x] Skeleton for four-legged vector characters with a smooth start and stop.
 - [x] Skeleton of segments for characters of any shape: walking, crawling, flying, jumping, rolling.
+- [x] Narrative editor with tabs, linked cards and JSON files.
 - [x] Standalone Gradle build and a Desktop sample.
 
 ### Next tasks
@@ -312,6 +332,7 @@ The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The d
 - **Q** — переключение между котом и свободной камерой. Повторное нажатие возвращает камеру к KiT.
 - **Колесо** — масштаб от 0,5× до 2×. **Esc** — выход.
 - **Кнопка в правом верхнем углу** — смена тела KiT: обычное или гуманоидное.
+- **Narrative editor** — открывает [редактор нарратива](#редактор-нарратива). Карточки демо лежат в `sample/narrative` и не попадают в Git. Кнопка «Назад» возвращает на луг.
 - Демо открывается на весь экран. В левом верхнем углу видны режим управления, клавиши и FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) рисует кота кривыми и градиентами.
@@ -474,6 +495,24 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 - При лимите больше 256 МБ дайте место и видеокарте до открытия окна, иначе частота кадров рухнет:
   `System.setProperty("skiko.gpu.resourceCacheLimit", "1G")`. Ставьте примерно вдвое больше лимита.
 
+### Редактор нарратива
+
+[NarrativeEditor](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeEditor.kt) — схема со связанными карточками для сюжета, строительства, развития и всего остального.
+Это инструмент для debug-сборки. Данные лежат в проекте игры:
+
+```kotlin
+NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack = ::returnToMenu)
+```
+
+- Вкладок сколько угодно. У каждой своя стартовая карточка, а любую другую можно сделать обособленной точкой старта с условием.
+- Карточка — это диалог, действие или событие. В ней есть описание, реплика персонажа, ответы, персонажи, предметы и локации.
+- Связь начинается от плюса карточки или её ответа, поэтому каждый ответ может вести к своим карточкам.
+- В `graph.json` вкладки, места карточек и все связи. В `cards/<id>/card.json` детали карточки.
+  В `catalog.json` и `icons` персонажи, предметы и локации.
+- Каждое изменение сохраняется сразу. О повреждённых файлах редактор сообщает и никогда их не перезаписывает.
+- Рисуются только видимые чанки схемы. В игре те же данные читает `NarrativeStore`.
+- Интерфейс на русском и английском. По умолчанию берётся язык системы, переключатель справа вверху его меняет.
+
 ### Своё игровое поле
 
 [BaseGameField](src/commonMain/kotlin/com/witerius/kit/engine/core/BaseGameField.kt) отвечает за игровой цикл, ввод, камеру
@@ -535,6 +574,7 @@ git apply ../willbearer.patch
 - [x] Скелет с покоем и ходьбой для двуногих векторных персонажей.
 - [x] Скелет для четвероногих векторных персонажей с плавным началом и остановкой.
 - [x] Скелет из сегментов для персонажей любой формы: шаг, ползание, полёт, прыжок, качение.
+- [x] Редактор нарратива с вкладками, связанными карточками и файлами JSON.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
 ### Ближайшие задачи

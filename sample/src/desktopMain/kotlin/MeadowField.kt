@@ -1,6 +1,7 @@
 package com.witerius.kit.sample
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -40,7 +41,7 @@ internal class Meadow : GameWorld {
     val terrain = ValueNoise(42L)
 }
 
-internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
+internal class MeadowField(private val onNarrative: () -> Unit) : BaseGameField<Meadow>(Meadow()) {
     private val animation = AnimationController()
 
     override val cellSize = 76.dp
@@ -82,7 +83,10 @@ internal class MeadowField : BaseGameField<Meadow>(Meadow()) {
             )
             PerformanceOverlay(monitor)
         }
-        CatButton(world.player.skin, { world.player.skin = it }, Modifier.align(Alignment.TopEnd).padding(16.dp))
+        Column(Modifier.align(Alignment.TopEnd).padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.End) {
+            CatButton(world.player.skin, { world.player.skin = it })
+            DemoButton("Narrative editor", onNarrative)
+        }
     }
 
     override fun DrawScope.drawGround(viewport: Viewport) = drawTerrain(viewport) { x, y, origin, tile ->

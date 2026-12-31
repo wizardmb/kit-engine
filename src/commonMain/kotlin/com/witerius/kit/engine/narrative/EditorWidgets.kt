@@ -1,0 +1,240 @@
+package com.witerius.kit.engine.narrative
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+internal object EditorColors {
+    val board = Color(0xFF15161C)
+    val grid = Color(0xFF20222B)
+    val panel = Color(0xFF232631)
+    val card = Color(0xFF2A2D3A)
+    val field = Color(0xFF181A22)
+    val line = Color(0xFF454A5E)
+    val text = Color(0xFFECEDF3)
+    val muted = Color(0xFFA3A8BA)
+    val accent = Color(0xFF7FB2FF)
+    val link = Color(0xFF7C86A8)
+    val danger = Color(0xFFFF8A80)
+    val start = Color(0xFFFFD166)
+
+    fun of(type: NarrativeCardType) = when (type) {
+        NarrativeCardType.DIALOGUE -> Color(0xFF3E6FB5)
+        NarrativeCardType.ACTION -> Color(0xFF3F8560)
+        NarrativeCardType.EVENT -> Color(0xFF9A5B3C)
+    }
+
+    fun of(kind: NarrativeKind) = when (kind) {
+        NarrativeKind.CHARACTER -> Color(0xFF6C5BB0)
+        NarrativeKind.ITEM -> Color(0xFF9A7A2E)
+        NarrativeKind.LOCATION -> Color(0xFF2F7F88)
+    }
+}
+
+internal enum class Glyph { PLUS, MINUS, CLOSE, PENCIL, ARROW }
+
+/** Drawn with lines, because fonts of the system may lack such symbols. */
+internal fun DrawScope.drawGlyph(glyph: Glyph, center: Offset, radius: Float, color: Color, width: Float) {
+    fun line(x0: Float, y0: Float, x1: Float, y1: Float) =
+        drawLine(color, center + Offset(x0, y0) * radius, center + Offset(x1, y1) * radius, width, StrokeCap.Round)
+    when (glyph) {
+        Glyph.PLUS -> {
+            line(-1f, 0f, 1f, 0f)
+            line(0f, -1f, 0f, 1f)
+        }
+        Glyph.MINUS -> line(-1f, 0f, 1f, 0f)
+        Glyph.CLOSE -> {
+            line(-.8f, -.8f, .8f, .8f)
+            line(-.8f, .8f, .8f, -.8f)
+        }
+        Glyph.PENCIL -> {
+            line(-1f, 1f, -.75f, .3f)
+            line(-1f, 1f, -.3f, .75f)
+            line(-.75f, .3f, .55f, -1f)
+            line(-.3f, .75f, 1f, -.55f)
+            line(.55f, -1f, 1f, -.55f)
+        }
+        Glyph.ARROW -> {
+            line(-.9f, 0f, .8f, 0f)
+            line(.1f, -.7f, .8f, 0f)
+            line(.1f, .7f, .8f, 0f)
+        }
+    }
+}
+
+@Composable
+internal fun Label(
+    text: String, modifier: Modifier = Modifier, color: Color = EditorColors.text,
+    size: Int = 14, bold: Boolean = false, maxLines: Int = Int.MAX_VALUE
+) = BasicText(
+    text, modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+    style = TextStyle(color, size.sp, if (bold) FontWeight.SemiBold else FontWeight.Normal)
+)
+
+@Composable
+internal fun TextButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    primary: Boolean = false, enabled: Boolean = true, color: Color = EditorColors.text
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier.clip(shape)
+            .background(if (primary && enabled) EditorColors.accent else EditorColors.card)
+            .border(1.dp, if (primary && enabled) EditorColors.accent else EditorColors.line, shape)
+            .clickable(enabled, onClick = onClick)
+            .defaultMinSize(minHeight = 36.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Label(text, color = if (!enabled) EditorColors.muted else if (primary) EditorColors.field else color, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun GlyphButton(glyph: Glyph, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 28.dp) {
+    Canvas(modifier.size(size).clip(CircleShape).background(EditorColors.card).clickable(onClick = onClick)) {
+        drawGlyph(glyph, center, this.size.minDimension * .2f, EditorColors.text, 1.6.dp.toPx())
+    }
+}
+
+@Composable
+internal fun InputField(
+    label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
+    lines: Int = 1, focused: Boolean = false, enabled: Boolean = true
+) {
+    var hasFocus by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    if (focused) LaunchedEffect(Unit) { requester.requestFocus() }
+    Column(modifier) {
+        if (label.isNotEmpty()) Label(label, Modifier.padding(bottom = 4.dp), EditorColors.muted, 12)
+        val shape = RoundedCornerShape(8.dp)
+        BasicTextField(
+            value, onChange,
+            Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { hasFocus = it.isFocused }
+                .background(EditorColors.field, shape)
+                .border(1.dp, if (hasFocus) EditorColors.accent else EditorColors.line, shape)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            enabled = enabled,
+            singleLine = lines == 1,
+            minLines = lines,
+            textStyle = TextStyle(if (enabled) EditorColors.text else EditorColors.muted, 14.sp),
+            cursorBrush = SolidColor(EditorColors.accent)
+        )
+    }
+}
+
+/** The picture of an entry, or its first letter if there is none. */
+@Composable
+internal fun EntryIcon(kind: NarrativeKind, name: String, image: ImageBitmap?, size: Dp = 32.dp) {
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(EditorColors.of(kind)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (image == null) Label(name.take(1).uppercase(), bold = true)
+        else Canvas(Modifier.fillMaxSize()) { drawIcon(image, Offset.Zero, this.size.minDimension) }
+    }
+}
+
+/** Fits the whole picture into a square. */
+internal fun DrawScope.drawIcon(image: ImageBitmap, topLeft: Offset, side: Float) {
+    val scale = side / maxOf(image.width, image.height)
+    val width = image.width * scale
+    val height = image.height * scale
+    drawImage(
+        image,
+        dstOffset = IntOffset((topLeft.x + (side - width) / 2).toInt(), (topLeft.y + (side - height) / 2).toInt()),
+        dstSize = IntSize(width.toInt().coerceAtLeast(1), height.toInt().coerceAtLeast(1)),
+        filterQuality = FilterQuality.Medium
+    )
+}
+
+/** Covers everything below, takes the focus and calls [onDismiss] on Esc. [refocus] changes when a nested modal closes. */
+@Composable
+internal fun Modal(onDismiss: () -> Unit, refocus: Any? = Unit, content: @Composable BoxScope.() -> Unit) {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(refocus) { requester.requestFocus() }
+    Box(
+        Modifier.fillMaxSize()
+            .onEscape(onDismiss)
+            .focusRequester(requester).focusable()
+            .background(Color.Black.copy(alpha = .55f))
+            .pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+            },
+        content = content
+    )
+}
+
+internal fun Modifier.onEscape(action: () -> Unit) = onKeyEvent {
+    if (it.key != Key.Escape) return@onKeyEvent false
+    if (it.type == KeyEventType.KeyDown) action()
+    true
+}
+
+/** Picks one of a few options, all of them visible. */
+@Composable
+internal fun <T> SegmentSwitch(
+    options: List<T>, selected: T, name: (T) -> String, color: (T) -> Color, onSelect: (T) -> Unit, modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(modifier.clip(shape).border(1.dp, EditorColors.line, shape)) {
+        for (option in options) {
+            val isSelected = option == selected
+            Box(
+                Modifier.weight(1f).background(if (isSelected) color(option) else EditorColors.field)
+                    .clickable { onSelect(option) }.padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val textColor = if (!isSelected) EditorColors.muted else if (color(option) == EditorColors.accent) EditorColors.field else Color.White
+                Label(name(option), color = textColor, maxLines = 1)
+            }
+        }
+    }
+}

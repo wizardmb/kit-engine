@@ -1,15 +1,24 @@
 package com.witerius.kit.sample
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import com.witerius.kit.engine.branding.KitStartup
+import com.witerius.kit.engine.narrative.NarrativeEditor
 import com.witerius.kit.engine.rendering.characters.clearCharacterBitmapCache
 import java.awt.GraphicsEnvironment
+import java.io.File
+
+/** Gradle passes the folder of the sample. Without Gradle it is in the working directory. */
+private val narrativeFolder = File(System.getProperty("kit.narrative") ?: "narrative")
 
 fun main() = application {
-    val field = remember { MeadowField() }
+    var isEditing by remember { mutableStateOf(false) }
+    val field = remember { MeadowField(onNarrative = { isEditing = true }) }
     val screen = remember {
         GraphicsEnvironment.getLocalGraphicsEnvironment()
             .defaultScreenDevice.defaultConfiguration.bounds
@@ -26,6 +35,9 @@ fun main() = application {
         resizable = false
     ) {
         DisposableEffect(Unit) { onDispose { clearCharacterBitmapCache() } }
-        KitStartup { field.Content(onBack = ::exitApplication) }
+        KitStartup {
+            if (isEditing) NarrativeEditor(narrativeFolder, onBack = { isEditing = false })
+            else field.Content(onBack = ::exitApplication)
+        }
     }
 }

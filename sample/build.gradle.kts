@@ -22,3 +22,8 @@ compose.desktop {
         mainClass = "com.witerius.kit.sample.MainKt"
     }
 }
+
+// The narrative editor of the demo keeps its cards here, whatever the working directory is.
+tasks.withType<JavaExec>().configureEach {
+    systemProperty("kit.narrative", layout.projectDirectory.dir("narrative").asFile.path)
+}

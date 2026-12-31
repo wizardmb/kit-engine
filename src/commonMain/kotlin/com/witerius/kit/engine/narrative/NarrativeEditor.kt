@@ -1,0 +1,276 @@
+package com.witerius.kit.engine.narrative
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** What the user chose as an icon. */
+sealed interface PickedImage {
+    class Png(val bytes: ByteArray) : PickedImage
+    data object Unreadable : PickedImage
+}
+
+private sealed interface Loading {
+    data object Active : Loading
+    class Failed(val message: String) : Loading
+    class Ready(val state: NarrativeEditorState) : Loading
+}
+
+private sealed interface Popup {
+    /** [at] is in pixels. */
+    class Menu(val node: CardNode, val at: Offset) : Popup
+    class Edit(val node: CardNode) : Popup
+    class DeleteCard(val node: CardNode) : Popup
+    /** Names a new tab if [board] is null. */
+    class TabName(val board: NarrativeBoard?) : Popup
+    class DeleteTab(val board: NarrativeBoard) : Popup
+}
+
+/**
+ * An editor of the story as a board of linked cards, for debug builds of a game.
+ * It reads and writes [files], see [NarrativeStore] for the format.
+ *
+ * The cards keep the language they are written in. [language] is only for the texts of the editor.
+ * [pickImage] asks the user for an icon and returns null if they changed their mind.
+ */
+@Composable
+fun NarrativeEditor(
+    files: NarrativeFiles,
+    pickImage: suspend () -> PickedImage?,
+    onBack: () -> Unit,
+    language: NarrativeLanguage = NarrativeLanguage.ENGLISH,
+    onLanguage: (NarrativeLanguage) -> Unit
+) {
+    val strings = language.strings
+    var attempt by remember { mutableStateOf(0) }
+    var loading by remember { mutableStateOf<Loading>(Loading.Active) }
+    LaunchedEffect(files, attempt) {
+        loading = Loading.Active
+        loading = try {
+            Loading.Ready(withContext(Dispatchers.Default) { NarrativeEditorState.open(NarrativeStore(files), strings) })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Loading.Failed(e.message ?: e.toString())
+        }
+    }
+    Box(Modifier.fillMaxSize().background(EditorColors.board)) {
+        when (val current = loading) {
+            Loading.Active -> Label(strings.loading, Modifier.align(Alignment.Center), EditorColors.muted)
+            is Loading.Failed -> Window {
+                Label(strings.loadFailed, size = 17, bold = true)
+                Label(current.message, color = EditorColors.danger)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TextButton(strings.retry, { attempt++ }, primary = true)
+                    TextButton(strings.back, onBack)
+                }
+            }
+            is Loading.Ready -> Editor(current.state, language, onLanguage, pickImage, onBack)
+        }
+    }
+}
+
+@Composable
+private fun Editor(
+    state: NarrativeEditorState, language: NarrativeLanguage, onLanguage: (NarrativeLanguage) -> Unit,
+    pickImage: suspend () -> PickedImage?, onBack: () -> Unit
+) {
+    val strings = language.strings
+    var popup by remember { mutableStateOf<Popup?>(null) }
+    val close = { popup = null }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(popup == null) { if (popup == null) focus.requestFocus() }
+
+    Box(
+        Modifier.fillMaxSize()
+            .onEscape {
+                state.mode = BoardMode.Browse
+                close()
+            }
+            .focusRequester(focus).focusable()
+    ) {
+        BoardCanvas(
+            state, strings,
+            onPress = { focus.requestFocus() },
+            onMenu = { node, at -> popup = Popup.Menu(node, at) },
+            onEdit = { popup = Popup.Edit(it) }
+        )
+        TopBar(state, language, onLanguage, onBack) { popup = it }
+        BottomPanel(state, strings)
+
+        when (val open = popup) {
+            null -> Unit
+            is Popup.Menu -> CardMenu(state, open, strings, close) { popup = it }
+            is Popup.Edit -> CardForm(state, open.node, strings, pickImage, close)
+            is Popup.DeleteCard -> ConfirmDialog(strings.deleteCard(open.node.card.title.ifBlank { strings.untitled }), strings, close) {
+                state.deleteCard(open.node)
+            }
+            is Popup.TabName -> TabNameDialog(open.board?.name.orEmpty(), if (open.board == null) strings.newTab else strings.renameTab, strings, close) {
+                if (open.board == null) state.addTab(it, strings.startTitle) else state.renameTab(open.board, it)
+            }
+            is Popup.DeleteTab -> ConfirmDialog(strings.deleteTab(open.board.name, open.board.cards.size), strings, close) {
+                state.deleteTab(open.board)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.TopBar(
+    state: NarrativeEditorState, language: NarrativeLanguage, onLanguage: (NarrativeLanguage) -> Unit,
+    onBack: () -> Unit, onPopup: (Popup) -> Unit
+) {
+    val strings = language.strings
+    state.revision // Names of the tabs are not observable.
+    Row(
+        Modifier.align(Alignment.TopStart).fillMaxWidth().background(EditorColors.panel)
+            .pointerInput(Unit) { } // Keeps the board from taking clicks on the bar.
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        TextButton(strings.back, onBack)
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            for (board in state.boards) {
+                val isOpen = board === state.board
+                Row(
+                    Modifier.clip(RoundedCornerShape(8.dp))
+                        .background(if (isOpen) EditorColors.board else Color.Transparent)
+                        .clickable { state.select(board) }.padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Label(
+                        board.name, Modifier.padding(vertical = 4.dp).widthIn(max = 220.dp),
+                        if (isOpen) EditorColors.text else EditorColors.muted, bold = isOpen, maxLines = 1
+                    )
+                    if (isOpen) {
+                        GlyphButton(Glyph.PENCIL, { onPopup(Popup.TabName(board)) }, size = 24.dp)
+                        if (state.boards.size > 1) GlyphButton(Glyph.CLOSE, { onPopup(Popup.DeleteTab(board)) }, size = 24.dp)
+                    }
+                }
+            }
+            GlyphButton(Glyph.PLUS, { onPopup(Popup.TabName(null)) })
+        }
+        TextButton(strings.toStart, {
+            state.board.lookAtStart()
+            state.changed()
+        })
+        SegmentSwitch(NarrativeLanguage.entries, language, { it.label }, { EditorColors.accent }, onLanguage, Modifier.width(96.dp))
+    }
+}
+
+@Composable
+private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: NarrativeStrings) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        state.error?.let {
+            Row(
+                Modifier.background(EditorColors.panel, shape).border(1.dp, EditorColors.danger, shape)
+                    .pointerInput(Unit) { }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Label("${strings.saveFailed}: $it", Modifier.widthIn(max = 560.dp), EditorColors.danger)
+                TextButton(strings.retry, { state.saveGraph() })
+            }
+        }
+        Row(
+            Modifier.background(EditorColors.panel, shape).border(1.dp, EditorColors.line, shape)
+                .pointerInput(Unit) { }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (state.mode == BoardMode.Browse) TextButton(strings.addCard, { state.mode = BoardMode.Placing }, primary = true)
+            else TextButton(strings.cancel, { state.mode = BoardMode.Browse })
+            val hint = when (state.mode) {
+                BoardMode.Browse -> strings.hintIdle
+                BoardMode.Placing -> strings.hintPlacing
+                is BoardMode.Linking -> strings.hintLinking
+            }
+            Label(hint, Modifier.widthIn(max = 720.dp), EditorColors.muted, 13)
+        }
+    }
+}
+
+@Composable
+private fun CardMenu(
+    state: NarrativeEditorState, menu: Popup.Menu, strings: NarrativeStrings, onClose: () -> Unit, onPopup: (Popup) -> Unit
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) if (awaitPointerEvent().changes.any { it.pressed && !it.previousPressed }) onClose()
+            }
+        }
+    )
+    Column(
+        Modifier.layout { measurable, constraints ->
+            val menuSize = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+            // Near the right and bottom edges the menu moves back to stay on screen.
+            val x = menu.at.x.roundToInt().coerceAtMost(constraints.maxWidth - menuSize.width).coerceAtLeast(0)
+            val y = menu.at.y.roundToInt().coerceAtMost(constraints.maxHeight - menuSize.height).coerceAtLeast(0)
+            layout(menuSize.width, menuSize.height) { menuSize.place(x, y) }
+        }.width(IntrinsicSize.Max)
+            .background(EditorColors.panel, shape).border(1.dp, EditorColors.line, shape).padding(4.dp)
+    ) {
+        @Composable
+        fun item(text: String, color: Color, popup: Popup) = Label(
+            text,
+            Modifier.fillMaxWidth().clip(shape).clickable { onPopup(popup) }.padding(horizontal = 14.dp, vertical = 9.dp),
+            color
+        )
+        item(strings.edit, EditorColors.text, Popup.Edit(menu.node))
+        // A tab always has the card it starts with.
+        if (menu.node.id != state.board.startId) item(strings.delete, EditorColors.danger, Popup.DeleteCard(menu.node))
+    }
+}
+
+@Composable
+private fun TabNameDialog(initial: String, title: String, strings: NarrativeStrings, onClose: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    Modal(onClose) {
+        Window {
+            InputField(title, name, { name = it }, focused = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(strings.save, { onClose(); onSave(name.trim()) }, primary = true, enabled = name.isNotBlank())
+                TextButton(strings.cancel, onClose)
+            }
+        }
+    }
+}

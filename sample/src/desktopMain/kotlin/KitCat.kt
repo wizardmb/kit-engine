@@ -68,12 +68,17 @@ private fun segmented(name: String, art: SegmentedKitArt, scale: Float) =
 /** Shows the current cat, a click selects the next one. */
 @Composable
 internal fun CatButton(cat: KitCat, onSelect: (KitCat) -> Unit, modifier: Modifier = Modifier) {
+    DemoButton("KiT: ${cat.name}   ${KIT_CATS.indexOf(cat) + 1}/${KIT_CATS.size}   >", { onSelect(cat.next) }, modifier)
+}
+
+@Composable
+internal fun DemoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     BasicText(
-        "KiT: ${cat.name}   ${KIT_CATS.indexOf(cat) + 1}/${KIT_CATS.size}   >",
+        text,
         modifier
             // The field must keep the focus, otherwise the keys stop working after a click.
             .focusProperties { canFocus = false }
-            .clickable(role = Role.Button) { onSelect(cat.next) }
+            .clickable(role = Role.Button) { onClick() }
             .background(Color(0xE6862BDF))
             .padding(horizontal = 18.dp, vertical = 12.dp),
         style = TextStyle(color = Color.White, fontSize = 16.sp)
