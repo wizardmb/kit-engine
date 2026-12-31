@@ -11,8 +11,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import org.jetbrains.skia.Image
 import org.jetbrains.skia.Surface
+
+/** Takes the texts as the language of the board. */
+internal fun NarrativeEditorState.saveCard(node: CardNode, card: NarrativeCard) = saveCard(node, node.data.with(language.code, card))
 
 class NarrativeStoreTest {
     private val folder: File = createTempDirectory("kit-narrative").toFile()
@@ -23,7 +25,7 @@ class NarrativeStoreTest {
         folder.deleteRecursively()
     }
 
-    private fun open() = NarrativeEditorState.open(store, NarrativeStrings.English)
+    private fun open() = NarrativeEditorState.open(store, "en")
 
     @Test
     fun newNarrativeHasOneStartCard() {
@@ -44,19 +46,19 @@ class NarrativeStoreTest {
         )
         val node = assertNotNull(state.addCard(Offset(400f, 20f)))
         assertTrue(state.saveCard(node, card))
-        state.saveEntry(NarrativeKind.CHARACTER, NarrativeEntry("TRIPOD", "Треног", "На костылях"), png())
+        val tripod = NarrativeEntryData("TRIPOD", "sprites/tripod.png", texts = mapOf("en" to NarrativeEntryText("Треног", "На костылях")))
+        state.saveEntry(NarrativeKind.CHARACTER, tripod)
         state.connect(start, null, node)
         state.connect(node, "b", start)
         state.addTab("Строительство", "Старт")
 
         val project = assertNotNull(store.load())
         assertEquals(listOf("Story", "Строительство"), project.graph.tabs.map { it.name })
-        assertEquals(card, project.cards[node.id])
+        assertEquals(card, project.cards.getValue(node.id).inLanguage("en"))
         assertEquals(
             listOf(NarrativeLink(start.id, node.id), NarrativeLink(node.id, start.id, "b")), project.graph.tabs.first().links
         )
-        val entry = project.catalog.characters.single()
-        assertEquals("icons/character-TRIPOD.png", entry.icon)
+        assertEquals(tripod, project.catalog.characters.single())
         assertTrue(File(folder, "cards/${node.id}/card.json").isFile)
         assertTrue(folder.walk().none { it.name.endsWith(".tmp") })
     }
@@ -94,16 +96,17 @@ class NarrativeStoreTest {
 
     @Test
     fun deletedEntryLeavesCards() {
+        File(folder, "key.png").writeBytes(png())
         val state = open()
         val start = state.board.start
-        state.saveEntry(NarrativeKind.ITEM, NarrativeEntry("key", "Key"), png())
+        state.saveEntry(NarrativeKind.ITEM, NarrativeEntryData("key", "key.png"))
         state.saveCard(start, start.card.copy(items = listOf("key")))
         assertEquals(1, state.cardsWith(NarrativeKind.ITEM, "key"))
         state.deleteEntry(NarrativeKind.ITEM, state.catalog.items.single())
         val project = assertNotNull(store.load())
         assertTrue(project.cards.getValue(start.id).items.isEmpty())
         assertTrue(project.catalog.items.isEmpty())
-        assertFalse(File(folder, "icons/item-key.png").exists())
+        assertTrue(File(folder, "key.png").exists(), "the game may use the sprite elsewhere")
     }
 
     @Test
@@ -124,11 +127,11 @@ class NarrativeStoreTest {
         }
         open()
         val project = assertNotNull(store.load())
-        val state = NarrativeEditorState(NarrativeStore(files), project)
+        val state = NarrativeEditorState(NarrativeStore(files), project, "en")
         val start = state.board.start
         assertFalse(state.saveCard(start, start.card.copy(title = "New")))
         assertEquals("Disk is full", state.error)
-        assertEquals(project.cards.getValue(start.id), start.card)
+        assertEquals(project.cards.getValue(start.id), start.data)
     }
 
     @Test
@@ -136,15 +139,10 @@ class NarrativeStoreTest {
         val files = NarrativeFolder(folder)
         assertFailsWith<IllegalArgumentException> { files.write("../outside.json", ByteArray(0)) }
         assertFailsWith<IllegalArgumentException> { files.delete("") }
-        assertFailsWith<IllegalArgumentException> { store.saveCard("../a", NarrativeCard()) }
+        assertFailsWith<IllegalArgumentException> { store.saveCard("../a", NarrativeCardData()) }
     }
 
-    @Test
-    fun bigIconShrinks() {
-        val icon = Image.makeFromEncoded(iconPng(png(1000, 500)))
-        assertEquals(256 to 128, icon.width to icon.height)
-    }
-
-    private fun png(width: Int = 16, height: Int = 16): ByteArray =
-        Surface.makeRasterN32Premul(width, height).makeImageSnapshot().encodeToData()!!.bytes
 }
+
+internal fun png(width: Int = 16, height: Int = 16): ByteArray =
+    Surface.makeRasterN32Premul(width, height).makeImageSnapshot().encodeToData()!!.bytes

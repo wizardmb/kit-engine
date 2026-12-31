@@ -10,7 +10,14 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal class CardNode(val id: String, var card: NarrativeCard, var position: Offset) {
+internal class CardNode(val id: String, var data: NarrativeCardData, var position: Offset, languages: List<String>) {
+    /** In the current language only. */
+    lateinit var card: NarrativeCard
+        private set
+    /** The same card, but texts without a translation are in another language. */
+    lateinit var shown: NarrativeCard
+        private set
+
     /** A card with a higher order is drawn over the others. */
     var order = 0
     val outgoing = mutableListOf<LinkNode>()
@@ -20,8 +27,18 @@ internal class CardNode(val id: String, var card: NarrativeCard, var position: O
     val texts = HashMap<String, TextLayoutResult>()
 
     val bounds get() = Rect(position, Size(CardLayout.WIDTH, layout.height))
+    init {
+        translate(languages)
+    }
+
+    /** The first of [languages] is the current one. */
+    fun translate(languages: List<String>) {
+        card = data.inLanguage(languages.first())
+        shown = data.inLanguage(languages.first(), languages)
+    }
+
     fun relayout() {
-        layout = CardLayout(card, outgoing.map { it.link }, incoming.size)
+        layout = CardLayout(shown, outgoing.map { it.link }, incoming.size)
     }
 }
 
@@ -68,7 +85,12 @@ internal sealed interface BoardHit {
 }
 
 /** Cards and links of one tab. Knows nothing about files and the screen. */
-internal class NarrativeBoard(tab: NarrativeTab, details: Map<String, NarrativeCard>) {
+internal class NarrativeBoard(
+    tab: NarrativeTab,
+    details: Map<String, NarrativeCardData>,
+    /** Codes, the current one first. The others stand in for missing translations. */
+    private var languages: List<String>
+) {
     val id = tab.id
     var name = tab.name
     val startId = tab.start
@@ -88,17 +110,28 @@ internal class NarrativeBoard(tab: NarrativeTab, details: Map<String, NarrativeC
 
     init {
         for (place in tab.cards) {
-            val node = CardNode(place.id, details.getValue(place.id), Offset(place.x.toFloat(), place.y.toFloat()))
+            val node = CardNode(place.id, details.getValue(place.id), Offset(place.x.toFloat(), place.y.toFloat()), languages)
             node.order = nextOrder++
             nodes[place.id] = node
         }
         for (link in tab.links) attach(link)
+        layoutAll()
+        lookAtStart()
+    }
+
+    fun translate(languages: List<String>) {
+        this.languages = languages
+        for (node in nodes.values) node.translate(languages)
+        layoutAll()
+    }
+
+    private fun layoutAll() {
         for (node in nodes.values) {
+            node.texts.clear()
             node.relayout()
             cardIndex.put(node, node.bounds)
         }
         for (link in links.values) linkIndex.put(link, link.relayout())
-        lookAtStart()
     }
 
     fun toTab(without: Set<NarrativeLink> = emptySet()) = NarrativeTab(
@@ -113,9 +146,9 @@ internal class NarrativeBoard(tab: NarrativeTab, details: Map<String, NarrativeC
         camera = start.bounds.center
     }
 
-    fun add(id: String, card: NarrativeCard, position: Offset): CardNode {
+    fun add(id: String, card: NarrativeCardData, position: Offset): CardNode {
         require(id !in nodes)
-        val node = CardNode(id, card, position.rounded())
+        val node = CardNode(id, card, position.rounded(), languages)
         node.order = nextOrder++
         nodes[id] = node
         refresh(node)
@@ -132,13 +165,14 @@ internal class NarrativeBoard(tab: NarrativeTab, details: Map<String, NarrativeC
     }
 
     /** Replaces the details. Links of removed outcomes disappear. */
-    fun update(id: String, card: NarrativeCard) {
+    fun update(id: String, card: NarrativeCardData) {
         val node = nodes.getValue(id)
-        val outcomes = card.outcomes.mapTo(HashSet()) { it.id }
+        val outcomes = card.outcomes.toSet()
         for (link in node.outgoing.toList()) {
             if (link.link.outcome != null && link.link.outcome !in outcomes) disconnect(link.link)
         }
-        node.card = card
+        node.data = card
+        node.translate(languages)
         refresh(node)
     }
 

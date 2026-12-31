@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,62 +27,89 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Edits a copy of the card. Nothing changes until Save. */
+/** Edits a copy of the card in all languages. Nothing changes until Save. */
 @Composable
 internal fun CardForm(
     state: NarrativeEditorState,
     node: CardNode,
     strings: NarrativeStrings,
-    pickImage: suspend () -> PickedImage?,
+    pickPicture: suspend () -> String?,
     onClose: () -> Unit
 ) {
-    var draft by remember(node) { mutableStateOf(node.card) }
-    var speech by remember(node) { mutableStateOf(node.card.dialogue ?: NarrativeDialogue()) }
+    var draft by remember(node) { mutableStateOf(node.data) }
+    var language by remember(node) { mutableStateOf(state.language.code) }
     /** The open list of entries. The speaker is picked from the same list as the characters. */
     var picker by remember(node) { mutableStateOf<Picker?>(null) }
-    val edited = draft.copy(dialogue = speech.takeIf { it != NarrativeDialogue() })
+    val card = draft.inLanguage(language)
+    val speech = card.dialogue ?: NarrativeDialogue()
+    // Texts of another language show what is to be translated.
+    val hint = draft.inLanguage(language, state.codes(language))
+    val onChange = { changed: NarrativeCard -> draft = draft.with(language, changed) }
+    val onSpeech = { changed: NarrativeDialogue -> onChange(card.copy(dialogue = changed)) }
 
-    Modal(onDismiss = { if (edited == node.card) onClose() }, refocus = picker == null) {
+    Modal(onDismiss = { if (draft == node.data) onClose() }, refocus = picker == null) {
         Column(
-            Modifier.align(Alignment.CenterEnd).widthIn(max = 480.dp).fillMaxWidth().fillMaxHeight()
+            Modifier.align(Alignment.CenterEnd).widthIn(max = 660.dp).fillMaxWidth().fillMaxHeight()
                 .background(EditorColors.panel)
         ) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Label("cards/${node.id}", color = EditorColors.muted, size = 12)
-                InputField(strings.title, draft.title, { draft = draft.copy(title = it) }, focused = node.card.title.isEmpty())
-                SegmentSwitch(NarrativeCardType.entries, draft.type, strings::type, EditorColors::of, { draft = draft.copy(type = it) }, Modifier.fillMaxWidth())
-                if (node.id == state.board.startId) Label(strings.mainStart, color = EditorColors.start)
-                else Toggle(strings.separateStart, draft.separateStart) { draft = draft.copy(separateStart = it) }
-                if (draft.separateStart) {
-                    InputField(strings.startCondition, draft.startCondition, { draft = draft.copy(startCondition = it) }, lines = 2)
-                }
-                InputField(strings.description, draft.description, { draft = draft.copy(description = it) }, lines = 5)
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        InputField(strings.speakerName, speech.speakerName, { speech = speech.copy(speakerName = it) }, Modifier.weight(1f))
-                        InputField(strings.speakerId, speech.speakerId, { speech = speech.copy(speakerId = it) }, Modifier.weight(1f))
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                LanguageList(
+                    state.languages, language, { language = it.code },
+                    Modifier.width(180.dp).fillMaxHeight().background(EditorColors.board).padding(8.dp)
+                )
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Label("cards/${node.id}", color = EditorColors.muted, size = 12)
+                    // Fields of another language must not take over the cursor and the undo history.
+                    key(language) {
+                        InputField(
+                            strings.title, card.title, { onChange(card.copy(title = it)) },
+                            focused = hint.title.isEmpty(), placeholder = hint.title
+                        )
                     }
-                    TextButton(strings.pickSpeaker, { picker = Picker(NarrativeKind.CHARACTER, isSpeaker = true) })
-                    InputField(strings.speech, speech.text, { speech = speech.copy(text = it) }, lines = 3)
-                }
-
-                Outcomes(draft, strings) { draft = it }
-                for (kind in NarrativeKind.entries) {
-                    References(state, kind, draft, strings, onAdd = { picker = Picker(kind) }) { draft = it }
+                    SegmentSwitch(
+                        NarrativeCardType.entries, draft.type, strings::type, EditorColors::of, { draft = draft.copy(type = it) }, Modifier.fillMaxWidth()
+                    )
+                    if (node.id == state.board.startId) Label(strings.mainStart, color = EditorColors.start)
+                    else Toggle(strings.separateStart, draft.separateStart) { draft = draft.copy(separateStart = it) }
+                    if (draft.separateStart) {
+                        InputField(strings.startCondition, draft.startCondition, { draft = draft.copy(startCondition = it) }, lines = 2)
+                    }
+                    key(language) {
+                        InputField(
+                            strings.description, card.description, { onChange(card.copy(description = it)) }, lines = 5, placeholder = hint.description
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                InputField(
+                                    strings.speakerName, speech.speakerName, { onSpeech(speech.copy(speakerName = it)) }, Modifier.weight(1f),
+                                    placeholder = hint.dialogue?.speakerName.orEmpty()
+                                )
+                                InputField(strings.speakerId, speech.speakerId, { onSpeech(speech.copy(speakerId = it)) }, Modifier.weight(1f))
+                            }
+                            TextButton(strings.pickSpeaker, { picker = Picker(NarrativeKind.CHARACTER, isSpeaker = true) })
+                            InputField(
+                                strings.speech, speech.text, { onSpeech(speech.copy(text = it)) }, lines = 3,
+                                placeholder = hint.dialogue?.text.orEmpty()
+                            )
+                        }
+                        Outcomes(card, hint, strings, onChange)
+                    }
+                    for (kind in NarrativeKind.entries) {
+                        References(state, kind, draft, language, strings, onAdd = { picker = Picker(kind) }) { draft = it }
+                    }
                 }
             }
             Row(
                 Modifier.fillMaxWidth().background(EditorColors.board).padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TextButton(strings.save, { if (state.saveCard(node, edited)) onClose() }, primary = true)
+                TextButton(strings.save, { if (state.saveCard(node, draft)) onClose() }, primary = true)
                 TextButton(strings.cancel, onClose)
             }
             state.error?.let { Label("${strings.saveFailed}: $it", Modifier.padding(20.dp), EditorColors.danger) }
@@ -89,23 +118,31 @@ internal fun CardForm(
         picker?.let { open ->
             val kind = open.kind
             CatalogDialog(
-                state, kind, strings, pickImage,
-                selected = if (open.isSpeaker) listOf(speech.speakerId) else draft.references(kind),
+                state, kind, language, strings, pickPicture,
+                selected = if (open.isSpeaker) listOf(draft.speakerId) else draft.references(kind),
                 onToggle = { entry ->
                     if (open.isSpeaker) {
-                        speech = speech.copy(speakerName = entry.name, speakerId = entry.id)
+                        draft = draft.withSpeaker(entry)
                         picker = null
                     } else {
                         val ids = draft.references(kind)
                         draft = draft.withReferences(kind, if (entry.id in ids) ids - entry.id else ids + entry.id)
                     }
                 },
-                onDeleted = { entry -> draft = draft.withReferences(kind, draft.references(kind) - entry.id) },
+                onDeleted = { id -> draft = draft.withReferences(kind, draft.references(kind) - id) },
                 onClose = { picker = null }
             )
         }
     }
 }
+
+/** Fills the id and the name of the speaker in all languages at once. */
+internal fun NarrativeCardData.withSpeaker(entry: NarrativeEntryData): NarrativeCardData =
+    (texts.keys + entry.texts.keys).fold(copy(speakerId = entry.id)) { data, code ->
+        val card = data.inLanguage(code)
+        val speech = card.dialogue ?: NarrativeDialogue()
+        data.with(code, card.copy(dialogue = speech.copy(speakerName = entry.texts[code]?.name.orEmpty())))
+    }
 
 private class Picker(val kind: NarrativeKind, val isSpeaker: Boolean = false)
 
@@ -135,7 +172,7 @@ private fun SectionTitle(text: String, onAdd: () -> Unit) {
 }
 
 @Composable
-private fun Outcomes(draft: NarrativeCard, strings: NarrativeStrings, onChange: (NarrativeCard) -> Unit) {
+private fun Outcomes(draft: NarrativeCard, hint: NarrativeCard, strings: NarrativeStrings, onChange: (NarrativeCard) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(strings.outcomes) {
             val id = NarrativeEditorState.newId { id -> draft.outcomes.any { it.id == id } }
@@ -146,7 +183,8 @@ private fun Outcomes(draft: NarrativeCard, strings: NarrativeStrings, onChange: 
                 InputField(
                     "", outcome.text,
                     { text -> onChange(draft.copy(outcomes = draft.outcomes.map { if (it.id == outcome.id) it.copy(text = text) else it })) },
-                    Modifier.weight(1f), focused = outcome.text.isEmpty()
+                    Modifier.weight(1f), focused = outcome.text.isEmpty() && hint.outcomes.none { it.id == outcome.id },
+                    placeholder = hint.outcomes.find { it.id == outcome.id }?.text.orEmpty()
                 )
                 GlyphButton(Glyph.MINUS, { onChange(draft.copy(outcomes = draft.outcomes.filter { it.id != outcome.id })) })
             }
@@ -156,14 +194,15 @@ private fun Outcomes(draft: NarrativeCard, strings: NarrativeStrings, onChange: 
 
 @Composable
 private fun References(
-    state: NarrativeEditorState, kind: NarrativeKind, draft: NarrativeCard, strings: NarrativeStrings,
-    onAdd: () -> Unit, onChange: (NarrativeCard) -> Unit
+    state: NarrativeEditorState, kind: NarrativeKind, draft: NarrativeCardData, language: String, strings: NarrativeStrings,
+    onAdd: () -> Unit, onChange: (NarrativeCardData) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(strings.kind(kind), onAdd)
         val ids = draft.references(kind)
+        val catalog = state.catalogIn(language)
         for (id in ids) {
-            val entry = state.catalog.find(kind, id) ?: NarrativeEntry(id, id)
+            val entry = catalog.find(kind, id) ?: NarrativeEntry(id, id)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 EntryText(kind, entry, state, Modifier.weight(1f))
                 GlyphButton(Glyph.MINUS, { onChange(draft.withReferences(kind, ids - id)) })
@@ -175,7 +214,9 @@ private fun References(
 @Composable
 internal fun EntryText(kind: NarrativeKind, entry: NarrativeEntry, state: NarrativeEditorState, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        EntryIcon(kind, entry.name.ifBlank { entry.id }, state.icon(entry), 36.dp)
+        // Screenshots are wide, and sprites are closer to a square.
+        val width = if (entry.pictureType == NarrativePictureType.SCREENSHOT) 80.dp else 45.dp
+        EntryPreview(kind, entry.name.ifBlank { entry.id }, state.picture(entry.picture), width, 45.dp)
         Column(Modifier.weight(1f)) {
             Label(entry.name.ifBlank { entry.id }, maxLines = 1)
             if (entry.description.isNotBlank()) Label(entry.description, color = EditorColors.muted, size = 12, maxLines = 2)
@@ -185,10 +226,10 @@ internal fun EntryText(kind: NarrativeKind, entry: NarrativeEntry, state: Narrat
 
 /** A window in the middle of the screen. */
 @Composable
-internal fun BoxScope.Window(content: @Composable () -> Unit) {
+internal fun BoxScope.Window(width: Dp = 460.dp, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(
-        Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 460.dp).fillMaxWidth()
+        Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = width).fillMaxWidth()
             .background(EditorColors.panel, shape).border(1.dp, EditorColors.line, shape).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) { content() }

@@ -257,7 +257,8 @@ private class CardPainter(
 
     fun drawCard(node: CardNode, highlighted: LinkNode?) = with(scope) {
         val layout = node.layout
-        val card = node.card
+        val card = node.shown
+        val own = node.card
         val at = node.position
         val size = Size(CardLayout.WIDTH, layout.height)
         val color = EditorColors.of(card.type)
@@ -272,14 +273,15 @@ private class CardPainter(
         drawRect(color, at + Offset(0f, CardLayout.HEADER / 2), Size(CardLayout.WIDTH, CardLayout.HEADER / 2))
         val border = if (isStart) EditorColors.start else EditorColors.line
         drawRoundRect(border, at, size, CORNER, style = Stroke(if (isStart) 2.5f else 1f))
-        text(node, "title", card.title.ifBlank { strings.untitled }, Offset(CardLayout.PADDING, 9f), TITLE)
+        text(node, "title", card.title.ifBlank { strings.untitled }, Offset(CardLayout.PADDING, 9f), TITLE.orFaded(own.title))
         if (hasDetails) drawDetails(node, isStart)
         drawPorts(node, highlighted)
     }
 
     private fun DrawScope.drawDetails(node: CardNode, isStart: Boolean) {
         val layout = node.layout
-        val card = node.card
+        val card = node.shown
+        val own = node.card
         val left = CardLayout.PADDING
         text(node, "type", strings.type(card.type), Offset(left, CardLayout.HEADER + 5f), SMALL, width = 80f)
         if (isStart) {
@@ -288,26 +290,26 @@ private class CardPainter(
         }
         if (card.separateStart) text(node, "condition", card.startCondition, Offset(left, layout.conditionY), START)
         if (layout.descriptionLines > 0) {
-            text(node, "description", card.description.trim(), Offset(left, layout.descriptionY), BODY, layout.descriptionLines)
+            text(node, "description", card.description.trim(), Offset(left, layout.descriptionY), BODY.orFaded(own.description), layout.descriptionLines)
         }
         card.dialogue?.let {
             val speech = if (it.speakerName.isBlank()) it.text else "${it.speakerName}: ${it.text}"
-            text(node, "dialogue", speech, Offset(left, layout.dialogueY), SPEECH, layout.dialogueLines)
+            text(node, "dialogue", speech, Offset(left, layout.dialogueY), SPEECH.orFaded(own.dialogue?.text.orEmpty()), layout.dialogueLines)
         }
         layout.references.forEachIndexed { i, reference ->
             val entry = state.catalog.find(reference.kind, reference.id)
             val name = entry?.name?.ifBlank { null } ?: reference.id
             val local = Offset(left + i % 2 * CONTENT / 2, layout.referencesY + i / 2 * CardLayout.REFERENCE_ROW)
-            val image = state.icon(entry)
+            val image = state.picture(entry?.picture)
             drawRoundRect(EditorColors.of(reference.kind), node.position + local, Size(24f, 24f), CornerRadius(5f))
-            if (image != null) drawIcon(image, node.position + local, 24f)
+            if (image != null) drawFitted(image, node.position + local, Size(24f, 24f))
             else text(node, "letter$i", name.take(1).uppercase(), local + Offset(7f, 3f), BODY, width = 17f)
             text(node, "reference$i", name, local + Offset(29f, 4f), SMALL, width = CONTENT / 2 - 33f)
         }
         card.outcomes.forEachIndexed { i, outcome ->
             val y = layout.outcomeY[i]
             drawLine(EditorColors.line, node.position + Offset(0f, y), node.position + Offset(CardLayout.WIDTH, y), 1f)
-            text(node, "outcome$i", outcome.text.ifBlank { strings.outcome }, Offset(left, y + 6f), BODY)
+            text(node, "outcome$i", outcome.text.ifBlank { strings.outcome }, Offset(left, y + 6f), BODY.orFaded(own.outcomes[i].text))
         }
     }
 
@@ -344,13 +346,16 @@ private class CardPainter(
         // The rest does not fit anyway, and a long text takes long to measure.
         val shown = value.take(lines * 80)
         // The text of a label changes with the language.
-        val layout = node.texts[key]?.takeIf { it.layoutInput.text.text == shown }
+        val layout = node.texts[key]?.takeIf { it.layoutInput.text.text == shown && it.layoutInput.style == style }
             ?: measurer.measure(
                 shown, style, TextOverflow.Ellipsis, maxLines = lines,
                 constraints = Constraints(maxWidth = width.toInt()), density = Density(1f)
             ).also { node.texts[key] = it }
         drawText(layout, topLeft = node.position + local)
     }
+
+    /** Shows that the text has no translation yet and is in another language. */
+    private fun TextStyle.orFaded(own: String) = if (own.isBlank()) copy(color = color.copy(alpha = .5f)) else this
 
     private companion object {
         const val CONTENT = CardLayout.WIDTH - CardLayout.PADDING * 2

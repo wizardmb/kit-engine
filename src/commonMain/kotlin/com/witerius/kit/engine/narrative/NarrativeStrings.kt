@@ -1,20 +1,8 @@
 package com.witerius.kit.engine.narrative
 
-/** Languages of the editor. [label] is what the switch shows. */
-enum class NarrativeLanguage(val code: String, val label: String) {
-    ENGLISH("en", "EN"),
-    RUSSIAN("ru", "RU");
-
-    val strings: NarrativeStrings get() = if (this == RUSSIAN) NarrativeStrings.Russian else NarrativeStrings.English
-
-    companion object {
-        /** English for languages the editor does not have. */
-        fun of(code: String?): NarrativeLanguage = entries.find { it.code == code } ?: ENGLISH
-    }
-}
-
-/** Texts of the editor. */
+/** Texts of the editor. [code] is the language they are in. */
 class NarrativeStrings(
+    val code: String = "en",
     val back: String = "Back",
     val toStart: String = "To the start",
     val addCard: String = "Add a card",
@@ -61,13 +49,34 @@ class NarrativeStrings(
     val name: String = "Name",
     val id: String = "Id",
     val idRule: String = "Latin letters, digits, - and _. It must not repeat and cannot be changed later.",
-    val chooseIcon: String = "Choose an icon",
-    val badIcon: String = "This file is not a picture that can be opened"
+    val sprite: String = "Sprite",
+    val screenshot: String = "Screenshot",
+    val spritePath: String = "Path to the sprite",
+    val screenshotPath: String = "Path to the screenshot",
+    val browse: String = "Browse",
+    val noPicture: String = "No picture",
+    val badPicture: String = "There is no such file, or it is not a picture",
+    val sharedPicture: String = "Use for all localizations",
+    val newLanguage: String = "New language",
+    val languageName: String = "Name of the language",
+    val languageCode: String = "Code",
+    val nothingFound: String = "Nothing found",
+    val alreadyAdded: String = "already added",
+    val add: String = "Add",
+    val deleteLanguage: (String) -> String = {
+        "Remove the language \"$it\"? Its texts will no longer be shown, but they stay in the files and come back if you add it again."
+    },
+    val lastLanguage: String = "There must be at least one language. Add a new one, then you can remove this one."
 ) {
     fun kind(kind: NarrativeKind): String = when (kind) {
         NarrativeKind.CHARACTER -> characters
         NarrativeKind.ITEM -> items
         NarrativeKind.LOCATION -> locations
+    }
+
+    fun pictureType(type: NarrativePictureType): String = when (type) {
+        NarrativePictureType.SPRITE -> sprite
+        NarrativePictureType.SCREENSHOT -> screenshot
     }
 
     fun type(type: NarrativeCardType): String = when (type) {
@@ -78,7 +87,12 @@ class NarrativeStrings(
 
     companion object {
         val English = NarrativeStrings()
+
+        /** Russian for Russian and English for all other languages. */
+        fun of(code: String): NarrativeStrings = if (code.substringBefore('-') == "ru") Russian else English
+
         val Russian = NarrativeStrings(
+            code = "ru",
             back = "Назад",
             toStart = "К старту",
             addCard = "Добавить карточку",
@@ -125,8 +139,24 @@ class NarrativeStrings(
             name = "Имя",
             id = "Id",
             idRule = "Латинские буквы, цифры, - и _. Не должен повторяться, потом его не изменить.",
-            chooseIcon = "Выбрать иконку",
-            badIcon = "Этот файл не открывается как картинка"
+            sprite = "Спрайт",
+            screenshot = "Принтскрин",
+            spritePath = "Путь до спрайта",
+            screenshotPath = "Путь до принтскрина",
+            browse = "Обзор",
+            noPicture = "Нет картинки",
+            badPicture = "Такого файла нет, или это не картинка",
+            sharedPicture = "Использовать для всех локализаций",
+            newLanguage = "Новый язык",
+            languageName = "Название языка",
+            languageCode = "Код",
+            nothingFound = "Ничего не найдено",
+            alreadyAdded = "уже добавлен",
+            add = "Добавить",
+            deleteLanguage = {
+                "Удалить язык «$it»? Его тексты перестанут показываться, но останутся в файлах и вернутся, если добавить его снова."
+            },
+            lastLanguage = "Должен быть хотя бы 1 язык. Добавьте новый, после этого можно будет удалить этот."
         )
     }
 }

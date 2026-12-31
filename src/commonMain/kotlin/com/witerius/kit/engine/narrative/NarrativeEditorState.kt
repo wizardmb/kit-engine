@@ -2,12 +2,17 @@ package com.witerius.kit.engine.narrative
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.decodeToImageBitmap
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 
 /** What the next click on the board does. */
 internal sealed interface BoardMode {
@@ -20,23 +25,35 @@ internal sealed interface BoardMode {
  * The opened narrative. Every change goes to disk at once, so there is nothing to lose on exit.
  * The files are written in such an order that a failure in between leaves them readable.
  */
-internal class NarrativeEditorState(private val store: NarrativeStore, project: NarrativeProject) {
+internal class NarrativeEditorState(private val store: NarrativeStore, project: NarrativeProject, languageCode: String) {
+
+    /** Languages the game is translated to, at least one. They have nothing to do with the language of the editor. */
+    var languages by mutableStateOf(project.languages)
+        private set
+    /** The one the board shows now. */
+    var language by mutableStateOf(languages.pick(languageCode))
+        private set
 
     /** Grows with every change of a board, which is not observable by itself. */
     var revision by mutableIntStateOf(0)
         private set
-    var boards by mutableStateOf(project.graph.tabs.map { NarrativeBoard(it, project.cards) })
+    var boards by mutableStateOf(project.graph.tabs.map { NarrativeBoard(it, project.cards, codes()) })
         private set
     var board by mutableStateOf(boards.first())
         private set
-    var catalog by mutableStateOf(project.catalog)
+    private var catalogData by mutableStateOf(project.catalog)
+    /** In the current language. Texts without a translation are in another one. */
+    var catalog by mutableStateOf(translatedCatalog())
         private set
     var mode by mutableStateOf<BoardMode>(BoardMode.Browse)
     /** The last write that failed. */
     var error by mutableStateOf<String?>(null)
         private set
 
-    private val icons = HashMap<String, ImageBitmap?>()
+    /** Small copies of the pictures by their paths. Null stands for a file that is missing or is not a picture. */
+    private val pictures = mutableStateMapOf<String, ImageBitmap?>()
+    private val requested = HashSet<String>()
+    private val requests = Channel<String>(Channel.UNLIMITED)
 
     fun changed() {
         revision++
@@ -47,9 +64,44 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         this.board = board
     }
 
+    fun selectLanguage(language: NarrativeLanguage) {
+        mode = BoardMode.Browse
+        this.language = language
+        for (board in boards) board.translate(codes())
+        catalog = translatedCatalog()
+        changed()
+    }
+
+    fun addLanguage(language: NarrativeLanguage): Boolean {
+        val updated = languages + language
+        if (!write { store.saveLanguages(updated) }) return false
+        languages = updated
+        selectLanguage(language)
+        return true
+    }
+
+    /**
+     * Takes the language off the list. Its texts stay in the files and come back if it is added again.
+     * The last language stays.
+     */
+    fun deleteLanguage(removed: NarrativeLanguage) {
+        val updated = languages - removed
+        if (updated.isEmpty() || !write { store.saveLanguages(updated) }) return
+        val index = languages.indexOf(removed)
+        languages = updated
+        selectLanguage(if (language == removed) updated[index.coerceAtMost(updated.lastIndex)] else language)
+    }
+
+    /** [first] goes first. The others stand in for missing translations. */
+    fun codes(first: String = language.code): List<String> = listOf(first) + languages.map { it.code }.filter { it != first }
+
+    fun catalogIn(code: String): NarrativeCatalog = catalogData.inLanguage(code, codes(code))
+
+    private fun translatedCatalog() = catalogIn(language.code)
+
     fun addCard(position: Offset): CardNode? {
         val id = newId { id -> boards.any { it[id] != null } }
-        val card = NarrativeCard()
+        val card = NarrativeCardData()
         if (!write { store.saveCard(id, card) }) return null
         val node = board.add(id, card, position)
         saveGraph()
@@ -57,15 +109,15 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     }
 
     /** Returns false if the card could not be written. Then nothing changes. */
-    fun saveCard(node: CardNode, card: NarrativeCard): Boolean {
-        val outcomes = card.outcomes.mapTo(HashSet()) { it.id }
+    fun saveCard(node: CardNode, data: NarrativeCardData): Boolean {
+        val outcomes = data.outcomes.toSet()
         val lost = node.outgoing.map { it.link }.filterTo(HashSet()) { it.outcome != null && it.outcome !in outcomes }
         val saved = write {
             if (lost.isNotEmpty()) store.saveGraph(graph(without = lost))
-            store.saveCard(node.id, card)
+            store.saveCard(node.id, data)
         }
         if (!saved) return false
-        board.update(node.id, card)
+        board.update(node.id, data)
         changed()
         return true
     }
@@ -86,10 +138,10 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
 
     fun addTab(name: String, startTitle: String): Boolean {
         val cardId = newId { id -> boards.any { it[id] != null } }
-        val card = NarrativeCard(title = startTitle, type = NarrativeCardType.EVENT)
+        val card = startCard(language.code, startTitle)
         if (!write { store.saveCard(cardId, card) }) return false
         val tab = NarrativeTab(newId { id -> boards.any { it.id == id } }, name, cardId, listOf(NarrativePlacement(cardId, 0, 0)))
-        val added = NarrativeBoard(tab, mapOf(cardId to card))
+        val added = NarrativeBoard(tab, mapOf(cardId to card), codes())
         boards = boards + added
         select(added)
         saveGraph()
@@ -115,52 +167,72 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         return write { store.saveGraph(graph()) }
     }
 
-    /** Adds the entry or replaces the one with the same id. [png] is a new icon, if there is one. */
-    fun saveEntry(kind: NarrativeKind, entry: NarrativeEntry, png: ByteArray?): Boolean {
+    /** Adds the entry or replaces the one with the same id. Pictures the game cannot reach are copied to it. */
+    fun saveEntry(kind: NarrativeKind, entry: NarrativeEntryData): Boolean {
         val saved = write {
-            val complete = if (png == null) entry else entry.copy(icon = store.saveIcon(kind, entry.id, png))
-            val old = catalog.entries(kind)
-            val entries = if (old.any { it.id == entry.id }) old.map { if (it.id == entry.id) complete else it } else old + complete
-            val updated = catalog.with(kind, entries)
-            store.saveCatalog(updated)
-            catalog = updated
-            complete.icon?.let(icons::remove)
+            val data = entry.copy(
+                picture = store.importPicture(entry.picture),
+                texts = entry.texts.mapValues { [_, text] -> text.copy(picture = text.picture?.let(store::importPicture)) }
+            )
+            val old = catalogData.entries(kind)
+            val entries = if (old.any { it.id == data.id }) old.map { if (it.id == data.id) data else it } else old + data
+            saveCatalog(catalogData.with(kind, entries))
+            // The files may have changed since they were read.
+            for (path in data.texts.values.mapNotNull { it.picture } + data.picture) {
+                requested -= path
+                pictures -= path
+            }
         }
         forgetTexts()
         return saved
     }
 
-    fun cardsWith(kind: NarrativeKind, id: String): Int =
-        boards.sumOf { board -> board.cards.count { id in it.card.references(kind) } }
+    fun entry(kind: NarrativeKind, id: String): NarrativeEntryData? = catalogData.find(kind, id)
 
+    private fun saveCatalog(updated: NarrativeCatalogData) {
+        store.saveCatalog(updated)
+        catalogData = updated
+        catalog = translatedCatalog()
+    }
+
+    fun cardsWith(kind: NarrativeKind, id: String): Int =
+        boards.sumOf { board -> board.cards.count { id in it.data.references(kind) } }
+
+    /** The picture stays, because it may be a sprite that the game uses elsewhere. */
     fun deleteEntry(kind: NarrativeKind, entry: NarrativeEntry) {
         write {
             for (board in boards) for (node in board.cards) {
-                val ids = node.card.references(kind)
+                val ids = node.data.references(kind)
                 if (entry.id !in ids) continue
-                val card = node.card.withReferences(kind, ids - entry.id)
+                val card = node.data.withReferences(kind, ids - entry.id)
                 store.saveCard(node.id, card)
                 board.update(node.id, card)
             }
-            val updated = catalog.with(kind, catalog.entries(kind).filter { it.id != entry.id })
-            store.saveCatalog(updated)
-            catalog = updated
-            entry.icon?.let {
-                icons.remove(it)
-                store.deleteIcon(it)
-            }
+            saveCatalog(catalogData.with(kind, catalogData.entries(kind).filter { it.id != entry.id }))
         }
         forgetTexts()
     }
 
-    fun icon(entry: NarrativeEntry?): ImageBitmap? {
-        val path = entry?.icon ?: return null
-        return icons.getOrPut(path) {
-            try {
-                store.readIcon(path)?.decodeToImageBitmap()
-            } catch (_: Exception) {
-                null
-            }
+    /** Returns null at first and asks [loadPictures] for the picture. */
+    fun picture(path: String?): ImageBitmap? {
+        if (path.isNullOrBlank()) return null
+        if (requested.add(path)) requests.trySend(path)
+        return pictures[path]
+    }
+
+    /** Loads the pictures that were asked for. Works until it is cancelled. */
+    suspend fun loadPictures() {
+        for (path in requests) pictures[path] = loadPicture(path)
+    }
+
+    /** Reads the file anew. Returns null if it is missing or is not a picture. */
+    suspend fun loadPicture(path: String): ImageBitmap? = withContext(Dispatchers.Default) {
+        try {
+            store.readPicture(path)?.decodeToImageBitmap()?.shrunk(PREVIEW_SIDE)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -181,18 +253,28 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     }
 
     companion object {
-        /** Opens the narrative or creates one with a single start card. */
-        fun open(store: NarrativeStore, strings: NarrativeStrings): NarrativeEditorState {
-            val project = store.load() ?: run {
+        /** Enough for the largest preview. Screenshots in full size would take too much memory. */
+        private const val PREVIEW_SIDE = 960
+
+        private fun List<NarrativeLanguage>.pick(code: String) =
+            find { it.code == code } ?: find { it.code.substringBefore('-') == code.substringBefore('-') } ?: first()
+
+        private fun startCard(code: String, title: String) =
+            NarrativeCardData().with(code, NarrativeCard(title = title, type = NarrativeCardType.EVENT))
+
+        /** Opens the narrative or creates one with a single start card. The board shows [languageCode] if the game has it. */
+        fun open(store: NarrativeStore, languageCode: String): NarrativeEditorState {
+            val project = store.load()?.also { if (it.isOutdated) store.saveAll(it) } ?: run {
+                val languages = NarrativeStore.DEFAULT_LANGUAGES
+                val code = languages.pick(languageCode).code
+                val strings = NarrativeStrings.of(code)
                 val id = newId { false }
-                val card = NarrativeCard(title = strings.startTitle, type = NarrativeCardType.EVENT)
+                val card = startCard(code, strings.startTitle)
                 val tab = NarrativeTab(newId { false }, strings.firstTab, id, listOf(NarrativePlacement(id, 0, 0)))
                 val graph = NarrativeGraph(listOf(tab))
-                store.saveCard(id, card)
-                store.saveGraph(graph)
-                NarrativeProject(graph, mapOf(id to card), NarrativeCatalog())
+                NarrativeProject(graph, mapOf(id to card), NarrativeCatalogData(), languages).also(store::saveAll)
             }
-            return NarrativeEditorState(store, project)
+            return NarrativeEditorState(store, project, languageCode)
         }
 
         /** Random, so that cards added in two git branches do not collide. */

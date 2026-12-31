@@ -17,6 +17,7 @@ import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.mascot.KitArt
 import com.witerius.kit.engine.math.DirectionWay
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Call once at the application root. See LICENSE for conditions on skipping the splash. */
 @Composable
@@ -28,7 +29,7 @@ fun KitStartup(showSplash: Boolean = true, content: @Composable () -> Unit) {
     }
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        delay(2500L)
+        delay(2500.milliseconds)
         finished = true
     }
     KitSplashScreen()

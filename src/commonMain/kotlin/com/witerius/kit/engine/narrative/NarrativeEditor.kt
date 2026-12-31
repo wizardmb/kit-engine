@@ -39,12 +39,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** What the user chose as an icon. */
-sealed interface PickedImage {
-    class Png(val bytes: ByteArray) : PickedImage
-    data object Unreadable : PickedImage
-}
-
 private sealed interface Loading {
     data object Active : Loading
     class Failed(val message: String) : Loading
@@ -59,30 +53,34 @@ private sealed interface Popup {
     /** Names a new tab if [board] is null. */
     class TabName(val board: NarrativeBoard?) : Popup
     class DeleteTab(val board: NarrativeBoard) : Popup
+    data object AddLanguage : Popup
+    class DeleteLanguage(val language: NarrativeLanguage) : Popup
+    data object LastLanguage : Popup
 }
 
 /**
  * An editor of the story as a board of linked cards, for debug builds of a game.
  * It reads and writes [files], see [NarrativeStore] for the format.
  *
- * The cards keep the language they are written in. [language] is only for the texts of the editor.
- * [pickImage] asks the user for an icon and returns null if they changed their mind.
+ * [language] is the code of the language of the editor itself. Its labels change as soon as another one is passed,
+ * and are in English for all languages other than Russian. The languages the game is translated to are a different thing:
+ * they are a part of the narrative, and the user adds and removes them in the editor.
+ * [pickPicture] asks the user for a picture and returns its path, or null if they changed their mind.
  */
 @Composable
 fun NarrativeEditor(
     files: NarrativeFiles,
-    pickImage: suspend () -> PickedImage?,
+    pickPicture: suspend () -> String?,
     onBack: () -> Unit,
-    language: NarrativeLanguage = NarrativeLanguage.ENGLISH,
-    onLanguage: (NarrativeLanguage) -> Unit
+    language: String = "en"
 ) {
-    val strings = language.strings
+    val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf<Loading>(Loading.Active) }
     LaunchedEffect(files, attempt) {
         loading = Loading.Active
         loading = try {
-            Loading.Ready(withContext(Dispatchers.Default) { NarrativeEditorState.open(NarrativeStore(files), strings) })
+            Loading.Ready(withContext(Dispatchers.Default) { NarrativeEditorState.open(NarrativeStore(files), language) })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -100,17 +98,16 @@ fun NarrativeEditor(
                     TextButton(strings.back, onBack)
                 }
             }
-            is Loading.Ready -> Editor(current.state, language, onLanguage, pickImage, onBack)
+            is Loading.Ready -> Editor(current.state, strings, pickPicture, onBack)
         }
     }
 }
 
 @Composable
 private fun Editor(
-    state: NarrativeEditorState, language: NarrativeLanguage, onLanguage: (NarrativeLanguage) -> Unit,
-    pickImage: suspend () -> PickedImage?, onBack: () -> Unit
+    state: NarrativeEditorState, strings: NarrativeStrings, pickPicture: suspend () -> String?, onBack: () -> Unit
 ) {
-    val strings = language.strings
+    LaunchedEffect(state) { state.loadPictures() }
     var popup by remember { mutableStateOf<Popup?>(null) }
     val close = { popup = null }
     val focus = remember { FocusRequester() }
@@ -130,32 +127,44 @@ private fun Editor(
             onMenu = { node, at -> popup = Popup.Menu(node, at) },
             onEdit = { popup = Popup.Edit(it) }
         )
-        TopBar(state, language, onLanguage, onBack) { popup = it }
+        TopBar(state, strings, onBack) { popup = it }
+        LanguagePanel(
+            state.languages, state.language,
+            onSelect = state::selectLanguage,
+            onDelete = { popup = if (state.languages.size == 1) Popup.LastLanguage else Popup.DeleteLanguage(it) },
+            onAdd = { popup = Popup.AddLanguage },
+            Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp)
+        )
         BottomPanel(state, strings)
 
         when (val open = popup) {
             null -> Unit
             is Popup.Menu -> CardMenu(state, open, strings, close) { popup = it }
-            is Popup.Edit -> CardForm(state, open.node, strings, pickImage, close)
-            is Popup.DeleteCard -> ConfirmDialog(strings.deleteCard(open.node.card.title.ifBlank { strings.untitled }), strings, close) {
+            is Popup.Edit -> CardForm(state, open.node, strings, pickPicture, close)
+            is Popup.DeleteCard -> ConfirmDialog(strings.deleteCard(open.node.shown.title.ifBlank { strings.untitled }), strings, close) {
                 state.deleteCard(open.node)
             }
             is Popup.TabName -> TabNameDialog(open.board?.name.orEmpty(), if (open.board == null) strings.newTab else strings.renameTab, strings, close) {
-                if (open.board == null) state.addTab(it, strings.startTitle) else state.renameTab(open.board, it)
+                if (open.board == null) state.addTab(it, NarrativeStrings.of(state.language.code).startTitle) else state.renameTab(open.board, it)
             }
             is Popup.DeleteTab -> ConfirmDialog(strings.deleteTab(open.board.name, open.board.cards.size), strings, close) {
                 state.deleteTab(open.board)
             }
+            Popup.AddLanguage -> AddLanguageDialog(
+                state.languages, strings, onAdd = state::addLanguage, state.error, close
+            )
+            is Popup.DeleteLanguage -> ConfirmDialog(strings.deleteLanguage(open.language.name), strings, close) {
+                state.deleteLanguage(open.language)
+            }
+            Popup.LastLanguage -> MessageDialog(strings.lastLanguage, strings, close)
         }
     }
 }
 
 @Composable
 private fun BoxScope.TopBar(
-    state: NarrativeEditorState, language: NarrativeLanguage, onLanguage: (NarrativeLanguage) -> Unit,
-    onBack: () -> Unit, onPopup: (Popup) -> Unit
+    state: NarrativeEditorState, strings: NarrativeStrings, onBack: () -> Unit, onPopup: (Popup) -> Unit
 ) {
-    val strings = language.strings
     state.revision // Names of the tabs are not observable.
     Row(
         Modifier.align(Alignment.TopStart).fillMaxWidth().background(EditorColors.panel)
@@ -192,7 +201,6 @@ private fun BoxScope.TopBar(
             state.board.lookAtStart()
             state.changed()
         })
-        SegmentSwitch(NarrativeLanguage.entries, language, { it.label }, { EditorColors.accent }, onLanguage, Modifier.width(96.dp))
     }
 }
 

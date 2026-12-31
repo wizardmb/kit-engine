@@ -31,9 +31,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -79,7 +82,7 @@ internal object EditorColors {
     }
 }
 
-internal enum class Glyph { PLUS, MINUS, CLOSE, PENCIL, ARROW }
+internal enum class Glyph { PLUS, MINUS, CLOSE, PENCIL, ARROW, CHECK }
 
 /** Drawn with lines, because fonts of the system may lack such symbols. */
 internal fun DrawScope.drawGlyph(glyph: Glyph, center: Offset, radius: Float, color: Color, width: Float) {
@@ -94,6 +97,10 @@ internal fun DrawScope.drawGlyph(glyph: Glyph, center: Offset, radius: Float, co
         Glyph.CLOSE -> {
             line(-.8f, -.8f, .8f, .8f)
             line(-.8f, .8f, .8f, -.8f)
+        }
+        Glyph.CHECK -> {
+            line(-.9f, 0f, -.25f, .7f)
+            line(-.25f, .7f, 1f, -.7f)
         }
         Glyph.PENCIL -> {
             line(-1f, 1f, -.75f, .3f)
@@ -145,9 +152,24 @@ internal fun GlyphButton(glyph: Glyph, onClick: () -> Unit, modifier: Modifier =
 }
 
 @Composable
+internal fun Checkbox(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable { onChange(!checked) }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val shape = RoundedCornerShape(5.dp)
+        Canvas(
+            Modifier.size(20.dp).clip(shape).background(if (checked) EditorColors.accent else EditorColors.field)
+                .border(1.dp, if (checked) EditorColors.accent else EditorColors.line, shape)
+        ) { if (checked) drawGlyph(Glyph.CHECK, center, 5.dp.toPx(), EditorColors.field, 2.dp.toPx()) }
+        Label(text, Modifier.padding(start = 10.dp))
+    }
+}
+
+@Composable
 internal fun InputField(
     label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
-    lines: Int = 1, focused: Boolean = false, enabled: Boolean = true
+    lines: Int = 1, focused: Boolean = false, enabled: Boolean = true, placeholder: String = ""
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
@@ -166,33 +188,48 @@ internal fun InputField(
             minLines = lines,
             textStyle = TextStyle(if (enabled) EditorColors.text else EditorColors.muted, 14.sp),
             cursorBrush = SolidColor(EditorColors.accent)
-        )
+        ) { field ->
+            Box {
+                if (value.isEmpty()) Label(placeholder, color = EditorColors.muted.copy(alpha = .6f), maxLines = lines)
+                field()
+            }
+        }
     }
 }
 
 /** The picture of an entry, or its first letter if there is none. */
 @Composable
-internal fun EntryIcon(kind: NarrativeKind, name: String, image: ImageBitmap?, size: Dp = 32.dp) {
+internal fun EntryPreview(kind: NarrativeKind, name: String, image: ImageBitmap?, width: Dp, height: Dp) {
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(EditorColors.of(kind)),
+        Modifier.size(width, height).clip(RoundedCornerShape(6.dp)).background(EditorColors.of(kind)),
         contentAlignment = Alignment.Center
     ) {
         if (image == null) Label(name.take(1).uppercase(), bold = true)
-        else Canvas(Modifier.fillMaxSize()) { drawIcon(image, Offset.Zero, this.size.minDimension) }
+        else Canvas(Modifier.fillMaxSize()) { drawFitted(image, Offset.Zero, this.size) }
     }
 }
 
-/** Fits the whole picture into a square. */
-internal fun DrawScope.drawIcon(image: ImageBitmap, topLeft: Offset, side: Float) {
-    val scale = side / maxOf(image.width, image.height)
+/** Fits the whole picture into the area. */
+internal fun DrawScope.drawFitted(image: ImageBitmap, topLeft: Offset, area: Size) {
+    val scale = minOf(area.width / image.width, area.height / image.height)
     val width = image.width * scale
     val height = image.height * scale
     drawImage(
         image,
-        dstOffset = IntOffset((topLeft.x + (side - width) / 2).toInt(), (topLeft.y + (side - height) / 2).toInt()),
+        dstOffset = IntOffset((topLeft.x + (area.width - width) / 2).toInt(), (topLeft.y + (area.height - height) / 2).toInt()),
         dstSize = IntSize(width.toInt().coerceAtLeast(1), height.toInt().coerceAtLeast(1)),
         filterQuality = FilterQuality.Medium
     )
+}
+
+/** The same picture if it is small enough, or a copy with the longer side of [side]. */
+internal fun ImageBitmap.shrunk(side: Int): ImageBitmap {
+    val scale = side.toFloat() / maxOf(width, height)
+    if (scale >= 1f) return this
+    val size = IntSize((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
+    val copy = ImageBitmap(size.width, size.height)
+    Canvas(copy).drawImageRect(this, dstSize = size, paint = Paint().apply { filterQuality = FilterQuality.Medium })
+    return copy
 }
 
 /** Covers everything below, takes the focus and calls [onDismiss] on Esc. [refocus] changes when a nested modal closes. */
@@ -232,8 +269,7 @@ internal fun <T> SegmentSwitch(
                     .clickable { onSelect(option) }.padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val textColor = if (!isSelected) EditorColors.muted else if (color(option) == EditorColors.accent) EditorColors.field else Color.White
-                Label(name(option), color = textColor, maxLines = 1)
+                Label(name(option), color = if (isSelected) Color.White else EditorColors.muted, maxLines = 1)
             }
         }
     }

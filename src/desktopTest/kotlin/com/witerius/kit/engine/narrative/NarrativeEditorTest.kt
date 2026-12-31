@@ -32,9 +32,9 @@ class NarrativeEditorTest {
     private val folder: File = createTempDirectory("kit-narrative-ui").toFile()
     private val store = NarrativeStore(NarrativeFolder(folder))
     private var time = 0L
-    private var language by mutableStateOf(NarrativeLanguage.RUSSIAN)
+    private var language by mutableStateOf("ru")
     private val scene = ImageComposeScene(1400, 900, Density(1f)) {
-        NarrativeEditor(NarrativeFolder(folder), { null }, {}, language) { language = it }
+        NarrativeEditor(NarrativeFolder(folder), { null }, {}, language)
     }
 
     @AfterTest
@@ -96,7 +96,7 @@ class NarrativeEditorTest {
     @Test
     fun cardsAreAddedLinkedMovedAndDeleted() {
         open()
-        startHeight = NarrativeBoard(tab(), store.load()!!.cards).start.layout.height
+        startHeight = NarrativeBoard(tab(), store.load()!!.cards, listOf("en")).start.layout.height
 
         click(ADD_BUTTON)
         // The new card hangs on the mouse by the middle of its header.
@@ -137,16 +137,19 @@ class NarrativeEditorTest {
     fun languageChangesOnTheOpenBoard() {
         open()
         val russian = pixels()
-        click(ENGLISH_SWITCH)
-        assertEquals(NarrativeLanguage.ENGLISH, language)
+        language = "en"
+        frames()
         val english = pixels()
         assertFalse(russian.contentEquals(english), "labels on the card stay in the old language")
         assertEquals(1, tab().cards.size)
+        // The language of the game changes texts of the cards, not labels.
+        click(ENGLISH_SWITCH)
+        assertTrue(english.contentEquals(pixels()))
     }
 
     /** The row of the start card with its type, which is a label of the editor. */
     private fun pixels(): ByteArray {
-        val height = NarrativeBoard(tab(), store.load()!!.cards).start.layout.height
+        val height = NarrativeBoard(tab(), store.load()!!.cards, listOf("en")).start.layout.height
         val image = Bitmap.makeFromImage(scene.render(time * 1_000_000))
         val top = (450 - height / 2 + CardLayout.HEADER + 4).toInt()
         return image.readPixels(ImageInfo.makeN32Premul(220, 16), 220 * 4, 590, top)!!
@@ -154,7 +157,7 @@ class NarrativeEditorTest {
 
     private companion object {
         val ADD_BUTTON = Offset(100f, 845f)
-        val ENGLISH_SWITCH = Offset(1315f, 26f)
+        val ENGLISH_SWITCH = Offset(1280f, 87f)
         val CONFIRM_DELETE = Offset(530f, 480f)
     }
 }

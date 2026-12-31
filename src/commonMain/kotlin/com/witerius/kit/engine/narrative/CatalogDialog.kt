@@ -1,49 +1,64 @@
 package com.witerius.kit.engine.narrative
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.decodeToImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /** The list of characters, items or locations: picks them for a card, creates, edits and deletes them. */
 @Composable
 internal fun CatalogDialog(
     state: NarrativeEditorState,
     kind: NarrativeKind,
+    language: String,
     strings: NarrativeStrings,
-    pickImage: suspend () -> PickedImage?,
+    pickPicture: suspend () -> String?,
     selected: List<String>,
-    onToggle: (NarrativeEntry) -> Unit,
-    onDeleted: (NarrativeEntry) -> Unit,
+    onToggle: (NarrativeEntryData) -> Unit,
+    onDeleted: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    var editing by remember { mutableStateOf<NarrativeEntry?>(null) }
+    var editing by remember { mutableStateOf<Editing?>(null) }
     var deleting by remember { mutableStateOf<NarrativeEntry?>(null) }
 
     Modal(onClose, refocus = editing == null && deleting == null) {
         Window {
             Label(strings.kind(kind), size = 17, bold = true)
-            val entries = state.catalog.entries(kind)
+            val entries = state.catalogIn(language).entries(kind)
             if (entries.isEmpty()) Label(strings.emptyList, color = EditorColors.muted)
             LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(entries, key = { it.id }) { entry ->
@@ -52,64 +67,96 @@ internal fun CatalogDialog(
                     Row(
                         Modifier.fillMaxWidth().clip(shape).background(EditorColors.field)
                             .border(1.dp, if (isSelected) EditorColors.accent else Color.Transparent, shape)
-                            .clickable { onToggle(entry) }.padding(8.dp),
+                            .clickable { state.entry(kind, entry.id)?.let(onToggle) }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         EntryText(kind, entry, state, Modifier.weight(1f))
-                        GlyphButton(Glyph.PENCIL, { editing = entry })
+                        GlyphButton(Glyph.PENCIL, { editing = Editing(state.entry(kind, entry.id)) })
                         GlyphButton(Glyph.CLOSE, { deleting = entry })
                     }
                 }
             }
             state.error?.let { Label("${strings.saveFailed}: $it", color = EditorColors.danger) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(strings.create, { editing = NarrativeEntry("") })
+                TextButton(strings.create, { editing = Editing(null) })
                 TextButton(strings.close, onClose, primary = true)
             }
         }
-        editing?.let { entry -> EntryForm(state, kind, entry, strings, pickImage) { editing = null } }
+        editing?.let { EntryForm(state, kind, it.entry, language, strings, pickPicture) { editing = null } }
         deleting?.let { entry ->
             val question = strings.deleteEntry(entry.name.ifBlank { entry.id }, state.cardsWith(kind, entry.id))
             ConfirmDialog(question, strings, onDismiss = { deleting = null }) {
                 state.deleteEntry(kind, entry)
-                onDeleted(entry)
+                onDeleted(entry.id)
             }
         }
     }
 }
 
+/** The open form. It creates an entry if [entry] is null. */
+private class Editing(val entry: NarrativeEntryData?)
+
+/** Edits a copy of the entry in all languages. Creates a new one if [original] is null. */
 @Composable
 private fun EntryForm(
-    state: NarrativeEditorState, kind: NarrativeKind, original: NarrativeEntry, strings: NarrativeStrings,
-    pickImage: suspend () -> PickedImage?, onClose: () -> Unit
+    state: NarrativeEditorState, kind: NarrativeKind, original: NarrativeEntryData?, initialLanguage: String, strings: NarrativeStrings,
+    pickPicture: suspend () -> String?, onClose: () -> Unit
 ) {
-    val isNew = original.id.isEmpty()
-    var draft by remember { mutableStateOf(original) }
-    var picked by remember { mutableStateOf<PickedImage?>(null) }
-    val scope = rememberCoroutineScope()
-    // Icons are named after ids, and Windows does not tell upper case from lower case in names.
+    val initial = remember {
+        val type = if (kind == NarrativeKind.LOCATION) NarrativePictureType.SCREENSHOT else NarrativePictureType.SPRITE
+        original ?: NarrativeEntryData("", pictureType = type)
+    }
+    var draft by remember { mutableStateOf(initial) }
+    var language by remember { mutableStateOf(initialLanguage) }
+    val text = draft.texts[language] ?: NarrativeEntryText()
+    // Texts of another language show what is to be translated.
+    val hint = draft.inLanguage(language, state.codes(language))
+    val onText = { changed: NarrativeEntryText -> draft = draft.with(language, changed) }
+    val isNew = original == null
+    // Windows does not tell upper case from lower case in names of files, so ids do not differ only by it.
     val isTaken = isNew && state.catalog.entries(kind).any { it.id.equals(draft.id, ignoreCase = true) }
 
-    Modal(onDismiss = { if (draft == original && picked == null) onClose() }) {
-        Window {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val preview = remember(picked) { (picked as? PickedImage.Png)?.bytes?.decodeToImageBitmap() }
-                EntryIcon(kind, draft.name, preview ?: state.icon(original), 56.dp)
-                TextButton(strings.chooseIcon, { scope.launch { pickImage()?.let { picked = it } } })
+    Modal(onDismiss = { if (draft == initial) onClose() }) {
+        Window(width = 680.dp) {
+            Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                LanguageList(state.languages, language, { language = it.code }, Modifier.width(170.dp))
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
+                    key(language) {
+                        InputField(strings.name, text.name, { onText(text.copy(name = it)) }, focused = true, placeholder = hint.name)
+                    }
+                    InputField(strings.id, draft.id, { draft = draft.copy(id = it) }, enabled = isNew)
+                    if (isNew) {
+                        val isWrong = isTaken || draft.id.isNotEmpty() && !NarrativeStore.isValidId(draft.id)
+                        Label(strings.idRule, color = if (isWrong) EditorColors.danger else EditorColors.muted, size = 12)
+                    }
+                    key(language) {
+                        InputField(
+                            strings.description, text.description, { onText(text.copy(description = it)) }, lines = 3, placeholder = hint.description
+                        )
+                    }
+                    if (kind == NarrativeKind.LOCATION) {
+                        SegmentSwitch(
+                            NarrativePictureType.entries, draft.pictureType, strings::pictureType, { EditorColors.of(kind) },
+                            { draft = draft.copy(pictureType = it) }, Modifier.fillMaxWidth()
+                        )
+                    }
+                    key(language) {
+                        PictureField(state, hint.picture, draft.pictureType, strings, pickPicture) { path ->
+                            // The user may have switched the language while the dialog was open.
+                            val current = draft.texts[language]
+                            draft = if (current?.picture == null) draft.copy(picture = path) else draft.with(language, current.copy(picture = path))
+                        }
+                    }
+                    Checkbox(strings.sharedPicture, text.picture == null) { shared ->
+                        onText(text.copy(picture = if (shared) null else draft.picture))
+                    }
+                }
             }
-            if (picked == PickedImage.Unreadable) Label(strings.badIcon, color = EditorColors.danger)
-            InputField(strings.name, draft.name, { draft = draft.copy(name = it) }, focused = true)
-            InputField(strings.id, draft.id, { draft = draft.copy(id = it) }, enabled = isNew)
-            if (isNew) {
-                val isWrong = isTaken || draft.id.isNotEmpty() && !NarrativeStore.isValidId(draft.id)
-                Label(strings.idRule, color = if (isWrong) EditorColors.danger else EditorColors.muted, size = 12)
-            }
-            InputField(strings.description, draft.description, { draft = draft.copy(description = it) }, lines = 3)
             state.error?.let { Label("${strings.saveFailed}: $it", color = EditorColors.danger) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(
-                    strings.save, { if (state.saveEntry(kind, draft, (picked as? PickedImage.Png)?.bytes)) onClose() },
+                    strings.save, { if (state.saveEntry(kind, draft)) onClose() },
                     primary = true, enabled = NarrativeStore.isValidId(draft.id) && !isTaken
                 )
                 TextButton(strings.cancel, onClose)
@@ -117,6 +164,50 @@ private fun EntryForm(
         }
     }
 }
+
+private sealed interface Preview {
+    data object Empty : Preview
+    data object Loading : Preview
+    data object Missing : Preview
+    class Ready(val image: ImageBitmap) : Preview
+}
+
+/** The path is typed or picked in the dialog of the system. The picture is shown at once. */
+@Composable
+private fun PictureField(
+    state: NarrativeEditorState, path: String, type: NarrativePictureType, strings: NarrativeStrings,
+    pickPicture: suspend () -> String?, onChange: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val currentOnChange by rememberUpdatedState(onChange)
+    val preview by produceState<Preview>(if (path.isBlank()) Preview.Empty else Preview.Loading, path) {
+        if (path.isBlank()) {
+            value = Preview.Empty
+            return@produceState
+        }
+        delay(TYPING_PAUSE)
+        value = state.loadPicture(path)?.let(Preview::Ready) ?: Preview.Missing
+    }
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier.fillMaxWidth().height(200.dp).clip(shape).background(EditorColors.field).border(1.dp, EditorColors.line, shape).padding(6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        when (val shown = preview) {
+            Preview.Empty -> Label(strings.noPicture, color = EditorColors.muted)
+            Preview.Loading -> Label(strings.loading, color = EditorColors.muted)
+            Preview.Missing -> Label(strings.badPicture, color = EditorColors.danger)
+            is Preview.Ready -> Canvas(Modifier.fillMaxSize()) { drawFitted(shown.image, Offset.Zero, size) }
+        }
+    }
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val label = if (type == NarrativePictureType.SCREENSHOT) strings.screenshotPath else strings.spritePath
+        InputField(label, path, onChange, Modifier.weight(1f))
+        TextButton(strings.browse, { scope.launch { pickPicture()?.let { currentOnChange(it) } } })
+    }
+}
+
+private val TYPING_PAUSE = 200.milliseconds
 
 @Composable
 internal fun ConfirmDialog(question: String, strings: NarrativeStrings, onDismiss: () -> Unit, onConfirm: () -> Unit) {

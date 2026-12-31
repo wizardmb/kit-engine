@@ -10,7 +10,7 @@ enum class NarrativeCardType {
     @SerialName("event") EVENT
 }
 
-/** Details of one card, `cards/<id>/card.json`. The lists of people, items and locations hold ids from [NarrativeCatalog]. */
+/** A card in one language, see [NarrativeCardData.inLanguage]. The lists of people, items and locations hold ids from [NarrativeCatalog]. */
 @Serializable
 data class NarrativeCard(
     val title: String = "",
@@ -70,16 +70,24 @@ data class NarrativeGraph(val tabs: List<NarrativeTab>)
 
 enum class NarrativeKind { CHARACTER, ITEM, LOCATION }
 
+/** What the picture of an entry is. A location usually has a screenshot instead of a sprite. */
+@Serializable
+enum class NarrativePictureType {
+    @SerialName("sprite") SPRITE,
+    @SerialName("screenshot") SCREENSHOT
+}
+
 @Serializable
 data class NarrativeEntry(
     val id: String,
     val name: String = "",
     val description: String = "",
-    /** Path of the picture inside the narrative folder. */
-    val icon: String? = null
+    /** Path of the picture, see [NarrativeFiles.readPicture]. Empty if there is none. */
+    val picture: String = "",
+    val pictureType: NarrativePictureType = NarrativePictureType.SPRITE
 )
 
-/** Characters, items and locations that cards refer to, `catalog.json`. */
+/** Characters, items and locations in one language, see [NarrativeCatalogData.inLanguage]. */
 @Serializable
 data class NarrativeCatalog(
     val characters: List<NarrativeEntry> = emptyList(),

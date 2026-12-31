@@ -199,10 +199,29 @@ NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack 
 - A card is a dialogue, an action or an event. It holds a description, a line of a character, answers, characters, items and locations.
 - A link starts from the plus of a card or of one of its answers, so every answer can lead to its own cards.
 - `graph.json` keeps the tabs, the places of the cards and all links. `cards/<id>/card.json` keeps the details of a card.
-  `catalog.json` and `icons` keep characters, items and locations.
+  `catalog.json` keeps characters, items and locations.
+- `languages.json` keeps the languages the game is translated to. The list is in the top-right corner, and the plus under it adds one: search by name, then choose a code.
+  The form of a card has the same list on the left: pick a language, fill in its texts, pick the next one. Ids, links and pictures are common.
+  A text that is not translated yet is shown faded in another language.
+  Deleting a language hides its texts and keeps them in the files, so they return with the language. At least one language stays.
+  In the game, `inLanguage(code)` gives a card in one language.
+- Data without languages gets Russian if it has Cyrillic letters, and English otherwise. The files are rewritten when the editor opens.
 - Every change is saved at once. Damaged files are reported and never overwritten.
 - Only visible chunks of the board are drawn. `NarrativeStore` reads the same data in the game.
-- The interface is in English and Russian. It takes the language of the system, and the switch in the top-right corner changes it.
+- A character, an item or a location has a sprite, and a location may have a screenshot instead. Type the path or pick the file, and the preview shows it.
+  Without "Use for all localizations" the current language gets a picture of its own.
+  Paths start from the folder `pictures`. A picture from elsewhere is copied into `images` of the narrative when you save.
+- The labels of the editor are in the language of the system. If your game has a language setting, pass the selected code, and the editor follows it.
+  There are labels in English and Russian, all other languages get English.
+
+```kotlin
+NarrativeEditor(
+    folder = File("src/commonMain/composeResources/files/narrative"),
+    onBack = ::returnToMenu,
+    language = settings.languageCode,
+    pictures = File("src/commonMain/composeResources")
+)
+```
 
 ### Your own game field
 
@@ -508,10 +527,29 @@ NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack 
 - Карточка — это диалог, действие или событие. В ней есть описание, реплика персонажа, ответы, персонажи, предметы и локации.
 - Связь начинается от плюса карточки или её ответа, поэтому каждый ответ может вести к своим карточкам.
 - В `graph.json` вкладки, места карточек и все связи. В `cards/<id>/card.json` детали карточки.
-  В `catalog.json` и `icons` персонажи, предметы и локации.
+  В `catalog.json` персонажи, предметы и локации.
+- В `languages.json` языки локализации игры. Список справа вверху, плюс под ним добавляет язык: поиск по названию, затем выбор кода.
+  В окне карточки такой же список слева: выбрали язык, заполнили тексты, выбрали следующий. Id, связи и картинки общие.
+  Непереведённый текст виден бледным на другом языке.
+  Удаление языка скрывает его тексты, но оставляет их в файлах, и они возвращаются вместе с языком. Один язык остаётся всегда.
+  В игре карточку на одном языке даёт `inLanguage(code)`.
+- Данные без языков считаются русскими, если в них есть кириллица, иначе английскими. Файлы переписываются при открытии редактора.
 - Каждое изменение сохраняется сразу. О повреждённых файлах редактор сообщает и никогда их не перезаписывает.
 - Рисуются только видимые чанки схемы. В игре те же данные читает `NarrativeStore`.
-- Интерфейс на русском и английском. По умолчанию берётся язык системы, переключатель справа вверху его меняет.
+- У персонажа, предмета или локации есть спрайт, у локации вместо него может быть принтскрин. Путь можно вписать или выбрать файл, картинка сразу видна в превью.
+  Без галочки «Использовать для всех локализаций» у текущего языка будет своя картинка.
+  Пути считаются от папки `pictures`. Картинка из другого места при сохранении копируется в `images` нарратива.
+- Подписи редактора на языке системы. Если в игре есть настройка языка, передайте выбранный код, и редактор будет следовать за ней.
+  Подписи есть на русском и английском, для остальных языков английские.
+
+```kotlin
+NarrativeEditor(
+    folder = File("src/commonMain/composeResources/files/narrative"),
+    onBack = ::returnToMenu,
+    language = settings.languageCode,
+    pictures = File("src/commonMain/composeResources")
+)
+```
 
 ### Своё игровое поле
 
