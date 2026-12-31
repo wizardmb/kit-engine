@@ -18,12 +18,15 @@ import java.util.Locale
  * ```
  * Paths of sprites and screenshots start from [pictures], usually the folder with all resources of the game.
  * A picture from elsewhere is copied into `images` of the narrative.
+ * [arts] are pictures that the game draws with code, see [NarrativeArt].
  */
 @Composable
-fun NarrativeEditor(folder: File, onBack: () -> Unit, language: String? = null, pictures: File = folder) {
+fun NarrativeEditor(
+    folder: File, onBack: () -> Unit, language: String? = null, pictures: File = folder, arts: List<NarrativeArt> = emptyList()
+) {
     val files = remember(folder, pictures) { NarrativeFolder(folder, pictures) }
     val code = language ?: Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()
-    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code)
+    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts)
 }
 
 private fun pickPictureFile(title: String, folder: File): String? {

@@ -42,7 +42,19 @@ class NarrativeFolder(root: File, private val pictures: File = root) : Narrative
     }
 
     override fun move(from: String, to: String) {
-        Files.move(resolve(from), resolve(to))
+        val source = resolve(from)
+        val target = resolve(to)
+        if (source == target && source.toString() != target.toString()) {
+            // Only the case changes. To Windows it is the same file, and a direct move does nothing.
+            val between = source.resolveSibling("${source.fileName}.renaming")
+            Files.move(source, between)
+            try {
+                Files.move(between, target)
+            } catch (e: Exception) {
+                Files.move(between, source)
+                throw e
+            }
+        } else Files.move(source, target)
     }
 
     override fun list(path: String): List<String> = resolve(path).toFile().list().orEmpty().sorted()

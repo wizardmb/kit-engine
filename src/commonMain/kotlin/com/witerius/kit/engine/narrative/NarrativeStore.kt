@@ -24,8 +24,8 @@ interface NarrativeFiles {
     fun delete(path: String)
     /** Renames a file or a folder. Fails if [to] is taken. */
     fun move(from: String, to: String)
-    /** Names of files and folders in the folder [path]. They only help to restore what is missing, so an empty list will do. */
-    fun list(path: String): List<String> = emptyList()
+    /** Names of files and folders in the folder [path]. Reading intact files works without it, renaming and repair do not. */
+    fun list(path: String): List<String>
 
     /** Reads a picture by the path that an entry keeps. Such paths may start from a folder of their own. */
     fun readPicture(path: String): ByteArray? = read(path)
@@ -55,8 +55,8 @@ class NarrativeProject(
  * Reads and writes the narrative as JSON:
  * - `graph.json`: names of the tabs in their order
  * - `tabs/<name>/tab.json`: places of the cards and links of one tab
- * - `tabs/<name>/cards/<id>/card.json`: everything on a card that is common to all languages
- * - `tabs/<name>/cards/<id>/<id>_<title>_<language>.json`: texts of the card in one language
+ * - `tabs/<name>/cards/<title>_<id>/card.json`: everything on a card that is common to all languages
+ * - `tabs/<name>/cards/<title>_<id>/<title>_<id>_<language>.json`: texts of the card in one language
  * - `languages.json`: languages of the game
  * - `catalog.json`: characters, items and locations with paths of their pictures
  */
@@ -111,14 +111,17 @@ class NarrativeStore(private val files: NarrativeFiles) {
             }
             if (tabs.isEmpty()) damaged("there are no tabs")
             val whole = tabs.map(::withMissingPlaces)
-            for (tab in whole) for (place in tab.cards) {
-                if (place.id in cards) damaged("card ${place.id} is listed twice")
-                val isStart = place.id == tab.start
-                val card = if (hasOldGraph) oldCard(place.id, isStart, codes) else card(tab.name, place.id, isStart, codes)
-                // A link starts from an answer, so the answer has to be there.
-                val lost = tab.links.filter { it.from == place.id }.mapNotNull { it.outcome }.distinct() - card.outcomes.toSet()
-                if (lost.isNotEmpty()) isOutdated = true
-                cards[place.id] = card.copy(outcomes = card.outcomes + lost)
+            for (tab in whole) {
+                val folders = if (hasOldGraph) emptyList() else files.list(cardsFolder(tab.name))
+                for (place in tab.cards) {
+                    if (place.id in cards) damaged("card ${place.id} is listed twice")
+                    val isStart = place.id == tab.start
+                    val card = if (hasOldGraph) oldCard(place.id, isStart, codes) else card(tab.name, place, folders, isStart, codes)
+                    // A link starts from an answer, so the answer has to be there.
+                    val lost = tab.links.filter { it.from == place.id }.mapNotNull { it.outcome }.distinct() - card.outcomes.toSet()
+                    if (lost.isNotEmpty()) isOutdated = true
+                    cards[place.id] = card.copy(outcomes = card.outcomes + lost)
+                }
             }
             val catalog = catalog()
             if (saved == null) isOutdated = true
@@ -132,8 +135,10 @@ class NarrativeStore(private val files: NarrativeFiles) {
             if (file != null) return NarrativeTab(name, file.start, file.cards, file.links)
             isOutdated = true
             // Places and links are lost, but the cards may be there.
-            val ids = files.list("${tabFolder(name)}/cards").filter(::isValidId).ifEmpty { listOf(newId()) }
-            return NarrativeTab(name, ids.first(), ids.mapIndexed { i, id -> NarrativePlacement(id, i * NEXT_CARD, 0) })
+            val places = files.list(cardsFolder(name)).associateBy { it.substringAfterLast('_') }.filterKeys(::isValidId)
+                .ifEmpty { newId().let { mapOf(it to it) } }.entries
+                .mapIndexed { i, [id, folder] -> NarrativePlacement(id, i * NEXT_CARD, 0, folder) }
+            return NarrativeTab(name, places.first().id, places)
         }
 
         private fun oldTabs(graph: OldGraph): List<NarrativeTab> {
@@ -159,36 +164,43 @@ class NarrativeStore(private val files: NarrativeFiles) {
             return tab.copy(cards = places.values.toList())
         }
 
-        private fun card(tab: String, id: String, isStart: Boolean, codes: List<String>): NarrativeCardData {
-            val folder = cardFolder(tab, id)
-            val file = read("$folder/$CARD", CardFile.serializer()) ?: return rescued(folder, id) ?: empty(id, isStart)
+        private fun card(tab: String, place: NarrativePlacement, folders: List<String>, isStart: Boolean, codes: List<String>): NarrativeCardData {
+            val id = place.id
+            val name = place.folder.takeIf { it in folders } ?: folders.folderOf(id) ?: place.folder.takeIf { isNameOf(id, it) } ?: id
+            val folder = "${cardsFolder(tab)}/$name"
+            val file = read("$folder/$CARD", CardFile.serializer())
+                ?: return rescued(folder, id) ?: empty(id, isStart, if (name == id) "" else name.removeSuffix("_$id"))
+            if (name != nameOf(id, file.title) || name != place.folder) isOutdated = true
             mentioned += file.languages
             val texts = LinkedHashMap<String, NarrativeCardText>()
+            // Files are looked for only if one is not where it should be.
+            val others by lazy(LazyThreadSafetyMode.NONE) { files.list(folder).associateBy { languageOf(id, it) } }
             for (code in (codes + file.languages).distinct()) {
-                val text = read(textPath(folder, id, file.title, code), NarrativeCardText.serializer())
-                if (text == null) isOutdated = true else texts[code] = text
+                val text = read("$folder/${textFile(id, file.title, code)}", NarrativeCardText.serializer())
+                if (text == null) isOutdated = true
+                val found = text ?: others[code]?.let { read("$folder/$it", NarrativeCardText.serializer()) }
+                if (found != null) texts[code] = found
             }
             return file.toData(texts)
         }
 
         /** Without `card.json` the texts and the title are still in the other files. */
         private fun rescued(folder: String, id: String): NarrativeCardData? {
-            val found = files.list(folder).filter { it.startsWith("${id}_") && it.endsWith(".json") }
+            val found = files.list(folder).filter { languageOf(id, it) != null }
             if (found.isEmpty()) return null
             isOutdated = true
-            val texts = found.associate { name ->
-                val code = name.removeSuffix(".json").substringAfterLast('_')
-                code to checkNotNull(read("$folder/$name", NarrativeCardText.serializer()))
-            }
+            val texts = found.associate { checkNotNull(languageOf(id, it)) to checkNotNull(read("$folder/$it", NarrativeCardText.serializer())) }
             mentioned += texts.keys
-            val title = found.first().removeSuffix(".json").substringBeforeLast('_').removePrefix(id).removePrefix("_")
+            val name = found.first().substringBeforeLast('_')
+            val title = if (name == id) "" else if (name.endsWith("_$id")) name.removeSuffix("_$id") else name.removePrefix("${id}_")
             return CardFile(title, outcomes = texts.values.flatMap { it.outcomes.keys }.distinct()).toData(texts)
         }
 
-        private fun empty(id: String, isStart: Boolean): NarrativeCardData {
+        /** The name of the folder may still tell the [title]. */
+        private fun empty(id: String, isStart: Boolean, title: String = ""): NarrativeCardData {
             isOutdated = true
             recreated += id
-            return NarrativeCardData(type = if (isStart) NarrativeCardType.EVENT else NarrativeCardType.DIALOGUE)
+            return NarrativeCardData(title, if (isStart) NarrativeCardType.EVENT else NarrativeCardType.DIALOGUE)
         }
 
         /** Reads `cards/<id>/card.json` of the old formats, with texts in all languages or in a single one. */
@@ -263,20 +275,28 @@ class NarrativeStore(private val files: NarrativeFiles) {
     /** There may be a folder that no tab of the graph has. */
     fun tabFolders(): List<String> = files.list(TABS)
 
-    /**
-     * Saves the card with a file for every code of [languages], even if there are no texts yet.
-     * [oldTitle] is the title the files have now.
-     */
-    fun saveCard(tab: String, id: String, card: NarrativeCardData, languages: List<String>, oldTitle: String = card.title) {
-        val folder = cardFolder(tab, id)
+    /** Saves the card with its texts. The folder and the files take the name after the title. */
+    fun saveCard(tab: String, id: String, card: NarrativeCardData, languages: List<String>) =
+        saveCard(tab, id, card, languages, files.list(cardsFolder(tab)))
+
+    private fun saveCard(tab: String, id: String, card: NarrativeCardData, languages: List<String>, folders: List<String>) {
+        val folder = cardFolder(tab, id, card.title)
+        val old = folders.folderOf(id)?.let { "${cardsFolder(tab)}/$it" }
+        if (old != null && old != folder) files.move(old, folder)
+        // Texts in the languages that were taken off the list follow the title too.
+        val present = if (old == null) mutableListOf() else files.list(folder).toMutableList()
+        for (name in present.toList()) {
+            val target = textFile(id, card.title, languageOf(id, name) ?: continue)
+            if (name == target) continue
+            present -= name
+            // To Windows names that differ only in case are the same file.
+            if (present.any { it.equals(target, ignoreCase = true) }) files.delete("$folder/$name")
+            else files.move("$folder/$name", "$folder/$target")
+            present += target
+        }
         val codes = (languages + card.texts.keys).distinct()
-        val renamed = codes.associate { textPath(folder, id, oldTitle, it) to textPath(folder, id, card.title, it) }.filter { [old, new] -> old != new }
-        // To Windows these are the same files, so there is nothing to delete later.
-        val sameFiles = renamed.filter { [old, new] -> old.equals(new, ignoreCase = true) }
-        for ([old, new] in sameFiles) if (files.read(old) != null) files.move(old, new)
         for (code in codes) saveText(tab, id, card, code)
         write("$folder/$CARD", CardFile.serializer(), CardFile(card, codes))
-        for (old in renamed.keys - sameFiles.keys) files.delete(old)
     }
 
     /** Saves only the texts in one language. */
@@ -284,10 +304,13 @@ class NarrativeStore(private val files: NarrativeFiles) {
         val text = card.texts[code] ?: NarrativeCardText()
         // Empty answers show a translator what is to be filled in.
         val complete = text.copy(outcomes = card.outcomes.associateWith { text.outcomes[it].orEmpty() })
-        write(textPath(cardFolder(tab, id), id, card.title, code), NarrativeCardText.serializer(), complete)
+        write("${cardFolder(tab, id, card.title)}/${textFile(id, card.title, code)}", NarrativeCardText.serializer(), complete)
     }
 
-    fun deleteCard(tab: String, id: String) = files.delete(cardFolder(tab, id))
+    fun deleteCard(tab: String, id: String) {
+        require(isValidId(id))
+        files.list(cardsFolder(tab)).folderOf(id)?.let { files.delete("${cardsFolder(tab)}/$it") }
+    }
 
     fun saveLanguages(languages: List<NarrativeLanguage>) {
         require(languages.isNotEmpty())
@@ -298,8 +321,9 @@ class NarrativeStore(private val files: NarrativeFiles) {
     fun saveAll(project: NarrativeProject) {
         val codes = project.languages.map { it.code }
         for (tab in project.graph.tabs) {
-            for (place in tab.cards) saveCard(tab.name, place.id, project.cards.getValue(place.id), codes)
-            saveTab(tab)
+            val folders = files.list(cardsFolder(tab.name))
+            for (place in tab.cards) saveCard(tab.name, place.id, project.cards.getValue(place.id), codes, folders)
+            saveTab(tab.copy(cards = tab.cards.map { it.copy(folder = nameOf(it.id, project.cards.getValue(it.id).title)) }))
         }
         saveCatalog(project.catalog)
         saveLanguages(project.languages)
@@ -338,7 +362,11 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
-    fun importPicture(path: String): String = if (path.isBlank()) "" else files.importPicture(path)
+    fun importPicture(path: String): String = when {
+        path.isBlank() -> ""
+        NarrativeArt.idOf(path) != null -> path.trim()
+        else -> files.importPicture(path)
+    }
 
     private fun tabFolder(name: String): String {
         require(NarrativeNames.isValid(name)) { "A tab cannot have the name \"$name\"" }
@@ -347,14 +375,25 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     private fun tabPath(name: String) = "${tabFolder(name)}/tab.json"
 
-    private fun cardFolder(tab: String, id: String): String {
+    private fun cardsFolder(tab: String) = "${tabFolder(tab)}/cards"
+
+    private fun cardFolder(tab: String, id: String, title: String): String {
         require(isValidId(id))
-        return "${tabFolder(tab)}/cards/$id"
+        return "${cardsFolder(tab)}/${nameOf(id, title)}"
     }
 
-    private fun textPath(folder: String, id: String, title: String, code: String): String {
-        val name = NarrativeNames.clean(title)
-        return "$folder/${if (name.isEmpty()) id else "${id}_$name"}_$code.json"
+    private fun textFile(id: String, title: String, code: String) = "${nameOf(id, title)}_$code.json"
+
+    private fun isNameOf(id: String, name: String) = name == id || name.endsWith("_$id")
+
+    /** Cards are told apart by ids, so the folder is found even if the title in its name is another one. */
+    private fun List<String>.folderOf(id: String): String? = find { it == id } ?: find { isNameOf(id, it) }
+
+    /** The language of the file with texts of the card, or null if it is something else. The id used to go before the title. */
+    private fun languageOf(id: String, file: String): String? {
+        if (!file.endsWith(".json") || '_' !in file) return null
+        val name = file.substringBeforeLast('_')
+        return if (isNameOf(id, name) || name.startsWith("${id}_")) file.removeSuffix(".json").substringAfterLast('_') else null
     }
 
     private fun <T> read(path: String, serializer: KSerializer<T>): T? = readJson(path)?.let { decode(path, serializer, it) }
@@ -431,6 +470,12 @@ class NarrativeStore(private val files: NarrativeFiles) {
         /** Ids become names of files and folders. */
         fun isValidId(id: String): Boolean =
             id.isNotEmpty() && id.length <= 64 && id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-' }
+
+        /** What the folder of the card and the beginnings of its files are called. */
+        internal fun nameOf(id: String, title: String): String {
+            val name = NarrativeNames.clean(title)
+            return if (name.isEmpty()) id else "${name}_$id"
+        }
 
         /** Random, so that cards added in two git branches do not collide. */
         internal fun newId(isTaken: (String) -> Boolean = { false }): String {

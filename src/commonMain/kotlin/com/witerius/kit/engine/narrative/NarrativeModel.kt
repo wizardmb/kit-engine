@@ -51,7 +51,13 @@ data class NarrativeLink(val from: String, val to: String, val outcome: String? 
 
 /** Where the top-left corner of a card is on the board. */
 @Serializable
-data class NarrativePlacement(val id: String, val x: Int, val y: Int)
+data class NarrativePlacement(
+    val id: String,
+    val x: Int,
+    val y: Int,
+    /** Name of the folder of the card. A game cannot list its resources, so it finds the card by this name. */
+    val folder: String = id
+)
 
 /** A board of its own, such as the story, construction or upgrades. Links stay within a tab. */
 @Serializable

@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,13 +67,15 @@ private sealed interface Popup {
  * and are in English for all languages other than Russian. The languages the game is translated to are a different thing:
  * they are a part of the narrative, and the user adds and removes them in the editor.
  * [pickPicture] asks the user for a picture and returns its path, or null if they changed their mind.
+ * [arts] are pictures that the game draws with code. They can be chosen instead of files.
  */
 @Composable
 fun NarrativeEditor(
     files: NarrativeFiles,
     pickPicture: suspend () -> String?,
     onBack: () -> Unit,
-    language: String = "en"
+    language: String = "en",
+    arts: List<NarrativeArt> = emptyList()
 ) {
     val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
@@ -98,7 +101,10 @@ fun NarrativeEditor(
                     TextButton(strings.back, onBack)
                 }
             }
-            is Loading.Ready -> Editor(current.state, strings, pickPicture, onBack)
+            is Loading.Ready -> {
+                SideEffect { current.state.arts = arts }
+                Editor(current.state, strings, pickPicture, onBack)
+            }
         }
     }
 }

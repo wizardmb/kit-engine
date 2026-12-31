@@ -205,15 +205,15 @@ graph.json                          names of the tabs
 catalog.json                        characters, items and locations
 languages.json                      languages of the game
 tabs/<tab name>/tab.json            places of the cards and links
-tabs/<tab name>/cards/<id>/
+tabs/<tab name>/cards/<title>_<id>/
     card.json                       everything common to all languages
-    <id>_<title>_en.json            texts in English
-    <id>_<title>_ru.json            texts in Russian
+    <title>_<id>_en.json            texts in English
+    <title>_<id>_ru.json            texts in Russian
 ```
 
 - Names of tabs are unique and become folders, so the characters that Windows forbids in names are not allowed.
-  A card has one title for all languages. Renaming a tab or a card renames its folder or files.
-- If a file is missing, the editor creates it anew. A lost card comes back empty with the same id, so its links stay.
+  A card has one title for all languages. Renaming a tab or a card renames its folder and files.
+- If a file is missing, the editor creates it anew. A lost card comes back without texts but with the same id, so its links stay.
 - `languages.json` keeps the languages the game is translated to. The list is in the top-right corner, and the plus under it adds one: search by name, then choose a code.
   The form of a card has the same list on the left: pick a language, fill in its texts, pick the next one. The title, ids, links and pictures are common.
   A text that is not translated yet is shown faded in another language.
@@ -234,6 +234,20 @@ NarrativeEditor(
     onBack = ::returnToMenu,
     language = settings.languageCode,
     pictures = File("src/commonMain/composeResources")
+)
+```
+
+What the game draws with code can be a picture too, without any file. Pass the list of [NarrativeArt](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeArt.kt),
+and the button **From the game** appears next to the path. The narrative keeps `art:RHINO`, and `NarrativeArt.idOf(picture)` gives the id back in the game.
+
+```kotlin
+NarrativeEditor(
+    folder = File("src/commonMain/composeResources/files/narrative"),
+    onBack = ::returnToMenu,
+    arts = listOf(
+        NarrativeArt("RHINO", "Rhinoceros beetle", RhinoArt()),
+        NarrativeArt("KEY", "Key") { drawCircle(Color.Yellow) }
+    )
 )
 ```
 
@@ -547,15 +561,15 @@ graph.json                              названия вкладок
 catalog.json                            персонажи, предметы и локации
 languages.json                          языки локализации игры
 tabs/<название вкладки>/tab.json        места карточек и связи
-tabs/<название вкладки>/cards/<id>/
+tabs/<название вкладки>/cards/<название>_<id>/
     card.json                           всё общее для всех языков
-    <id>_<название>_en.json             тексты на английском
-    <id>_<название>_ru.json             тексты на русском
+    <название>_<id>_en.json             тексты на английском
+    <название>_<id>_ru.json             тексты на русском
 ```
 
 - Названия вкладок уникальны и становятся каталогами, поэтому знаки, которые Windows запрещает в именах, вводить нельзя.
-  Название карточки одно на все языки. Переименование вкладки или карточки переименовывает её каталог или файлы.
-- Если файла нет, редактор создаёт его заново. Пропавшая карточка вернётся пустой с тем же id, поэтому связи сохраняются.
+  Название карточки одно на все языки. Переименование вкладки или карточки переименовывает её каталог и файлы.
+- Если файла нет, редактор создаёт его заново. Пропавшая карточка вернётся без текстов, но с тем же id, поэтому связи сохраняются.
 - В `languages.json` языки локализации игры. Список справа вверху, плюс под ним добавляет язык: поиск по названию, затем выбор кода.
   В окне карточки такой же список слева: выбрали язык, заполнили тексты, выбрали следующий. Название, id, связи и картинки общие.
   Непереведённый текст виден бледным на другом языке.
@@ -576,6 +590,20 @@ NarrativeEditor(
     onBack = ::returnToMenu,
     language = settings.languageCode,
     pictures = File("src/commonMain/composeResources")
+)
+```
+
+Картинкой может быть и то, что игра рисует кодом, отдельный файл не нужен. Передайте список [NarrativeArt](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeArt.kt),
+и рядом с путём появится кнопка **Из игры**. В нарративе хранится `art:RHINO`, а в игре id возвращает `NarrativeArt.idOf(picture)`.
+
+```kotlin
+NarrativeEditor(
+    folder = File("src/commonMain/composeResources/files/narrative"),
+    onBack = ::returnToMenu,
+    arts = listOf(
+        NarrativeArt("RHINO", "Жук-носорог", RhinoArt()),
+        NarrativeArt("KEY", "Ключ") { drawCircle(Color.Yellow) }
+    )
 )
 ```
 

@@ -135,7 +135,7 @@ internal class NarrativeBoard(
 
     fun toTab(without: Set<NarrativeLink> = emptySet()) = NarrativeTab(
         name, startId,
-        nodes.values.map { NarrativePlacement(it.id, it.position.x.roundToInt(), it.position.y.roundToInt()) },
+        nodes.values.map { NarrativePlacement(it.id, it.position.x.roundToInt(), it.position.y.roundToInt(), NarrativeStore.nameOf(it.id, it.data.title)) },
         links.keys.filter { it !in without }
     )
 

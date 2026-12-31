@@ -56,7 +56,7 @@ internal fun CardForm(
                 .background(EditorColors.panel)
         ) {
             Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(10.dp)) {
-                Label("tabs/${state.board.name}/cards/${node.id}", color = EditorColors.muted, size = 12, maxLines = 1)
+                Label("tabs/${state.board.name}/cards/${NarrativeStore.nameOf(node.id, node.data.title)}", color = EditorColors.muted, size = 12, maxLines = 1)
                 InputField(strings.title, draft.title, { draft = draft.copy(title = it) }, focused = draft.title.isEmpty())
             }
             Row(Modifier.weight(1f).fillMaxWidth()) {

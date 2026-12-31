@@ -29,23 +29,30 @@ class LayoutTest {
     fun filesFollowTheTitle() {
         val state = open()
         val node = state.board.start
-        val cards = "tabs/Сюжет/cards/${node.id}"
+        val cards = "tabs/Сюжет/cards"
         fun rename(title: String) {
             assertTrue(state.saveCard(node, node.card.copy(title = title, description = "Текст")), state.error)
             assertEquals("Текст", open().board.start.card.description)
             assertEquals(title, open().board.start.card.title)
+            assertEquals(1, files(cards).size)
+            assertFalse(assertNotNull(store.load()).isOutdated, title)
+        }
+        fun expect(name: String) {
+            assertEquals(setOf(name), files(cards))
+            assertEquals(setOf("card.json", "${name}_ru.json", "${name}_en.json"), files("$cards/$name"))
+            assertEquals(name, assertNotNull(store.load()).graph.tabs.first().cards.single().folder)
         }
         rename("Встреча")
-        assertEquals(setOf("card.json", "${node.id}_Встреча_ru.json", "${node.id}_Встреча_en.json"), files(cards))
+        expect("Встреча_${node.id}")
         rename("встреча")
-        assertEquals(3, files(cards).size)
+        expect("встреча_${node.id}")
         rename("Кто там? a/b: \"да\"...")
-        assertEquals(setOf("card.json", "${node.id}_Кто там a b да_ru.json", "${node.id}_Кто там a b да_en.json"), files(cards))
+        expect("Кто там a b да_${node.id}")
         rename("")
-        assertEquals(setOf("card.json", "${node.id}_ru.json", "${node.id}_en.json"), files(cards))
+        expect(node.id)
         rename("Длинное ".repeat(30).trim())
         rename("a".repeat(39) + "😀😀")
-        assertEquals(3, files(cards).size)
+        expect("a".repeat(39) + "_${node.id}")
     }
 
     @Test
@@ -60,6 +67,7 @@ class LayoutTest {
         assertEquals(TabNameCheck.TAKEN, state.checkTabName("Сюжет", tab))
         assertEquals(TabNameCheck.FREE, state.checkTabName("строительство", tab))
         assertTrue(state.renameTab(tab, "строительство"), state.error)
+        assertEquals(setOf("Сюжет", "строительство"), files("tabs"))
         assertTrue(state.renameTab(tab, "Развитие"), state.error)
         assertEquals(setOf("Сюжет", "Развитие"), files("tabs"))
         assertEquals(listOf("Сюжет", "Развитие"), open().boards.map { it.name })
@@ -112,6 +120,49 @@ class LayoutTest {
                 assertEquals("Текст", card.inLanguage("kk").description)
             }
         }
+    }
+
+    /** The id used to go before the title, and the folder had only the id. */
+    @Test
+    fun idMovesAfterTheTitle() {
+        val state = open()
+        val start = state.board.start
+        val second = assertNotNull(state.addCard(Offset(400f, 0f)))
+        state.saveCard(start, start.card.copy(title = "Старт", description = "Текст"))
+        state.connect(start, null, second)
+        state.addLanguage(NarrativeLanguage("kk", "Қазақ тілі"))
+        state.deleteLanguage(state.languages.last())
+        val before = assertNotNull(store.load())
+        val cards = File(folder, "tabs/Сюжет/cards")
+        val card = File(cards, "Старт_${start.id}")
+        for (code in listOf("ru", "en", "kk")) assertTrue(File(card, "Старт_${start.id}_$code.json").renameTo(File(card, "${start.id}_Старт_$code.json")))
+        assertTrue(card.renameTo(File(cards, start.id)))
+        val tab = File(folder, "tabs/Сюжет/tab.json")
+        tab.writeText(tab.readText().replace(Regex(""",\s*"folder": "[^"]*""""), ""))
+        assertFalse("folder" in tab.readText())
+
+        assertEquals(0, open().recreated)
+        val after = assertNotNull(store.load())
+        assertFalse(after.isOutdated)
+        assertEquals(before.cards, after.cards)
+        assertEquals(before.graph, after.graph)
+        assertEquals(setOf("Старт_${start.id}", second.id), files("tabs/Сюжет/cards"))
+        assertEquals(
+            setOf("card.json") + listOf("ru", "en", "kk").map { "Старт_${start.id}_$it.json" }, files("tabs/Сюжет/cards/Старт_${start.id}")
+        )
+    }
+
+    /** A game reads its resources this way. */
+    @Test
+    fun cardsAreReadWithoutListing() {
+        val state = open()
+        state.saveCard(state.board.start, state.board.start.card.copy(title = "Встреча", description = "Текст"))
+        val files = object : NarrativeFiles by NarrativeFolder(folder) {
+            override fun list(path: String): List<String> = emptyList()
+        }
+        val project = assertNotNull(NarrativeStore(files).load())
+        assertFalse(project.isOutdated)
+        assertEquals("Текст", project.cards.values.single().inLanguage("ru").description)
     }
 
     @Test

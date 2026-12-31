@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -113,11 +116,17 @@ private fun EntryForm(
     // Texts of another language show what is to be translated.
     val hint = draft.inLanguage(language, state.codes(language))
     val onText = { changed: NarrativeEntryText -> draft = draft.with(language, changed) }
+    val onPicture = { path: String ->
+        // The user may have switched the language while the dialog was open.
+        val current = draft.texts[language]
+        draft = if (current?.picture == null) draft.copy(picture = path) else draft.with(language, current.copy(picture = path))
+    }
+    var isPickingArt by remember { mutableStateOf(false) }
     val isNew = original == null
     // Windows does not tell upper case from lower case in names of files, so ids do not differ only by it.
     val isTaken = isNew && state.catalog.entries(kind).any { it.id.equals(draft.id, ignoreCase = true) }
 
-    Modal(onDismiss = { if (draft == initial) onClose() }) {
+    Modal(onDismiss = { if (draft == initial) onClose() }, refocus = isPickingArt) {
         Window(width = 680.dp) {
             Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LanguageList(state.languages, language, { language = it.code }, Modifier.width(170.dp))
@@ -142,11 +151,7 @@ private fun EntryForm(
                         )
                     }
                     key(language) {
-                        PictureField(state, hint.picture, draft.pictureType, strings, pickPicture) { path ->
-                            // The user may have switched the language while the dialog was open.
-                            val current = draft.texts[language]
-                            draft = if (current?.picture == null) draft.copy(picture = path) else draft.with(language, current.copy(picture = path))
-                        }
+                        PictureField(state, hint.picture, draft.pictureType, strings, pickPicture, onPickArt = { isPickingArt = true }, onPicture)
                     }
                     Checkbox(strings.sharedPicture, text.picture == null) { shared ->
                         onText(text.copy(picture = if (shared) null else draft.picture))
@@ -163,6 +168,41 @@ private fun EntryForm(
             }
         }
     }
+    if (isPickingArt) ArtDialog(state, hint.picture, strings, onClose = { isPickingArt = false }) {
+        isPickingArt = false
+        onPicture(it.picture)
+    }
+}
+
+/** Everything the game draws with code. A click picks a picture. */
+@Composable
+private fun ArtDialog(
+    state: NarrativeEditorState, selected: String, strings: NarrativeStrings, onClose: () -> Unit, onPick: (NarrativeArt) -> Unit
+) {
+    Modal(onClose) {
+        Window(width = 600.dp) {
+            Label(strings.gameArts, size = 17, bold = true)
+            LazyVerticalGrid(
+                GridCells.Adaptive(130.dp), Modifier.heightIn(max = 460.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(state.arts, key = { it.id }) { art ->
+                    val shape = RoundedCornerShape(8.dp)
+                    val image = state.picture(art.picture)
+                    Column(
+                        Modifier.clip(shape).background(EditorColors.field)
+                            .border(1.dp, if (art.picture == selected.trim()) EditorColors.accent else EditorColors.line, shape)
+                            .clickable { onPick(art) }.padding(8.dp),
+                        Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally
+                    ) {
+                        Canvas(Modifier.fillMaxWidth().height(110.dp)) { if (image != null) drawFitted(image, Offset.Zero, size) }
+                        Label(art.name, size = 13, maxLines = 1)
+                    }
+                }
+            }
+            TextButton(strings.cancel, onClose)
+        }
+    }
 }
 
 private sealed interface Preview {
@@ -176,7 +216,7 @@ private sealed interface Preview {
 @Composable
 private fun PictureField(
     state: NarrativeEditorState, path: String, type: NarrativePictureType, strings: NarrativeStrings,
-    pickPicture: suspend () -> String?, onChange: (String) -> Unit
+    pickPicture: suspend () -> String?, onPickArt: () -> Unit, onChange: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val currentOnChange by rememberUpdatedState(onChange)
@@ -188,6 +228,7 @@ private fun PictureField(
         delay(TYPING_PAUSE)
         value = state.loadPicture(path)?.let(Preview::Ready) ?: Preview.Missing
     }
+    val canPickArt = type == NarrativePictureType.SPRITE && state.arts.isNotEmpty()
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier.fillMaxWidth().height(200.dp).clip(shape).background(EditorColors.field).border(1.dp, EditorColors.line, shape).padding(6.dp),
@@ -196,7 +237,14 @@ private fun PictureField(
         when (val shown = preview) {
             Preview.Empty -> Label(strings.noPicture, color = EditorColors.muted)
             Preview.Loading -> Label(strings.loading, color = EditorColors.muted)
-            Preview.Missing -> Label(strings.badPicture, color = EditorColors.danger)
+            Preview.Missing -> {
+                val reason = when {
+                    NarrativeArt.idOf(path) != null -> strings.missingArt
+                    canPickArt && path.trim().trim('"').endsWith(".kt", ignoreCase = true) -> strings.codePicture
+                    else -> strings.badPicture
+                }
+                Label(reason, Modifier.padding(horizontal = 16.dp), EditorColors.danger)
+            }
             is Preview.Ready -> Canvas(Modifier.fillMaxSize()) { drawFitted(shown.image, Offset.Zero, size) }
         }
     }
@@ -204,6 +252,7 @@ private fun PictureField(
         val label = if (type == NarrativePictureType.SCREENSHOT) strings.screenshotPath else strings.spritePath
         InputField(label, path, onChange, Modifier.weight(1f))
         TextButton(strings.browse, { scope.launch { pickPicture()?.let { currentOnChange(it) } } })
+        if (canPickArt) TextButton(strings.fromGame, onPickArt)
     }
 }
 

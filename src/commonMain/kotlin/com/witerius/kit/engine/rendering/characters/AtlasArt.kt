@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -45,6 +46,9 @@ class AtlasClip(
             this(image.width / frameCount.coerceAtLeast(1), rows, frameCount, framesPerSecond, { image }) {
         checkSheet(image, cellSize)
     }
+
+    /** The art the sheet is drawn with, if it is not a file. */
+    internal var source: CharacterArt? = null
 
     /** Full size and its halves, large to small. */
     internal val cellSizes: List<Int>
@@ -124,7 +128,7 @@ fun CharacterArt.toAtlasClip(
         }
     }
     sheet
-}
+}.also { it.source = this }
 
 /** Rows that cover all eight directions: the right views are mirrored left ones. */
 val LEFT_VIEWS: List<DirectionWay> = listOf(
@@ -168,7 +172,7 @@ class AtlasArt(
     private val cache: SpriteCache = SpriteCache.shared
 ) : CharacterArt {
 
-    private val idle = requireNotNull(clips[CharacterAnimation.IDLE]) { "The IDLE clip is required" }
+    internal val idle = requireNotNull(clips[CharacterAnimation.IDLE]) { "The IDLE clip is required" }
 
     /** Phase from 0 to 1 after [seconds] of [animation], for BaseGameField.animationProgressOf. */
     fun progressAt(animation: CharacterAnimation, seconds: Float): Float {
@@ -241,6 +245,24 @@ private fun ImageBitmap.halved(): ImageBitmap {
         paint = Paint().apply { filterQuality = FilterQuality.Low }
     )
     return half
+}
+
+/** The first idle frame as a picture of its own. It does not touch [SpriteCache]. */
+internal suspend fun CharacterArt.still(direction: DirectionWay, side: Int): ImageBitmap {
+    val clip = (this as? AtlasArt)?.idle
+    val source = if (clip == null) this else clip.source
+    val sheet = if (source == null) clip?.let { it.loadSheet(it.cellSizes.lastOrNull { size -> size >= side } ?: it.cellSize) } else null
+    val image = ImageBitmap(side, side)
+    val length = side.toFloat()
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(length, length)) {
+        if (clip != null && sheet != null) {
+            val cell = sheet.width / clip.frameCount
+            val index = clip.cellIndex(direction, 0)
+            val topLeft = IntOffset(index % clip.frameCount * cell, index / clip.frameCount * cell)
+            asKitDrawScope().drawImageRegion(sheet, IntRect(topLeft, IntSize(cell, cell)), Offset.Zero, size, clip.isMirrored(direction))
+        } else source?.draw(asKitDrawScope(), center, length, source.viewFor(direction), 0, CharacterAnimation.IDLE, 0f)
+    }
+    return image
 }
 
 /** The horizontal view of a diagonal. Other directions stay the same. */

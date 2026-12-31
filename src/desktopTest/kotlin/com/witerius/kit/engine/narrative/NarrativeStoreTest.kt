@@ -59,8 +59,8 @@ class NarrativeStoreTest {
             listOf(NarrativeLink(start.id, node.id), NarrativeLink(node.id, start.id, "b")), project.graph.tabs.first().links
         )
         assertEquals(tripod, project.catalog.characters.single())
-        val cardFolder = File(folder, "tabs/Story/cards/${node.id}")
-        assertEquals(setOf("card.json", "${node.id}_Встреча_en.json", "${node.id}_Встреча_ru.json"), cardFolder.list()!!.toSet())
+        val cardFolder = File(folder, "tabs/Story/cards/Встреча_${node.id}")
+        assertEquals(setOf("card.json", "Встреча_${node.id}_en.json", "Встреча_${node.id}_ru.json"), cardFolder.list()!!.toSet())
         assertTrue("Строительство" in File(folder, "graph.json").readText() && start.id !in File(folder, "graph.json").readText())
         assertTrue(folder.walk().none { it.name.endsWith(".tmp") })
     }
@@ -84,7 +84,7 @@ class NarrativeStoreTest {
         val node = assertNotNull(state.addCard(Offset(400f, 0f)))
         state.connect(story.start, null, node)
         state.deleteCard(node)
-        assertFalse(File(folder, "tabs/Story/cards/${node.id}").exists())
+        assertEquals(listOf("Start_${story.startId}"), File(folder, "tabs/Story/cards").list()!!.toList())
         assertTrue(assertNotNull(store.load()).graph.tabs.single().links.isEmpty())
 
         state.addTab("Other", "Start")
@@ -113,7 +113,7 @@ class NarrativeStoreTest {
     @Test
     fun damagedDataIsReportedAndLeftAsIs() {
         val state = open()
-        val path = "tabs/Story/cards/${state.board.startId}/card.json"
+        val path = "tabs/Story/cards/Start_${state.board.startId}/card.json"
         File(folder, path).writeText("{ \"title\": ")
         assertTrue(path in assertFailsWith<NarrativeFormatException> { store.load() }.message!!)
         assertEquals("{ \"title\": ", File(folder, path).readText())

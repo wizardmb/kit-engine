@@ -54,6 +54,9 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     /** How many cards had lost their files and are empty now. The user closes the message about it. */
     var recreated by mutableIntStateOf(project.recreated.size)
 
+    /** What the game draws with code. */
+    var arts by mutableStateOf(emptyList<NarrativeArt>())
+
     /** Small copies of the pictures by their paths. Null stands for a file that is missing or is not a picture. */
     private val pictures = mutableStateMapOf<String, ImageBitmap?>()
     private val requested = HashSet<String>()
@@ -123,11 +126,13 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         val lost = node.outgoing.map { it.link }.filterTo(HashSet()) { it.outcome != null && it.outcome !in outcomes }
         val saved = write {
             if (lost.isNotEmpty()) store.saveTab(board.toTab(without = lost))
-            store.saveCard(board.name, node.id, data, codes(), node.data.title)
+            store.saveCard(board.name, node.id, data, codes())
         }
         if (!saved) return false
+        val isRenamed = data.title != node.data.title
         board.update(node.id, data)
-        changed()
+        // The card is safe already. Places keep the name of its folder.
+        if (isRenamed) saveGraph() else changed()
         return true
     }
 
@@ -148,14 +153,13 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     fun addTab(name: String, startTitle: String): Boolean {
         val cardId = NarrativeStore.newId { id -> boards.any { it[id] != null } }
         val card = startCard(startTitle)
-        val tab = NarrativeTab(name, cardId, listOf(NarrativePlacement(cardId, 0, 0)))
+        val added = NarrativeBoard(NarrativeTab(name, cardId, listOf(NarrativePlacement(cardId, 0, 0))), mapOf(cardId to card), codes())
         val saved = write {
             store.saveCard(name, cardId, card, codes())
-            store.saveTab(tab)
+            store.saveTab(added.toTab())
             store.saveTabs(boards.map { it.name } + name)
         }
         if (!saved) return false
-        val added = NarrativeBoard(tab, mapOf(cardId to card), codes())
         boards = boards + added
         select(added)
         return true
@@ -268,10 +272,12 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         for (path in requests) pictures[path] = loadPicture(path)
     }
 
-    /** Reads the file anew. Returns null if it is missing or is not a picture. */
+    /** Reads the file or draws the art anew. Returns null if it is missing or is not a picture. */
     suspend fun loadPicture(path: String): ImageBitmap? = withContext(Dispatchers.Default) {
         try {
-            store.readPicture(path)?.decodeToImageBitmap()?.shrunk(PREVIEW_SIDE)
+            val artId = NarrativeArt.idOf(path)
+            if (artId != null) arts.find { it.id == artId }?.render()
+            else store.readPicture(path)?.decodeToImageBitmap()?.shrunk(PREVIEW_SIDE)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -309,7 +315,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                 if (!found.isOutdated) return@let found
                 val starts = found.graph.tabs.map { it.start }.filter { it in found.recreated }
                 NarrativeProject(
-                    found.graph, found.cards + starts.associateWith { found.cards.getValue(it).copy(title = strings.startTitle) },
+                    found.graph, found.cards + starts.associateWith { found.cards.getValue(it).let { card -> card.copy(title = card.title.ifBlank { strings.startTitle }) } },
                     found.catalog, found.languages, recreated = found.recreated, oldCards = found.oldCards
                 ).also(store::saveAll)
             } ?: run {
