@@ -23,6 +23,8 @@ data class NarrativeCardData(
     val separateStart: Boolean = false,
     /** For the authors, not for the player, so there is no translation. */
     val startCondition: String = "",
+    /** See [NarrativeCard.eventId]. */
+    val eventId: String = "",
     val speakerId: String = "",
     val outcomes: List<String> = emptyList(),
     val characters: List<String> = emptyList(),
@@ -48,7 +50,7 @@ data class NarrativeCardData(
         fun text(of: (NarrativeCardText) -> String?) = sources.firstNotNullOfOrNull { source -> of(source)?.takeIf { it.isNotBlank() } }.orEmpty()
         val dialogue = NarrativeDialogue(text { it.speakerName }, speakerId, text { it.speech })
         return NarrativeCard(
-            title, type, separateStart, startCondition, text { it.description },
+            title, type, separateStart, startCondition, eventId, text { it.description },
             dialogue.takeIf { it != NarrativeDialogue() },
             outcomes.map { id -> NarrativeOutcome(id, text { it.outcomes[id] }) },
             characters, items, locations
@@ -64,7 +66,7 @@ data class NarrativeCardData(
         )
         val others = texts.mapValues { [_, other] -> other.copy(outcomes = other.outcomes.filterKeys { it in ids }) } - code
         return NarrativeCardData(
-            card.title, card.type, card.separateStart, card.startCondition, card.dialogue?.speakerId.orEmpty(), ids,
+            card.title, card.type, card.separateStart, card.startCondition, card.eventId, card.dialogue?.speakerId.orEmpty(), ids,
             card.characters, card.items, card.locations, if (text == NarrativeCardText()) others else others + (code to text)
         )
     }

@@ -46,6 +46,9 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     /** In the current language. Texts without a translation are in another one. */
     var catalog by mutableStateOf(translatedCatalog())
         private set
+    /** Buttons of the editor of event ids. */
+    var eventParts by mutableStateOf(project.eventParts)
+        private set
     var mode by mutableStateOf<BoardMode>(BoardMode.Browse)
     /** The last write that failed. */
     var error by mutableStateOf<String?>(null)
@@ -232,8 +235,30 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
 
     /** Writes everything again after a failure. */
     fun saveAll() {
-        write { store.saveAll(NarrativeProject(NarrativeGraph(boards.map { it.toTab() }), boards.flatMap { it.cards }.associate { it.id to it.data }, catalogData, languages)) }
+        write { store.saveAll(NarrativeProject(NarrativeGraph(boards.map { it.toTab() }), boards.flatMap { it.cards }.associate { it.id to it.data }, catalogData, languages, eventParts)) }
     }
+
+    /** Returns false if there is such a part in the group or it could not be written. */
+    fun addEventPart(group: NarrativePartGroup, text: String): Boolean {
+        val part = NarrativeEventId.cleanPart(text.trim())
+        val parts = eventParts.of(group)
+        if (part.isEmpty() || parts.any { it.equals(part, ignoreCase = true) }) return false
+        return saveEventParts(eventParts.with(group, parts + part))
+    }
+
+    /** Ids that are already on cards keep the part. */
+    fun deleteEventPart(group: NarrativePartGroup, part: String): Boolean = saveEventParts(eventParts.with(group, eventParts.of(group) - part))
+
+    private fun saveEventParts(updated: NarrativeEventParts): Boolean {
+        if (!write { store.saveEventParts(updated) }) return false
+        eventParts = updated
+        return true
+    }
+
+    /** Other cards that wait for the same event, with the names of their tabs. */
+    fun cardsWithEvent(eventId: String, except: CardNode): List<Pair<String, NarrativeCardData>> =
+        if (eventId.isEmpty()) emptyList()
+        else boards.flatMap { board -> board.cards.filter { it !== except && it.data.eventId == eventId }.map { board.name to it.data } }
 
     /**
      * Adds the entry or replaces the one with the same id. Pictures the game cannot reach are copied to it,
@@ -355,7 +380,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                 val starts = found.graph.tabs.map { it.start }.filter { it in found.recreated }
                 NarrativeProject(
                     found.graph, found.cards + starts.associateWith { found.cards.getValue(it).let { card -> card.copy(title = card.title.ifBlank { strings.startTitle }) } },
-                    found.catalog, found.languages, recreated = found.recreated, oldCards = found.oldCards
+                    found.catalog, found.languages, found.eventParts, recreated = found.recreated, oldCards = found.oldCards
                 ).also(store::saveAll)
             } ?: run {
                 val id = NarrativeStore.newId()
@@ -370,7 +395,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                 project.catalog // The pictures are fine where they are.
             }
             return NarrativeEditorState(
-                store, NarrativeProject(project.graph, project.cards, catalog, project.languages, recreated = project.recreated), languageCode
+                store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, recreated = project.recreated), languageCode
             )
         }
     }

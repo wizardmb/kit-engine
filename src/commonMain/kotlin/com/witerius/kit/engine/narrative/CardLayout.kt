@@ -12,6 +12,8 @@ import kotlin.math.max
 internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, incoming: Int) {
 
     val conditionY: Float
+    val eventY: Float
+    val eventLines = lines(card.eventId, 2)
     val descriptionY: Float
     val descriptionLines = lines(card.description, 3)
     val dialogueY: Float
@@ -31,7 +33,9 @@ internal class CardLayout(card: NarrativeCard, outgoing: List<NarrativeLink>, in
     init {
         var y = HEADER + 24f
         conditionY = y
-        if (card.separateStart) y += LINE + 4f
+        if (card.startCondition.isNotBlank()) y += LINE + 4f
+        eventY = y
+        if (eventLines > 0) y += eventLines * LINE + 4f
         descriptionY = y
         if (descriptionLines > 0) y += descriptionLines * LINE + 6f
         dialogueY = y

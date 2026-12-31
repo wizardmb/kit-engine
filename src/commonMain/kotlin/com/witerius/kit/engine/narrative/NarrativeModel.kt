@@ -15,9 +15,12 @@ enum class NarrativeCardType {
 data class NarrativeCard(
     val title: String = "",
     val type: NarrativeCardType = NarrativeCardType.DIALOGUE,
-    /** Starts a chain of its own when [startCondition] comes true. The main start is [NarrativeTab.start]. */
+    /** Starts a chain of its own when its event happens. The main start is [NarrativeTab.start]. */
     val separateStart: Boolean = false,
+    /** What has to happen for the card to start, in the words of the author. */
     val startCondition: String = "",
+    /** The same for the code of the game, see [NarrativeEventId]. Several cards may wait for one event. */
+    val eventId: String = "",
     val description: String = "",
     val dialogue: NarrativeDialogue? = null,
     val outcomes: List<NarrativeOutcome> = emptyList(),

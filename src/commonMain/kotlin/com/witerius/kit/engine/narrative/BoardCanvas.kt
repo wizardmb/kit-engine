@@ -287,7 +287,8 @@ private class CardPainter(
             val name = if (node.id == board.startId) strings.mainStart else strings.separateStart
             text(node, "start", name, Offset(left + 64f, CardLayout.HEADER + 5f), START, width = CONTENT - 64f)
         }
-        if (card.separateStart) text(node, "condition", card.startCondition, Offset(left, layout.conditionY), START)
+        text(node, "condition", card.startCondition, Offset(left, layout.conditionY), START)
+        if (layout.eventLines > 0) text(node, "event", card.eventId, Offset(left, layout.eventY), EVENT, layout.eventLines)
         if (layout.descriptionLines > 0) {
             text(node, "description", card.description.trim(), Offset(left, layout.descriptionY), BODY.orFaded(own.description), layout.descriptionLines)
         }
@@ -363,5 +364,6 @@ private class CardPainter(
         val SPEECH = BODY.copy(fontStyle = FontStyle.Italic, color = Color(0xFFBBD4FF))
         val SMALL = TextStyle(EditorColors.muted, 11.sp)
         val START = TextStyle(EditorColors.start, 11.sp)
+        val EVENT = TextStyle(EditorColors.accent, 11.sp)
     }
 }

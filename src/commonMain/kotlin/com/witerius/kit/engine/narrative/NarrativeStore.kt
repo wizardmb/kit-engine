@@ -43,6 +43,7 @@ class NarrativeProject(
     val catalog: NarrativeCatalogData,
     /** Never empty. */
     val languages: List<NarrativeLanguage>,
+    val eventParts: NarrativeEventParts = NarrativeEventParts(),
     /** Something was missing or is in an old format, so everything should be saved again. */
     val isOutdated: Boolean = false,
     /** Cards whose files are gone. They are empty now. */
@@ -59,6 +60,7 @@ class NarrativeProject(
  * - `tabs/<name>/cards/<title>_<id>/<title>_<id>_<language>.json`: texts of the card in one language
  * - `languages.json`: languages of the game
  * - `catalog.json`: characters, items and locations with paths of their pictures
+ * - `events.json`: parts to build event ids from
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
 class NarrativeStore(private val files: NarrativeFiles) {
@@ -127,7 +129,8 @@ class NarrativeStore(private val files: NarrativeFiles) {
             val catalog = catalog()
             if (saved == null) isOutdated = true
             return NarrativeProject(
-                NarrativeGraph(whole), cards, catalog, saved ?: foundLanguages(hasOldGraph), isOutdated, recreated, oldCards
+                NarrativeGraph(whole), cards, catalog, saved ?: foundLanguages(hasOldGraph),
+                read(EVENTS, NarrativeEventParts.serializer()) ?: NarrativeEventParts(), isOutdated, recreated, oldCards
             )
         }
 
@@ -328,6 +331,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         }
         saveCatalog(project.catalog)
         saveLanguages(project.languages)
+        saveEventParts(project.eventParts)
         saveTabs(project.graph.tabs.map { it.name })
         for (id in project.oldCards) files.delete("cards/$id")
     }
@@ -360,6 +364,8 @@ class NarrativeStore(private val files: NarrativeFiles) {
     }
 
     fun saveCatalog(catalog: NarrativeCatalogData) = write(CATALOG, NarrativeCatalogData.serializer(), catalog)
+
+    fun saveEventParts(parts: NarrativeEventParts) = write(EVENTS, NarrativeEventParts.serializer(), parts)
 
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
@@ -430,6 +436,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         val type: NarrativeCardType = NarrativeCardType.DIALOGUE,
         val separateStart: Boolean = false,
         val startCondition: String = "",
+        val eventId: String = "",
         val speakerId: String = "",
         val outcomes: List<String> = emptyList(),
         val characters: List<String> = emptyList(),
@@ -439,12 +446,12 @@ class NarrativeStore(private val files: NarrativeFiles) {
         val languages: List<String> = emptyList()
     ) {
         constructor(card: NarrativeCardData, languages: List<String>) : this(
-            card.title, card.type, card.separateStart, card.startCondition, card.speakerId, card.outcomes,
+            card.title, card.type, card.separateStart, card.startCondition, card.eventId, card.speakerId, card.outcomes,
             card.characters, card.items, card.locations, languages
         )
 
         fun toData(texts: Map<String, NarrativeCardText>) = NarrativeCardData(
-            title, type, separateStart, startCondition, speakerId, outcomes, characters, items, locations,
+            title, type, separateStart, startCondition, eventId, speakerId, outcomes, characters, items, locations,
             texts.mapValues { [_, text] -> text.copy(outcomes = text.outcomes.filter { it.key in outcomes && it.value.isNotBlank() }) }
                 .filterValues { it != NarrativeCardText() }
         )
@@ -454,6 +461,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val GRAPH = "graph.json"
         private const val TABS = "tabs"
         private const val CARD = "card.json"
+        private const val EVENTS = "events.json"
         private const val CATALOG = "catalog.json"
         private const val LANGUAGES = "languages.json"
         /** From a card to the one created next to it. */

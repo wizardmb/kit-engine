@@ -44,8 +44,8 @@ class NarrativeArt private constructor(private val image: suspend () -> ImageBit
     /** What the narrative keeps as a picture. */
     val picture: String get() = PREFIX + id
 
-    /** One at a time, because arts often share paths and other tools they draw with. */
-    internal suspend fun render(): ImageBitmap = rendering.withLock { image() }
+    /** The picture without empty margins. One at a time, because arts often share paths and other tools they draw with. */
+    suspend fun render(): ImageBitmap = rendering.withLock { image() }
 
     companion object {
         // No file on Windows can have a colon in its name.

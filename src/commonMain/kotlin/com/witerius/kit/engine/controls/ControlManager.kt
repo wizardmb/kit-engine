@@ -52,7 +52,7 @@ class ControlManager(
         world.camera.stopFollowing()
     }
 
-    private fun stopMovement() {
+    internal fun stopMovement() {
         if (wasMoving) {
             onStop()
             wasMoving = false

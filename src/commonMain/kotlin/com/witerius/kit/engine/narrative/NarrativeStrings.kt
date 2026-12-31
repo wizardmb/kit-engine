@@ -38,7 +38,22 @@ class NarrativeStrings(
     val event: String = "Event",
     val mainStart: String = "Main start",
     val separateStart: String = "Separate starting point",
-    val startCondition: String = "Condition that starts the chain",
+    val startCondition: String = "Condition that starts the event (for the developer)",
+    val eventId: String = "Event id",
+    val eventIdEmpty: String = "Click the parts below to build the id",
+    val copy: String = "Copy",
+    val clear: String = "Clear",
+    val editParts: String = "Edit the buttons",
+    val done: String = "Done",
+    val newPart: String = "New button",
+    val partRule: String = "A colon cannot be entered, it separates the parts. Spaces become dashes. Click a button to delete it, the ids on cards do not change.",
+    val fromCatalog: String = "From the lists",
+    val sameEvent: (String) -> String = { "Also starts: $it" },
+    val partKind: String = "Type",
+    val partWho: String = "Who",
+    val partWhat: String = "Does what",
+    val partTarget: String = "With what",
+    val partResult: String = "Result",
     val description: String = "Description",
     val speakerName: String = "Character name",
     val speakerId: String = "Character id",
@@ -86,6 +101,14 @@ class NarrativeStrings(
     fun pictureType(type: NarrativePictureType): String = when (type) {
         NarrativePictureType.SPRITE -> sprite
         NarrativePictureType.SCREENSHOT -> screenshot
+    }
+
+    fun partGroup(group: NarrativePartGroup): String = when (group) {
+        NarrativePartGroup.KIND -> partKind
+        NarrativePartGroup.WHO -> partWho
+        NarrativePartGroup.WHAT -> partWhat
+        NarrativePartGroup.TARGET -> partTarget
+        NarrativePartGroup.RESULT -> partResult
     }
 
     fun type(type: NarrativeCardType): String = when (type) {
@@ -137,7 +160,22 @@ class NarrativeStrings(
             event = "Событие",
             mainStart = "Основной старт",
             separateStart = "Обособленная точка старта",
-            startCondition = "Условие, которое запускает цепочку",
+            startCondition = "Условие, которое запускает событие (для разработчика)",
+            eventId = "Id события",
+            eventIdEmpty = "Соберите id из кнопок ниже",
+            copy = "Скопировать",
+            clear = "Очистить",
+            editParts = "Изменить кнопки",
+            done = "Готово",
+            newPart = "Новая кнопка",
+            partRule = "Двоеточие ввести нельзя, оно разделяет части. Пробел станет дефисом. Нажмите на кнопку, чтобы удалить её, id в карточках не изменятся.",
+            fromCatalog = "Из списков",
+            sameEvent = { "Также запускает: $it" },
+            partKind = "Вид",
+            partWho = "Кто",
+            partWhat = "Что делает",
+            partTarget = "С чем",
+            partResult = "Итог",
             description = "Описание",
             speakerName = "Имя персонажа",
             speakerId = "Id персонажа",

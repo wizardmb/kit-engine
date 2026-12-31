@@ -195,7 +195,10 @@ It is a tool for debug builds. The data stays in the game project:
 NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack = ::returnToMenu)
 ```
 
-- Any number of tabs. Each one has its own start card, and any other card can be a separate starting point with a condition.
+- Any number of tabs. Each one has its own start card, and any other card can be a separate starting point.
+- Every card has a condition, which tells the developer in words what starts it, and an event id for the code, such as `action:npc-unical:find:artifact:need-react`.
+  The id is built from buttons and from ids of characters, items and locations. The parts are joined with colons, so a part cannot contain one.
+  The set of buttons is yours to change. Ids that are already on cards do not change with it. Several cards may have the same id, and the editor shows them.
 - A card is a dialogue, an action or an event. It holds a description, a line of a character, answers, characters, items and locations.
 - A link starts from the plus of a card or of one of its answers, so every answer can lead to its own cards.
 - Every tab and every card has a folder of its own:
@@ -204,6 +207,7 @@ NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack 
 graph.json                          names of the tabs
 catalog.json                        characters, items and locations
 languages.json                      languages of the game
+events.json                         buttons for event ids
 tabs/<tab name>/tab.json            places of the cards and links
 tabs/<tab name>/cards/<title>_<id>/
     card.json                       everything common to all languages
@@ -252,6 +256,21 @@ NarrativeEditor(
     )
 )
 ```
+
+[NarrativeRunner](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) plays the cards in the game:
+
+```kotlin
+val project = NarrativeStore(files).load()!!
+val runner = NarrativeRunner(project, savedSteps) { step -> save(step) }
+
+runner.emit("event:player:meet:npc-unical_sharokid")
+runner.current?.data?.inLanguage("en")  // show it, then runner.choose(outcomeId)
+runner.tasks                            // what the player has to do
+```
+
+- An event opens starts with its id that are not passed yet, and cards with its id that a passed card leads to. A linked card without an event id opens at once.
+- A linked card of the type "action" is a task until its event happens.
+- The saved steps are enough to restore everything. In BaseGameField, override `isPaused` to stop the world behind a dialogue and `onKey` for its keys.
 
 ### Your own game field
 
@@ -553,7 +572,10 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack = ::returnToMenu)
 ```
 
-- Вкладок сколько угодно. У каждой своя стартовая карточка, а любую другую можно сделать обособленной точкой старта с условием.
+- Вкладок сколько угодно. У каждой своя стартовая карточка, а любую другую можно сделать обособленной точкой старта.
+- У каждой карточки есть условие, то есть описание для разработчика, что её запускает, и id события для кода, например `action:npc-unical:find:artifact:need-react`.
+  Id собирается из кнопок и из id персонажей, предметов и локаций. Части соединяет двоеточие, поэтому внутри части его быть не может.
+  Набор кнопок можно менять, уже собранные id от этого не меняются. Один id может стоять у нескольких карточек, редактор их покажет.
 - Карточка — это диалог, действие или событие. В ней есть описание, реплика персонажа, ответы, персонажи, предметы и локации.
 - Связь начинается от плюса карточки или её ответа, поэтому каждый ответ может вести к своим карточкам.
 - У каждой вкладки и каждой карточки свой каталог:
@@ -562,6 +584,7 @@ NarrativeEditor(File("src/commonMain/composeResources/files/narrative"), onBack 
 graph.json                              названия вкладок
 catalog.json                            персонажи, предметы и локации
 languages.json                          языки локализации игры
+events.json                             кнопки для id событий
 tabs/<название вкладки>/tab.json        места карточек и связи
 tabs/<название вкладки>/cards/<название>_<id>/
     card.json                           всё общее для всех языков
@@ -610,6 +633,21 @@ NarrativeEditor(
     )
 )
 ```
+
+[NarrativeRunner](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) проходит карточки в игре:
+
+```kotlin
+val project = NarrativeStore(files).load()!!
+val runner = NarrativeRunner(project, savedSteps) { step -> save(step) }
+
+runner.emit("event:player:meet:npc-unical_sharokid")
+runner.current?.data?.inLanguage("en")  // show it, then runner.choose(outcomeId)
+runner.tasks                            // what the player has to do
+```
+
+- Событие открывает ещё не пройденные старты с таким id и карточки с таким id, к которым ведёт пройденная. Карточка по связи без id события открывается сразу.
+- Карточка типа «Действие», к которой пришли по связи, считается заданием, пока не случится её событие.
+- Чтобы всё восстановить, достаточно сохранённых шагов. В BaseGameField `isPaused` останавливает мир на время диалога, а `onKey` получает клавиши для него.
 
 ### Своё игровое поле
 

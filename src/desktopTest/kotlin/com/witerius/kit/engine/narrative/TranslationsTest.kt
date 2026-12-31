@@ -86,8 +86,8 @@ class TranslationsTest {
         write("cards/b/card.json", """{"title": "Meeting"}""")
         write("catalog.json", """{"items": [{"id": "key", "name": "Ключ", "icon": "icons/item-key.png"}]}""")
         val expected = NarrativeCard(
-            "Старт", NarrativeCardType.EVENT, true, "Есть ключ", "Начало", NarrativeDialogue("Треног", "TRIPOD", "Стой!"),
-            listOf(NarrativeOutcome("x", "Бежать")), items = listOf("key")
+            "Старт", NarrativeCardType.EVENT, true, "Есть ключ", description = "Начало", dialogue = NarrativeDialogue("Треног", "TRIPOD", "Стой!"),
+            outcomes = listOf(NarrativeOutcome("x", "Бежать")), items = listOf("key")
         )
         // Reading alone changes nothing.
         assertEquals(expected, assertNotNull(store.load()).cards.getValue("a").inLanguage("ru"))

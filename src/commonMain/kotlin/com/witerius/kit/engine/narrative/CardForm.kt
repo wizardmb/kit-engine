@@ -41,7 +41,7 @@ internal fun CardForm(
 ) {
     var draft by remember(node) { mutableStateOf(node.data) }
     var language by remember(node) { mutableStateOf(state.language.code) }
-    /** The open list of entries. The speaker is picked from the same list as the characters. */
+    /** The open list of entries. The speaker and parts of the event id are picked from the same lists. */
     var picker by remember(node) { mutableStateOf<Picker?>(null) }
     val card = draft.inLanguage(language)
     val speech = card.dialogue ?: NarrativeDialogue()
@@ -73,9 +73,11 @@ internal fun CardForm(
                     )
                     if (node.id == state.board.startId) Label(strings.mainStart, color = EditorColors.start)
                     else Toggle(strings.separateStart, draft.separateStart) { draft = draft.copy(separateStart = it) }
-                    if (draft.separateStart) {
-                        InputField(strings.startCondition, draft.startCondition, { draft = draft.copy(startCondition = it) }, lines = 2)
-                    }
+                    InputField(strings.startCondition, draft.startCondition, { draft = draft.copy(startCondition = it) }, lines = 2)
+                    EventIdEditor(
+                        state, node, draft.eventId, strings, { draft = draft.copy(eventId = it) },
+                        onPickEntry = { picker = Picker(it, PickerGoal.EVENT_PART) }
+                    )
                     // Fields of another language must not take over the cursor and the undo history.
                     key(language) {
                         InputField(
@@ -95,7 +97,7 @@ internal fun CardForm(
                                     { onSpeech(speech.copy(speakerId = it)) }, onPick, Modifier.weight(1f)
                                 )
                             }
-                            TextButton(strings.pickSpeaker, { picker = Picker(NarrativeKind.CHARACTER, isSpeaker = true) })
+                            TextButton(strings.pickSpeaker, { picker = Picker(NarrativeKind.CHARACTER, PickerGoal.SPEAKER) })
                             InputField(
                                 strings.speech, speech.text, { onSpeech(speech.copy(text = it)) }, lines = 3,
                                 placeholder = hint.dialogue?.text.orEmpty()
@@ -122,15 +124,21 @@ internal fun CardForm(
             val kind = open.kind
             CatalogDialog(
                 state, kind, language, strings, pickPicture,
-                selected = if (open.isSpeaker) listOf(draft.speakerId) else draft.references(kind),
+                selected = when (open.goal) {
+                    PickerGoal.REFERENCES -> draft.references(kind)
+                    PickerGoal.SPEAKER -> listOf(draft.speakerId)
+                    PickerGoal.EVENT_PART -> NarrativeEventId.parts(draft.eventId)
+                },
                 onToggle = { entry ->
-                    if (open.isSpeaker) {
-                        draft = draft.withSpeaker(entry)
-                        picker = null
-                    } else {
-                        val ids = draft.references(kind)
-                        draft = draft.withReferences(kind, if (entry.id in ids) ids - entry.id else ids + entry.id)
+                    when (open.goal) {
+                        PickerGoal.REFERENCES -> {
+                            val ids = draft.references(kind)
+                            draft = draft.withReferences(kind, if (entry.id in ids) ids - entry.id else ids + entry.id)
+                        }
+                        PickerGoal.SPEAKER -> draft = draft.withSpeaker(entry)
+                        PickerGoal.EVENT_PART -> draft = draft.copy(eventId = NarrativeEventId.of(NarrativeEventId.parts(draft.eventId) + entry.id))
                     }
+                    if (open.goal != PickerGoal.REFERENCES) picker = null
                 },
                 onDeleted = { id -> draft = draft.withReferences(kind, draft.references(kind) - id) },
                 onClose = { picker = null }
@@ -147,7 +155,9 @@ internal fun NarrativeCardData.withSpeaker(entry: NarrativeEntryData): Narrative
         data.with(code, card.copy(dialogue = speech.copy(speakerName = entry.texts[code]?.name.orEmpty())))
     }
 
-private class Picker(val kind: NarrativeKind, val isSpeaker: Boolean = false)
+private enum class PickerGoal { REFERENCES, SPEAKER, EVENT_PART }
+
+private class Picker(val kind: NarrativeKind, val goal: PickerGoal = PickerGoal.REFERENCES)
 
 @Composable
 private fun Toggle(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {

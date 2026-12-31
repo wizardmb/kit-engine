@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -87,6 +88,12 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     /** Holds character graphics. To change the memory limit, set limitBytes before the field opens. */
     protected open val spriteCache: SpriteCache get() = SpriteCache.shared
 
+    /** While true, the world and the controls stand still, for example behind a dialogue. Must be backed by Compose state. */
+    protected open val isPaused: Boolean get() = false
+
+    /** Keys of the game itself. Called before the keys of the engine, returns true if the key is taken. */
+    protected open fun onKey(event: KeyEvent): Boolean = false
+
     /** UI on top of the field. */
     @Composable
     protected open fun BoxScope.Hud() {
@@ -103,7 +110,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     .fillMaxSize()
                     .focusRequester(focusRequester)
                     .onFocusChanged { if (!it.hasFocus) input.clear() }
-                    .onPreviewKeyEvent { handleGameKeyEvent(it, input, controls) { currentOnBack() } }
+                    .onPreviewKeyEvent { onKey(it) || handleGameKeyEvent(it, input, controls) { currentOnBack() } }
                     .pointerInput(Unit) { handleGamePointerInput(world, cellSize.toPx()) }
                     .focusable()
             ) {
@@ -113,8 +120,12 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
         }
 
         GameLoop(monitor) { deltaTime ->
-            controls.update(deltaTime)
-            update(deltaTime)
+            if (isPaused) {
+                controls.stopMovement()
+            } else {
+                controls.update(deltaTime)
+                update(deltaTime)
+            }
             world.camera.update(deltaTime)
         }
 
