@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.decodeToImageBitmap
+import com.witerius.kit.engine.world.WorldSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -35,7 +36,9 @@ internal enum class TabNameCheck { FREE, INVALID, TAKEN }
  * The opened narrative. Every change goes to disk at once, so there is nothing to lose on exit.
  * The files are written in such an order that a failure in between leaves them readable.
  */
-internal class NarrativeEditorState(private val store: NarrativeStore, project: NarrativeProject, languageCode: String) {
+internal class NarrativeEditorState(
+    private val store: NarrativeStore, project: NarrativeProject, languageCode: String, world: WorldSettings? = null
+) {
 
     /** Languages the game is translated to, at least one. They have nothing to do with the language of the editor. */
     var languages by mutableStateOf(project.languages)
@@ -60,6 +63,9 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         private set
     var relations by mutableStateOf(project.relations)
         private set
+    /** Null until the author changes the world of the game. */
+    var world by mutableStateOf(world)
+        private set
     var mode by mutableStateOf<BoardMode>(BoardMode.Browse)
     /** What [paste] adds to the board. */
     var copied by mutableStateOf<CopiedCards?>(null)
@@ -81,6 +87,9 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
 
     /** What the game draws with code. */
     var arts by mutableStateOf(emptyList<NarrativeArt>())
+
+    /** Null if the game does not let the author set up its world. */
+    var worldTools by mutableStateOf<WorldTools?>(null)
 
     /** What the game tells about its characters. */
     var gameEvents by mutableStateOf(emptyList<NarrativeGameEvent>())
@@ -340,7 +349,10 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
 
     /** Writes everything again after a failure. */
     fun saveAll() {
-        write { store.saveAll(NarrativeProject(NarrativeGraph(boards.map { it.toTab() }), boards.flatMap { it.cards }.associate { it.id to it.data }, catalogData, languages, eventParts, relations)) }
+        write {
+            store.saveAll(NarrativeProject(NarrativeGraph(boards.map { it.toTab() }), boards.flatMap { it.cards }.associate { it.id to it.data }, catalogData, languages, eventParts, relations))
+            world?.let(store::saveWorld)
+        }
     }
 
     /** Returns false if there is such a part in the group or it could not be written. */
@@ -387,6 +399,12 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         }
         changed()
         return saved
+    }
+
+    fun saveWorld(updated: WorldSettings): Boolean {
+        if (!write { store.saveWorld(updated) }) return false
+        world = updated
+        return true
     }
 
     /** Other cards that wait for the same event, with the names of their tabs. */
@@ -537,7 +555,8 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                 project.catalog // The pictures are fine where they are.
             }
             return NarrativeEditorState(
-                store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, project.relations, recreated = project.recreated), languageCode
+                store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, project.relations, recreated = project.recreated), languageCode,
+                store.loadWorld()
             )
         }
     }

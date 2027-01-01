@@ -65,6 +65,7 @@ private sealed interface Popup {
     class DeleteLanguage(val language: NarrativeLanguage) : Popup
     data object LastLanguage : Popup
     data object Settings : Popup
+    data object Planet : Popup
 }
 
 /** Stays collapsed when the editor is opened again, until the program is closed. */
@@ -85,6 +86,7 @@ private val TOAST_TIME = 4.seconds
  * [pickPicture] asks the user for a picture and returns its path, or null if they changed their mind.
  * [arts] are pictures that the game draws with code. They can be chosen instead of files.
  * [events] are what the game tells about its characters. The author picks an id of an event from them.
+ * With [world] the author can also set up biomes and the map of the planet.
  */
 @Composable
 fun NarrativeEditor(
@@ -93,7 +95,8 @@ fun NarrativeEditor(
     onBack: () -> Unit,
     language: String = "en",
     arts: List<NarrativeArt> = emptyList(),
-    events: List<NarrativeGameEvent> = emptyList()
+    events: List<NarrativeGameEvent> = emptyList(),
+    world: WorldTools? = null
 ) {
     val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
@@ -123,6 +126,7 @@ fun NarrativeEditor(
                 SideEffect {
                     current.state.arts = arts
                     current.state.gameEvents = events
+                    current.state.worldTools = world
                 }
                 Editor(current.state, strings, pickPicture, onBack)
             }
@@ -213,7 +217,8 @@ private fun Editor(
                 state.deleteLanguage(open.language)
             }
             Popup.LastLanguage -> MessageDialog(strings.lastLanguage, strings, close)
-            Popup.Settings -> SettingsPanel(state, strings, close)
+            Popup.Settings -> SettingsPanel(state, strings, onPlanet = { popup = Popup.Planet }, close)
+            Popup.Planet -> state.worldTools?.let { PlanetEditor(state, it, strings, close) }
         }
     }
 }

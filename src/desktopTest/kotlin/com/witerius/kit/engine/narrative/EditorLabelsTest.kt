@@ -6,6 +6,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -18,6 +19,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import com.witerius.kit.engine.world.BiomeGroup
+import com.witerius.kit.engine.world.PlanetMap
+import com.witerius.kit.engine.world.WorldBiome
+import com.witerius.kit.engine.world.WorldSettings
+import com.witerius.kit.engine.world.WorldView
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.CoroutineContext
@@ -25,6 +31,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
@@ -36,6 +43,7 @@ class EditorLabelsTest {
     private val store = NarrativeStore(NarrativeFolder(folder))
     private val strings = NarrativeStrings.of("ru")
     private var gameEvents = emptyList<NarrativeGameEvent>()
+    private var worldTools: WorldTools? = null
     private var time = 0L
     private var scene: ImageComposeScene? = null
 
@@ -64,7 +72,7 @@ class EditorLabelsTest {
     }
 
     private fun show() {
-        scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) { NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents) }
+        scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) { NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools) }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
     }
@@ -188,6 +196,99 @@ class EditorLabelsTest {
         assertFalse(strings.requirements in labels() || strings.effect in labels())
         click(strings.save)
         assertEquals(card, store.load()!!.cards.values.single())
+    }
+
+    private val twoBiomes = WorldSettings(
+        biomes = listOf(
+            WorldBiome("field", mapOf("ru" to "Поле"), mapOf("GRASS" to 80, "SAND" to 20), mapOf("TREE" to 60, "STONE" to 40)),
+            WorldBiome("desert", mapOf("ru" to "Пустыня"), mapOf("SAND" to 100))
+        ),
+        map = PlanetMap.of(3) { x, _ -> if (x == 0) "desert" else "field" }
+    )
+
+    private fun openWorldPage() {
+        worldTools = WorldTools(twoBiomes, listOf(
+            WorldPart("GRASS", BiomeGroup.GROUND, "Трава") { ImageBitmap(8, 8) }, WorldPart("SAND", BiomeGroup.GROUND, "Песок") { ImageBitmap(8, 8) },
+            WorldPart("TREE", BiomeGroup.NATURE, "Дерево") { ImageBitmap(8, 8) }, WorldPart("STONE", BiomeGroup.NATURE, "Камень") { ImageBitmap(8, 8) }
+        )) { _, _, _, size, _ -> ImageBitmap(size.width, size.height) }
+        open(tabs = 1)
+        click(strings.settings)
+        click(strings.world)
+    }
+
+    private fun described(label: String): SemanticsNode {
+        frames()
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        return scene!!.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }
+            .first { label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+    }
+
+    @Test
+    fun worldIsSetUp() {
+        open(tabs = 1)
+        click(strings.settings)
+        assertFalse(strings.world in labels(), "the game does not let the author set up its world")
+        scene!!.close()
+
+        openWorldPage()
+        assertEquals(null, store.loadWorld(), "nothing is written until Save")
+        click(strings.viewTopDown)
+        described("Дерево").config[SemanticsActions.SetProgress].action!!(25f)
+        click(strings.save)
+        val saved = store.loadWorld()!!
+        assertEquals(WorldView.TOP_DOWN, saved.view)
+        assertEquals(mapOf("TREE" to 25, "STONE" to 75), saved.biome("field")!!.nature)
+
+        click(strings.settings)
+        click(strings.world)
+        click(strings.resetBiome)
+        click(strings.save)
+        assertEquals(twoBiomes.biomes, store.loadWorld()!!.biomes)
+    }
+
+    @Test
+    fun deletedBiomeIsReplacedOnTheMap() {
+        openWorldPage()
+        click("Пустыня")
+        click(strings.deleteBiome)
+        assertTrue(strings.replaceBiome("Пустыня", 3) in labels())
+        // The chip of the page has the same text, and the one of the dialog comes later.
+        click("Поле")
+        click(strings.save)
+        val saved = store.loadWorld()!!
+        assertEquals(listOf("field"), saved.biomes.map { it.id })
+        assertEquals(9, saved.map.count("field"))
+
+        click(strings.settings)
+        click(strings.world)
+        assertFalse(strings.deleteBiome in labels(), "the last biome stays")
+        click(strings.standardBiomes)
+        click(strings.save)
+        assertEquals(setOf("field", "desert"), store.loadWorld()!!.biomes.map { it.id }.toSet())
+    }
+
+    @Test
+    fun planetIsPainted() {
+        openWorldPage()
+        click(strings.openPlanet)
+        assertTrue(strings.planet in labels())
+        click("5×5")
+        click("Пустыня (5)".takeIf { it in labels() } ?: labels().keys.first { it.startsWith("Пустыня") })
+        val map = described(strings.planet)
+        click(map.positionInWindow + Offset(map.size.width * .9f, map.size.height * .9f))
+        click("3×3")
+        click("5×5")
+        click(strings.save)
+        val saved = store.loadWorld()!!.map
+        assertEquals(5, saved.size)
+        assertEquals("desert", saved.areas[4][4], "what was cut off comes back")
+        assertEquals("field", saved.areas[2][2])
+    }
+
+    @Test
+    fun brokenWorldIsNotOverwritten() {
+        store.saveWorld(twoBiomes.copy(map = PlanetMap.of(3) { _, _ -> "sea" }))
+        assertFailsWith<NarrativeFormatException> { store.loadWorld() }
     }
 
     /** One click on the check box makes both cards, and what was on the start goes to the first of them. */

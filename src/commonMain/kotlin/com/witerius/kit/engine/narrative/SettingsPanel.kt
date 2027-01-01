@@ -26,29 +26,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.witerius.kit.engine.world.WorldBiome
 
 /** What can be set up. Each one is an item of the menu on the left. */
-private enum class SettingsPage { RELATIONS }
+private enum class SettingsPage { RELATIONS, WORLD }
 
 /** Settings of the narrative. Nothing changes until Save. */
 @Composable
-internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeStrings, onClose: () -> Unit) {
+internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeStrings, onPlanet: () -> Unit, onClose: () -> Unit) {
     var page by remember { mutableStateOf(SettingsPage.RELATIONS) }
     var relations by remember { mutableStateOf(state.relations) }
     var language by remember { mutableStateOf(state.language) }
+    val tools = state.worldTools
+    val savedWorld = state.world ?: tools?.standard
+    var world by remember { mutableStateOf(savedWorld) }
+    var biomeId by remember { mutableStateOf(savedWorld?.biomes?.first()?.id.orEmpty()) }
+    var deleting by remember { mutableStateOf<WorldBiome?>(null) }
+    val isValid = relations.parameters.all { it.isValid }
+    fun save(): Boolean = state.saveRelations(relations) && (world == savedWorld || world?.let(state::saveWorld) != false)
+
     val shape = RoundedCornerShape(14.dp)
-    Modal({ if (relations == state.relations) onClose() }) {
+    Modal({ if (relations == state.relations && world == savedWorld) onClose() }, refocus = deleting == null) {
         Row(
-            Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 1120.dp).fillMaxWidth().heightIn(max = 660.dp).fillMaxHeight()
+            Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 1120.dp).fillMaxWidth().heightIn(max = 860.dp).fillMaxHeight()
                 .clip(shape).background(EditorColors.panel).border(1.dp, EditorColors.line, shape)
         ) {
             Column(Modifier.width(240.dp).fillMaxHeight().background(EditorColors.board).padding(12.dp), Arrangement.spacedBy(6.dp)) {
                 Label(strings.settings, Modifier.padding(start = 8.dp, bottom = 8.dp), size = 17, bold = true)
-                for (option in SettingsPage.entries) {
+                for (option in SettingsPage.entries) if (option != SettingsPage.WORLD || tools != null) {
                     val isSelected = option == page
                     Label(
                         when (option) {
                             SettingsPage.RELATIONS -> strings.relations
+                            SettingsPage.WORLD -> strings.world
                         },
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (isSelected) EditorColors.accent else Color.Transparent)
                             .clickable { page = option }.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -65,6 +75,12 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(16.dp)) {
                         when (page) {
                             SettingsPage.RELATIONS -> RelationsPage(state, language, relations, strings) { relations = it }
+                            SettingsPage.WORLD -> if (tools != null) world?.let { current ->
+                                WorldPage(
+                                    tools, current, language, state.codes(language.code), strings, biomeId, { biomeId = it }, { deleting = it },
+                                    onPlanet = { if (isValid && save()) onPlanet() }
+                                ) { world = it }
+                            }
                         }
                     }
                 }
@@ -74,13 +90,34 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                     Arrangement.spacedBy(10.dp)
                 ) {
                     TextButton(
-                        strings.save, { if (state.saveRelations(relations)) onClose() }, primary = true, enabled = relations.parameters.all { it.isValid }
+                        strings.save, { if (save()) onClose() }, primary = true, enabled = isValid
                     )
                     TextButton(strings.cancel, onClose)
                 }
             }
         }
     }
+    val current = world
+    deleting?.let { biome -> if (current != null && tools != null) {
+        fun delete(replacement: String) {
+            world = current.without(biome.id, replacement)
+            biomeId = replacement
+            deleting = null
+        }
+        val others = current.biomes - biome
+        val areas = current.map.count(biome.id)
+        val codes = state.codes(language.code)
+        if (areas == 0) ConfirmDialog(strings.confirmDeleteBiome(biome.name(codes)), strings, { deleting = null }) { delete(others.first().id) }
+        else Modal({ deleting = null }) {
+            Window {
+                Label(strings.replaceBiome(biome.name(codes), areas))
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                    for (other in others) Chip({ BiomeThumbnail(tools, other, 28.dp) }, other.name(codes), false, Modifier.fillMaxWidth()) { delete(other.id) }
+                }
+                TextButton(strings.cancel, { deleting = null })
+            }
+        }
+    } }
 }
 
 @Composable
@@ -121,24 +158,27 @@ private fun RelationsPage(
     if (lost.isNotEmpty()) {
         Label(strings.relationsLost(lost.joinToString { [relation, count] -> "${state.relationName(relation.id)} ($count)" }), color = EditorColors.danger, size = 12)
     }
-    NewRelation(parameters, language, strings) { change(parameters + it) }
+    NewEntry(strings.newRelation, null, parameters.map { it.id }, language, strings) { id, names -> change(parameters + NarrativeRelation(id, names = names)) }
 }
 
-private fun Map<String, String>.with(language: NarrativeLanguage, name: String) =
+internal fun Map<String, String>.with(language: NarrativeLanguage, name: String) =
     if (name.isBlank()) this - language.code else this + (language.code to name)
 
+/** Names and the id of something new. */
 @Composable
-private fun NewRelation(
-    taken: List<NarrativeRelation>, language: NarrativeLanguage, strings: NarrativeStrings, onAdd: (NarrativeRelation) -> Unit
+internal fun NewEntry(
+    title: String, hint: String?, taken: List<String>, language: NarrativeLanguage, strings: NarrativeStrings,
+    onAdd: (id: String, names: Map<String, String>) -> Unit
 ) {
-    /** By codes of languages, so that all of them can be filled before the parameter is added. */
+    /** By codes of languages, so that all of them can be filled before it is added. */
     var names by remember { mutableStateOf(emptyMap<String, String>()) }
     var id by remember { mutableStateOf("") }
-    val isFree = NarrativeStore.isValidId(id) && taken.none { it.id.equals(id, ignoreCase = true) }
+    val isFree = NarrativeStore.isValidId(id) && taken.none { it.equals(id, ignoreCase = true) }
     Column(
         Modifier.fillMaxWidth().background(EditorColors.board, RoundedCornerShape(8.dp)).padding(12.dp), Arrangement.spacedBy(8.dp)
     ) {
-        Label(strings.newRelation, bold = true)
+        Label(title, bold = true)
+        if (hint != null) Label(hint, color = EditorColors.muted, size = 12)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             key(language.code) {
                 InputField(
@@ -148,7 +188,7 @@ private fun NewRelation(
             }
             InputField(strings.id, id, { id = it.trim() }, Modifier.weight(1f))
             TextButton(strings.add, {
-                onAdd(NarrativeRelation(id, names = names))
+                onAdd(id, names)
                 names = emptyMap()
                 id = ""
             }, enabled = isFree)
