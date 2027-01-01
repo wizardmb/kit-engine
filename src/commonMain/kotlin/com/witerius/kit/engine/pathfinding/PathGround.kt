@@ -24,7 +24,7 @@ fun interface PathGround {
  */
 class CrowdedGround(
     private val land: PathGround = PathGround.Open,
-    private val cost: Float = 5f
+    private val cost: Float = 3f
 ) : PathGround {
     init {
         require(cost >= 1f)
