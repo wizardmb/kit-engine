@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import com.witerius.kit.engine.input.InputManager
+import com.witerius.kit.engine.math.WorldPosition
+import com.witerius.kit.engine.pathfinding.PathWalker
 import com.witerius.kit.engine.world.GameWorld
 
 /**
@@ -19,6 +21,17 @@ class ControlManager(
 
     private var wasMoving = false
 
+    private val playerPath = PathWalker(world.player) { world.groundFor(world.player) }
+
+    /** Where the player is walking by itself, null if it is not. */
+    val playerTarget: WorldPosition? get() = playerPath.target
+
+    /**
+     * Sends the player to [target] around obstacles, in any mode.
+     * Moving the player with the keys cancels it, moving the camera does not.
+     */
+    fun walkPlayerTo(target: WorldPosition) = playerPath.goTo(target)
+
     fun update(deltaTime: Float) {
         val direction = inputManager.getDirection()
 
@@ -29,6 +42,7 @@ class ControlManager(
             onStop()
             wasMoving = false
         }
+        playerPath.update(deltaTime)
     }
 
     fun toggle() {
@@ -52,7 +66,13 @@ class ControlManager(
         world.camera.stopFollowing()
     }
 
-    internal fun stopMovement() {
+    /** Stops everything, including the walk to a point. */
+    internal fun stop() {
+        stopMovement()
+        playerPath.stop()
+    }
+
+    private fun stopMovement() {
         if (wasMoving) {
             onStop()
             wasMoving = false
@@ -62,6 +82,7 @@ class ControlManager(
     private fun onMove(direction: Offset, deltaTime: Float) {
         when (mode) {
             ControlMode.CHARACTER -> {
+                playerPath.stop()
                 world.player.move(direction, deltaTime)
             }
 

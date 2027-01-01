@@ -5,9 +5,14 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.unit.toSize
+import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.world.GameWorld
 
-suspend fun PointerInputScope.handleGamePointerInput(world: GameWorld, terrainSize: Float) {
+suspend fun PointerInputScope.handleGamePointerInput(
+    world: GameWorld,
+    terrainSize: Float,
+    onSecondaryClick: (WorldPosition) -> Unit
+) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent()
@@ -35,7 +40,7 @@ suspend fun PointerInputScope.handleGamePointerInput(world: GameWorld, terrainSi
                         }
 
                         event.buttons.isSecondaryPressed -> {
-                            println("RMB: $target")
+                            onSecondaryClick(target)
                         }
                     }
                 }

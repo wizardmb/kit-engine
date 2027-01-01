@@ -285,7 +285,10 @@ runner.tasks                            // what the player has to do
 and drawing order. Subclass it, create it with `remember` and show it with `field.Content(onBack)`.
 
 - Required: the world, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- Optional: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `Hud`.
+- Optional: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onSecondaryClick`, `Hud`.
+- A right click sends the player to that point. To make it walk around something, override `groundFor` in your world:
+  it returns the cost of every tile, and `PathGround.IMPASSABLE` closes one. Only paths follow it, the WASD keys do not.
+  `PathWalker` leads any other character the same way.
 
 The engine updates `world.camera` itself, so do not call `camera.update` in your `update`.
 [MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt) is a complete example.
@@ -341,6 +344,7 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Skeleton for four-legged vector characters with a smooth start and stop.
 - [x] Skeleton of segments for characters of any shape: walking, crawling, flying, jumping, rolling.
 - [x] Collisions: characters softly push each other apart, flyers pass over walkers.
+- [x] Tile pathfinding: the player walks to a right click around obstacles and other characters.
 - [x] Narrative editor with tabs, linked cards and JSON files.
 - [x] Standalone Gradle build and a Desktop sample.
 
@@ -348,7 +352,7 @@ Compare it with the library and carry over any newer changes before deleting the
 
 - [ ] A shared idle/walk animation controller.
 - [ ] Walkability of terrain and obstacles during movement.
-- [ ] Object selection, a command queue and tile pathfinding.
+- [ ] Object selection and a command queue.
 
 ### Further development
 
@@ -356,8 +360,8 @@ Compare it with the library and carry over any newer changes before deleting the
 - [ ] Rendering profiling with 1, 10, 100 and 1000 characters.
 - [ ] Public API stabilization and versioned library releases.
 
-The roadmap is tentative. The empty CommandManager and PathFinder classes
-are kept from the original project as stubs.
+The roadmap is tentative. The empty CommandManager class
+is kept from the original project as a stub.
 
 ## Terms of use and splash screen
 
@@ -670,7 +674,10 @@ runner.tasks                            // what the player has to do
 и порядок отрисовки. Создайте наследника через `remember` и покажите его вызовом `field.Content(onBack)`.
 
 - Обязательно: мир, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- По желанию: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `Hud`.
+- По желанию: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onSecondaryClick`, `Hud`.
+- Правая кнопка мыши отправляет героя в эту точку. Чтобы он что-то обходил, переопределите в своём мире `groundFor`:
+  функция возвращает цену каждой клетки, а `PathGround.IMPASSABLE` закрывает клетку. Это действует только на путь, но не на WASD.
+  Любого другого персонажа так же ведёт `PathWalker`.
 
 Движок сам обновляет `world.camera`, поэтому не вызывайте `camera.update` в своём `update`.
 Полный пример — [MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt).
@@ -726,6 +733,7 @@ git apply ../willbearer.patch
 - [x] Скелет для четвероногих векторных персонажей с плавным началом и остановкой.
 - [x] Скелет из сегментов для персонажей любой формы: шаг, ползание, полёт, прыжок, качение.
 - [x] Столкновения: персонажи мягко расталкивают друг друга, летающие проходят над наземными.
+- [x] Поиск пути по клеткам: герой идёт к точке по правой кнопке мыши, обходя препятствия и персонажей.
 - [x] Редактор нарратива с вкладками, связанными карточками и файлами JSON.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
@@ -733,7 +741,7 @@ git apply ../willbearer.patch
 
 - [ ] Общий контроллер анимаций idle/walk.
 - [ ] Проходимость местности и препятствия при движении.
-- [ ] Выделение объектов, очередь команд и поиск пути по клеткам.
+- [ ] Выделение объектов и очередь команд.
 
 ### Дальнейшее развитие
 
@@ -741,8 +749,8 @@ git apply ../willbearer.patch
 - [ ] Профилирование отрисовки при 1, 10, 100 и 1000 персонажах.
 - [ ] Стабилизация публичного API и версионная публикация библиотеки.
 
-Пункты плана предварительные. Пустые классы CommandManager и PathFinder
-оставлены из исходного проекта как заготовки.
+Пункты плана предварительные. Пустой класс CommandManager
+оставлен из исходного проекта как заготовка.
 
 ## Условия использования и заставка
 

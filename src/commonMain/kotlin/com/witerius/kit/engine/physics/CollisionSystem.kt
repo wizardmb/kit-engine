@@ -29,6 +29,10 @@ class CollisionBody<T : Positionable>(
     internal val moves = movement.bit
     internal val passableFor = physical.passability.types.fold(0) { bits, type -> bits or type.bit }
 
+    /** True if the two never push each other, like a flyer and a walker. */
+    fun passes(other: CollisionBody<*>): Boolean =
+        moves and other.passableFor != 0 || other.moves and passableFor != 0
+
     private val MovementType.bit get() = 1 shl ordinal
 }
 

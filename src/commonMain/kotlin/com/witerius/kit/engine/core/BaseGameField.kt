@@ -30,6 +30,7 @@ import com.witerius.kit.engine.controls.handleGamePointerInput
 import com.witerius.kit.engine.debug.PerformanceMonitor
 import com.witerius.kit.engine.input.InputManager
 import com.witerius.kit.engine.math.Viewport
+import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.rendering.characters.CharacterArt
 import com.witerius.kit.engine.rendering.characters.CharacterInt
 import com.witerius.kit.engine.rendering.characters.drawCharacter
@@ -94,6 +95,9 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     /** Keys of the game itself. Called before the keys of the engine, returns true if the key is taken. */
     protected open fun onKey(event: KeyEvent): Boolean = false
 
+    /** Right click on the field, not called while [isPaused]. By default the player walks there, see [GameWorld.groundFor]. */
+    protected open fun onSecondaryClick(target: WorldPosition) = controls.walkPlayerTo(target)
+
     /** UI on top of the field. */
     @Composable
     protected open fun BoxScope.Hud() {
@@ -111,7 +115,9 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     .focusRequester(focusRequester)
                     .onFocusChanged { if (!it.hasFocus) input.clear() }
                     .onPreviewKeyEvent { onKey(it) || handleGameKeyEvent(it, input, controls) { currentOnBack() } }
-                    .pointerInput(Unit) { handleGamePointerInput(world, cellSize.toPx()) }
+                    .pointerInput(Unit) {
+                        handleGamePointerInput(world, cellSize.toPx()) { if (!isPaused) onSecondaryClick(it) }
+                    }
                     .focusable()
             ) {
                 drawField()
@@ -121,7 +127,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
         GameLoop(monitor) { deltaTime ->
             if (isPaused) {
-                controls.stopMovement()
+                controls.stop()
             } else {
                 controls.update(deltaTime)
                 update(deltaTime)

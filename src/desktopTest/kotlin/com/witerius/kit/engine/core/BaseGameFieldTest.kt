@@ -6,6 +6,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -17,6 +20,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.camera.GameCamera
@@ -33,6 +39,7 @@ import com.witerius.kit.engine.world.GameWorld
 import org.jetbrains.skia.Bitmap
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BaseGameFieldTest {
@@ -57,6 +64,7 @@ class BaseGameFieldTest {
     private class Field(override val cacheTerrain: Boolean) : BaseGameField<World>(World()) {
         var groundDraws = 0
         var updates = 0
+        public override var isPaused by mutableStateOf(false)
         var drawnDirection: DirectionWay? = null
 
         override val cellSize = 20.dp
@@ -87,6 +95,13 @@ class BaseGameFieldTest {
         fun frames(count: Int): Bitmap {
             repeat(count - 1) { scene.render(nextFrame()).close() }
             return Bitmap.makeFromImage(scene.render(nextFrame()))
+        }
+
+        fun rightClick(at: Offset) {
+            scene.sendPointerEvent(
+                PointerEventType.Press, at, buttons = PointerButtons(isSecondaryPressed = true), button = PointerButton.Secondary
+            )
+            scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = PointerButton.Secondary)
         }
 
         fun key(key: Key, type: KeyEventType) = scene.sendKeyEvent(KeyEvent(key, type))
@@ -122,6 +137,38 @@ class BaseGameFieldTest {
 
         run.key(Key.Escape, KeyEventType.KeyDown)
         assertEquals(1, run.backs)
+        run.scene.close()
+    }
+
+    /** The field is 100 px, a tile is 20 px and the camera starts at the player, so the click is two tiles to the right. */
+    @Test
+    fun rightClickSendsPlayerUntilKeysOrPause() {
+        val target = WorldPosition(2f, 0f)
+        val run = Run(Field(cacheTerrain = true))
+        val player = run.field.world.player
+        run.frames(3)
+        run.rightClick(Offset(90f, 50f))
+        assertEquals(target, run.field.controls.playerTarget)
+        run.frames(60)
+        assertEquals(target.x, player.position.x, .1f)
+        assertNull(run.field.controls.playerTarget)
+        assertEquals(false, player.isMoving)
+
+        run.rightClick(Offset(90f, 50f))
+        run.frames(2)
+        run.key(Key.A, KeyEventType.KeyDown)
+        run.frames(2)
+        assertNull(run.field.controls.playerTarget)
+        run.key(Key.A, KeyEventType.KeyUp)
+
+        run.rightClick(Offset(90f, 50f))
+        run.frames(2)
+        assertEquals(true, player.isMoving)
+        run.field.isPaused = true
+        run.frames(2)
+        assertEquals(false, player.isMoving)
+        run.rightClick(Offset(90f, 50f))
+        assertNull(run.field.controls.playerTarget)
         run.scene.close()
     }
 
