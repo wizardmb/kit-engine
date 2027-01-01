@@ -35,6 +35,7 @@ import com.witerius.kit.engine.debug.PerformanceMonitor
 import com.witerius.kit.engine.input.InputManager
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
+import com.witerius.kit.engine.rendering.characters.AtlasArt
 import com.witerius.kit.engine.rendering.characters.CharacterArt
 import com.witerius.kit.engine.rendering.characters.CharacterInt
 import com.witerius.kit.engine.rendering.characters.drawCharacter
@@ -142,6 +143,12 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     /** Holds character graphics. To change the memory limit, set limitBytes before the field opens. */
     protected open val spriteCache: SpriteCache get() = SpriteCache.shared
 
+    /**
+     * Art of characters that may appear suddenly. Small still pictures of them stay in memory and are shown
+     * until the real frames are ready. See [SpriteCache.keepStills].
+     */
+    protected open val preparedArts: Collection<AtlasArt> get() = emptyList()
+
     /** While true, the world and the controls stand still, for example behind a dialogue. Must be backed by Compose state. */
     protected open val isPaused: Boolean get() = false
 
@@ -244,6 +251,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             drawUnderCharacters(viewport, characters)
             val cache = spriteCache
             cache.groundSquash = viewport.projection.squash
+            cache.keepStills(preparedArts)
             cache.beginFrame()
             spriteBatch.begin(monitor.batchingEnabled)
             val simplifyBelowPx = simplifyBelow.toPx()

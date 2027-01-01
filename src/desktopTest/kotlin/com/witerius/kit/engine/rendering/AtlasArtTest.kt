@@ -52,7 +52,7 @@ class AtlasArtTest {
     ).loaded()
 
     private fun AtlasArt.loaded(vararg scales: Float = floatArrayOf(1f)) = apply {
-        repeat(3) {
+        repeat(30) {
             cache.beginFrame()
             render(1, 1) {
                 for (scale in scales) for (animation in listOf(IDLE, WALK)) {
@@ -183,7 +183,7 @@ class AtlasArtTest {
         fun firstFrame() = render(cell, cell) { drawActor(art, DOWN, IDLE, 0f, null) }.toPixelMap()[3, 8]
         assertEquals(0f, firstFrame().alpha)
         cache.clear()
-        repeat(3) {
+        repeat(30) {
             art.preload(cell.toFloat())
             cache.beginFrame()
         }

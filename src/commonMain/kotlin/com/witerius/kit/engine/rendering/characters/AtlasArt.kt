@@ -20,6 +20,7 @@ import com.witerius.kit.engine.rendering.SpriteBatch
 import com.witerius.kit.engine.rendering.SpriteCache
 import com.witerius.kit.engine.rendering.asKitDrawScope
 import com.witerius.kit.engine.rendering.freezeBitmap
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -50,8 +51,24 @@ class AtlasClip(
     /** The art the sheet is drawn with, if it is not a file. */
     internal var source: CharacterArt? = null
 
+    /** One small idle frame of all views, if the art is not a file. See [SpriteCache.keepStills]. */
+    internal var still: AtlasClip? = null
+
     /** Draws a sheet with the given cell size for the given [KitDrawScope.groundSquash]. Replaces [load] if set. */
-    internal var drawSheet: ((cellSize: Int, groundSquash: Float) -> ImageBitmap)? = null
+    internal var drawSheet: ((cellSize: Int, groundSquash: Float, rows: IntRange) -> ImageBitmap)? = null
+
+    /** Rows loaded together. Views of vector art are drawn one at a time, but a file is always read whole. */
+    internal val parts: List<IntRange> get() = if (drawSheet == null) listOf(rows.indices) else singleRows
+
+    private val singleRows = rows.indices.map { it..it }
+
+    /** For every row all the rows, those with the closest views first. */
+    private val rowsNear = rows.map { view -> rows.indices.sortedBy { view.turnsTo(rows[it]) } }
+
+    internal fun partOf(row: Int) = if (drawSheet == null) 0 else row
+
+    /** [parts] by how well they replace [row]. */
+    internal fun partsNear(row: Int): List<Int> = if (drawSheet == null) listOf(0) else rowsNear[row]
 
     /** Full size and its halves, large to small. */
     internal val cellSizes: List<Int>
@@ -75,14 +92,17 @@ class AtlasClip(
         }
     }
 
-    internal fun cellIndex(direction: DirectionWay, frame: Int) = views[direction.ordinal].row * frameCount + frame
+    internal fun rowOf(direction: DirectionWay) = views[direction.ordinal].row
+
+    internal fun cellIndex(direction: DirectionWay, frame: Int) = rowOf(direction) * frameCount + frame
 
     internal fun isMirrored(direction: DirectionWay) = views[direction.ordinal].mirrored
 
-    internal suspend fun loadSheet(size: Int, groundSquash: Float = 1f): ImageBitmap {
-        var sheet = drawSheet?.invoke(size, groundSquash) ?: load(size)
+    /** [part] must be one of [parts] or all rows. */
+    internal suspend fun loadSheet(size: Int, groundSquash: Float = 1f, part: IntRange = rows.indices): ImageBitmap {
+        var sheet = drawSheet?.invoke(size, groundSquash, part) ?: load(size)
         var cell = sheet.width / frameCount
-        checkSheet(sheet, if (cell == size) size else cellSize)
+        checkSheet(sheet, if (cell == size) size else cellSize, part.count())
         // Halving an even cell averages pixels of that cell only.
         while (cell > size) {
             sheet = sheet.halved()
@@ -93,9 +113,9 @@ class AtlasClip(
         return sheet
     }
 
-    private fun checkSheet(sheet: ImageBitmap, cell: Int) =
-        require(sheet.width == cell * frameCount && sheet.height == cell * rows.size) {
-            "A ${sheet.width}x${sheet.height} image does not split into $frameCount x ${rows.size} cells of $cell pixels"
+    private fun checkSheet(sheet: ImageBitmap, cell: Int, rowCount: Int = rows.size) =
+        require(sheet.width == cell * frameCount && sheet.height == cell * rowCount) {
+            "A ${sheet.width}x${sheet.height} image does not split into $frameCount x $rowCount cells of $cell pixels"
         }
 
     private companion object {
@@ -114,12 +134,13 @@ fun CharacterArt.toAtlasClip(
     framesPerSecond: Float,
     cellSize: Int = 512
 ): AtlasClip {
-    fun sheetOf(cell: Int, groundSquash: Float): ImageBitmap {
+    fun sheetOf(cell: Int, groundSquash: Float, part: IntRange): ImageBitmap {
         val side = cell.toFloat()
-        val sheet = ImageBitmap(cell * frameCount, cell * rows.size)
+        val sheet = ImageBitmap(cell * frameCount, cell * part.count())
         val size = Size(sheet.width.toFloat(), sheet.height.toFloat())
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(sheet), size) {
-            rows.forEachIndexed { row, view ->
+            part.forEachIndexed { row, index ->
+                val view = rows[index]
                 for (frame in 0 until frameCount) {
                     val cellCenter = Offset((frame + .5f) * side, (row + .5f) * side)
                     drawContext.canvas.save()
@@ -133,11 +154,15 @@ fun CharacterArt.toAtlasClip(
         }
         return sheet
     }
-    return AtlasClip(cellSize, rows, frameCount, framesPerSecond) { sheetOf(it, 1f) }.also {
+    return AtlasClip(cellSize, rows, frameCount, framesPerSecond) { sheetOf(it, 1f, rows.indices) }.also {
         it.source = this
+        if (frameCount > 1 || cellSize > STILL_CELL) it.still = toAtlasClip(animation, rows, 1, 1f, minOf(cellSize, STILL_CELL))
         it.drawSheet = ::sheetOf
     }
 }
+
+/** Enough to recognize a character. All views of it take 320 KB. */
+private const val STILL_CELL = 128
 
 /** Rows that cover all eight directions: the right views are mirrored left ones. */
 val LEFT_VIEWS: List<DirectionWay> = listOf(
@@ -183,6 +208,8 @@ class AtlasArt(
 
     internal val idle = requireNotNull(clips[CharacterAnimation.IDLE]) { "The IDLE clip is required" }
 
+    internal val still: AtlasClip? get() = idle.still
+
     /** Phase from 0 to 1 after [seconds] of [animation], for BaseGameField.animationProgressOf. */
     fun progressAt(animation: CharacterAnimation, seconds: Float): Float {
         val clip = clips[animation] ?: idle
@@ -194,7 +221,8 @@ class AtlasArt(
      * Call on every frame until then, for example from BaseGameField.charactersIn. Unused clips may be dropped.
      */
     fun preload(sidePx: Float) {
-        cache.levelFor(idle, sidePx.roundToInt().coerceAtLeast(1).toFloat(), keepSharp)
+        val side = sidePx.roundToInt().coerceAtLeast(1).toFloat()
+        for (part in idle.parts) cache.levelFor(idle, part.first, side, keepSharp)
     }
 
     override fun draw(
@@ -239,14 +267,15 @@ class AtlasArt(
         // Whole pixels, like the cached idle frames.
         val side = sidePx.roundToInt().coerceAtLeast(1).toFloat()
         val wanted = clips[animation] ?: idle
-        val level = cache.levelFor(wanted, side * detail, keepSharp)
-            ?: (if (wanted !== idle) cache.levelFor(idle, side, keepSharp) else null)
+        val level = cache.levelFor(wanted, wanted.rowOf(direction), side * detail, keepSharp)
+            ?: (if (wanted !== idle) cache.levelFor(idle, idle.rowOf(direction), side, keepSharp) else null)
             // The idle clip may have been dropped during a long walk. A frame of the walk is better than no character.
-            ?: clips.values.firstOrNull { cache.isLoaded(it) }?.let { cache.levelFor(it, side, keepSharp) }
+            ?: clips.values.firstOrNull { cache.isLoaded(it) }?.let { cache.levelFor(it, it.rowOf(direction), side, keepSharp) }
+            ?: cache.stillOf(still)
             ?: return
         val clip = level.clip
         val frame = (frameIndex + floor(progress * clip.frameCount).toInt()).mod(clip.frameCount)
-        val cell = clip.cellIndex(direction, frame)
+        val cell = level.cellOf(clip.rowOf(direction), frame)
         val topLeft = Offset(
             (center.x - side / 2f).roundToInt().toFloat(),
             (center.y - side / 2f).roundToInt().toFloat()
@@ -282,6 +311,17 @@ internal suspend fun CharacterArt.still(direction: DirectionWay, side: Int): Ima
     }
     return image
 }
+
+/** How many eighths of a full turn lie between two directions. */
+private fun DirectionWay.turnsTo(other: DirectionWay): Int {
+    val turns = abs(CLOCKWISE.indexOf(this) - CLOCKWISE.indexOf(other))
+    return minOf(turns, CLOCKWISE.size - turns)
+}
+
+private val CLOCKWISE = listOf(
+    DirectionWay.TOP, DirectionWay.TOP_RIGHT, DirectionWay.RIGHT, DirectionWay.DOWN_RIGHT,
+    DirectionWay.DOWN, DirectionWay.DOWN_LEFT, DirectionWay.LEFT, DirectionWay.TOP_LEFT
+)
 
 /** The horizontal view of a diagonal. Other directions stay the same. */
 private val DirectionWay.side: DirectionWay

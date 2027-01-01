@@ -216,7 +216,8 @@ class HumanoidArtTest {
             atlas.draw(asKitDrawScope(), center, 128f, direction, 0, animation, (step + .5f) / 8f)
         }
         for (animation in CharacterAnimation.entries) {
-            repeat(3) { frame(DOWN, animation, 0) }
+            // Every view loads when it is first seen.
+            for (direction in DirectionWay.entries) repeat(12) { frame(direction, animation, 0) }
             for (direction in DirectionWay.entries) for (step in listOf(0, 3, 6)) {
                 val cached = frame(direction, animation, step).toPixelMap()
                 val direct = render(128) {

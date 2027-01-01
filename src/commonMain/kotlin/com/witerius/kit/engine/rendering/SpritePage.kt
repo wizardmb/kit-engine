@@ -68,7 +68,10 @@ internal class SpritePage(val side: Int = SIDE) {
         free[order] += origin
     }
 
-    /** Replaces the pixels of the block at [position] with a cell of [sheet]. */
+    /**
+     * Replaces the pixels of the block at [position] with a cell of [sheet].
+     * If the page is drawn in this frame, the GPU receives it whole, even before [commit]. So write everything at once.
+     */
     fun write(sheet: ImageBitmap, source: IntOffset, cell: Int, position: IntOffset, block: Int) {
         if (cell != block) {
             val x = position.x.toFloat()

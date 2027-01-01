@@ -100,12 +100,12 @@ class SpriteCacheTest {
     /** With a high limit the pages get larger instead of becoming too many for one draw call. */
     @Test
     fun highLimitStillSharesOneBatch() {
-        val cache = cache(512)
+        val cache = cache(640)
         val arts = List(36) { species(it, cache) }
-        levels(cache, arts, 200f, 80)
+        levels(cache, arts, 200f, 160)
         assertFalse(cache.isReduced)
         assertTrue(cache.usedBytes > SpritePage.bytesOf(SpritePage.SIDE) * MAX_TEXTURES)
-        assertTrue(cache.usedBytes <= 512 * mb)
+        assertTrue(cache.usedBytes <= 640 * mb)
         render(8, 8) {
             cache.beginFrame()
             batch.begin()
@@ -121,7 +121,7 @@ class SpriteCacheTest {
         val arts = List(60) { species(it, cache) }
         // Six species of 2.5 MB are visible at a time, all of them together need 150 MB.
         for (group in arts.indices.chunked(6)) {
-            repeat(12) {
+            repeat(24) {
                 frame(cache, group.map { arts[it] }, 100f)
                 assertTrue(cache.usedBytes <= 64 * mb)
             }
@@ -169,12 +169,12 @@ class SpriteCacheTest {
 
     @Test
     fun clipLargerThanAPageTakesOnlyTheSpaceItNeeds() {
-        val cache = cache(256)
+        val cache = cache(200)
         // 40 cells of 512 pixels are 40 MB: two full pages of 16 MB and a half of the third.
         val art = AtlasArt(mapOf(IDLE to AtlasClip(512, views, 8, 6f) { cell ->
             render(cell * 8, cell * 5) { drawRect(colorOf(0)) }
         }), cache = cache)
-        levels(cache, listOf(art), 400f, 4)
+        levels(cache, listOf(art), 400f, 20)
         assertEquals(listOf<Color?>(colorOf(0)), frame(cache, listOf(art), 400f))
         assertEquals(48 * mb, cache.usedBytes)
     }
@@ -210,7 +210,7 @@ class SpriteCacheTest {
         assertEquals(Color.Red, pixel(IDLE))
         ready = true
         assertEquals(Color.Red, pixel(WALK))
-        repeat(3) { pixel(WALK) }
+        repeat(10) { pixel(WALK) }
         assertEquals(Color.Blue, pixel(WALK))
     }
 
@@ -281,6 +281,110 @@ class SpriteCacheTest {
             val pixels = pixels()
             for (x in 0 until side) assertEquals(frame / 4f, pixels[x, side / 2].red, .01f, "side $side, frame $frame, x $x")
         }
+    }
+
+    /** Every view has its own color, and the animations differ in blue. */
+    private class Compass : CharacterArt {
+        val drawn = ArrayList<DirectionWay>()
+
+        override fun draw(
+            scope: KitDrawScope, center: Offset, sidePx: Float, direction: DirectionWay,
+            frameIndex: Int, animation: CharacterAnimation, progress: Float
+        ) {
+            drawn += direction
+            scope.drawRect(colorOf(direction, animation), center - Offset(sidePx, sidePx), Size(sidePx * 2, sidePx * 2))
+        }
+
+        fun colorOf(view: DirectionWay, animation: CharacterAnimation) =
+            Color(20 + view.ordinal * 30, 100, if (animation == IDLE) 0 else 255)
+    }
+
+    private fun AtlasArt.pixel(
+        cache: SpriteCache, side: Float, view: DirectionWay, animation: CharacterAnimation = IDLE, newFrame: Boolean = true
+    ) =
+        render(1, 1) {
+            if (newFrame) cache.beginFrame()
+            batch.begin()
+            draw(this, batch, Offset.Zero, side, view, 0, animation, 0f)
+            batch.flush(this)
+        }.toPixelMap()[0, 0]
+
+    @Test
+    fun vectorArtLoadsOnlyTheViewsInSight() {
+        val cache = cache(64)
+        val compass = Compass()
+        val art = compass.toAtlasArt(frameCount = 8, cellSize = 256, cache = cache)
+        repeat(12) { art.pixel(cache, 200f, LEFT) }
+        assertEquals(compass.colorOf(LEFT, IDLE), art.pixel(cache, 200f, LEFT))
+        assertEquals(setOf(LEFT), compass.drawn.toSet())
+        // Right views are mirrored left ones, so nothing is loaded for them.
+        assertEquals(compass.colorOf(LEFT, IDLE), art.pixel(cache, 200f, RIGHT))
+        // The closest view stays until the new one is ready.
+        repeat(12) { art.pixel(cache, 200f, DOWN) }
+        assertEquals(compass.colorOf(LEFT, IDLE), art.pixel(cache, 200f, TOP_LEFT))
+        repeat(12) { art.pixel(cache, 200f, TOP_LEFT) }
+        assertEquals(compass.colorOf(TOP_LEFT, IDLE), art.pixel(cache, 200f, TOP_LEFT))
+        assertEquals(setOf(LEFT, DOWN, TOP_LEFT), compass.drawn.toSet())
+    }
+
+    /** All views of these would take 300 MB. */
+    @Test
+    fun manyLoneCharactersStaySharp() {
+        val cache = cache(128)
+        val arts = List(15) { Compass().toAtlasArt(frameCount = 8, cellSize = 256, cache = cache) }
+        repeat(60) { arts.forEachIndexed { i, art -> if (i == 0) cache.beginFrame(); drawOnly(art, 200f, views[i % 5]) } }
+        assertFalse(cache.isReduced)
+        assertTrue(cache.usedBytes <= 128 * mb)
+    }
+
+    private fun drawOnly(art: AtlasArt, side: Float, view: DirectionWay) {
+        render(1, 1) {
+            batch.begin()
+            art.draw(this, batch, Offset.Zero, side, view, 0, IDLE, 0f)
+            batch.flush(this)
+        }
+    }
+
+    @Test
+    fun stillPictureIsShownUntilFramesAreReady() {
+        val cache = cache(32)
+        val compass = Compass()
+        val art = compass.toAtlasArt(frameCount = 8, cellSize = 256, cache = cache)
+        fun frames(count: Int) = repeat(count) {
+            cache.keepStills(listOf(art))
+            cache.beginFrame()
+        }
+        frames(20)
+        assertEquals(views.toSet(), compass.drawn.toSet())
+        // Others come and go and use up the whole limit, but the still picture stays.
+        for (i in 0 until 8) {
+            val passerby = species(i, cache)
+            repeat(10) { frames(1); drawOnly(passerby, 200f, DOWN) }
+        }
+        fun check() {
+            for (view in views) {
+                val pixel = art.pixel(cache, 200f, view, WALK, newFrame = false)
+                assertEquals(compass.colorOf(view, IDLE), pixel, "$view")
+            }
+        }
+        check()
+        // After a reset it is made again.
+        cache.clear()
+        assertEquals(0f, art.pixel(cache, 200f, DOWN, newFrame = false).alpha)
+        cache.clear()
+        frames(20)
+        check()
+    }
+
+    /** Every upload is a whole page, so they must not follow one another on every frame. */
+    @Test
+    fun uploadsAreSpreadOverFrames() {
+        val cache = cache(256)
+        val arts = List(30) { species(it, cache) }
+        val frames = 120
+        levels(cache, arts, 100f, frames)
+        assertEquals(arts.indices.map(::colorOf), frame(cache, arts, 100f))
+        assertTrue(cache.uploadedBytes <= (frames + 4) * 4 * mb, "${cache.uploadedBytes / mb} MB")
     }
 
     @Test
