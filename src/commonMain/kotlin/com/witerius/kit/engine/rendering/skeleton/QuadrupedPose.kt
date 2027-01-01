@@ -14,13 +14,15 @@ import kotlin.math.sqrt
  *
  * @param progress phase of the walk from 0 to 1
  * @param walk from 0, standing still, to 1, walking
+ * @param groundSquash see [com.witerius.kit.engine.math.Projection.squash]
  */
 class QuadrupedPose(
     val skeleton: QuadrupedSkeleton,
     private val motion: QuadrupedMotion,
     val view: DirectionWay,
     progress: Float,
-    walk: Float
+    walk: Float,
+    groundSquash: Float = 1f
 ) {
     /** Phase of the walk in radians, for the character's own details such as a swaying tail. */
     val phase = progress * 2f * PI.toFloat()
@@ -51,11 +53,14 @@ class QuadrupedPose(
 
     val isBack get() = facing < 0f
 
-    /** Unit vector of the movement in the picture. Paws step along it, so they do not slide in any direction. */
+    /**
+     * How the picture moves when the character goes a unit of length. Shorter than that on a squashed ground.
+     * Paws step along it, so they do not slide in any direction.
+     */
     val travel: Offset = run {
         val x = if (turn > 0f) -1f else if (turn < 0f) 1f else 0f
         val y = if (facing > 0f) 1f else if (facing < 0f) -1f else 0f
-        Offset(x, y) / sqrt(x * x + y * y)
+        Offset(x, y * groundSquash) / sqrt(x * x + y * y)
     }
 
     /** How far the body is from its place at rest. The paws do not follow it. */

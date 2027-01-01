@@ -54,7 +54,8 @@ abstract class HumanoidArt(
             motion,
             if (mirrored) direction.mirrored else direction,
             animation,
-            progress
+            progress,
+            scope.groundSquash
         )
         scope.translate(center.x - sidePx / 2f, center.y - sidePx / 2f) {
             scale(sidePx / skeleton.side, Offset.Zero) {

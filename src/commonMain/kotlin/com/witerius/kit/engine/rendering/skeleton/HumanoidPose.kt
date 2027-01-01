@@ -15,14 +15,19 @@ import kotlin.math.sin
  *
  * @param view DOWN, TOP or one of the left views. [HumanoidArt] mirrors them for the right ones
  * @param progress animation phase from 0 to 1. Both animations are loops
+ * @param groundSquash see [com.witerius.kit.engine.math.Projection.squash]
  */
 class HumanoidPose(
     val skeleton: HumanoidSkeleton,
     motion: HumanoidMotion,
     val view: DirectionWay,
     val animation: CharacterAnimation,
-    progress: Float
+    progress: Float,
+    groundSquash: Float = 1f
 ) {
+    // Seen from above, full steps towards the viewer would tear the legs off, so they stay shorter and slide a little.
+    private val stepDepth = minOf(groundSquash, .49f)
+
     /** Animation phase in radians, for the character's own details: blinking, swaying antennas. */
     val phase = progress * 2f * PI.toFloat()
 
@@ -127,7 +132,7 @@ class HumanoidPose(
             // The foot moves evenly while it is on the ground, otherwise it would slide.
             val stride = if (walking) 47f * (1f - 2f * acos(cos(step)) / PI.toFloat()) * motion.stride * leg else 0f
             val raise = lift * 32f * motion.stepHeight * leg
-            groundY = skeleton.ankle.y + stride * facing * .49f + legDepth
+            groundY = skeleton.ankle.y + stride * facing * stepDepth + legDepth
             hip = place(skeleton.hip, 0f, .8f * legDepth) + bodyShift
             ankle = place(skeleton.ankle, stride, 0f).copy(y = groundY - raise)
             val bend = skeleton.knee - (skeleton.hip + skeleton.ankle) / 2f

@@ -52,7 +52,7 @@ class ControlManager(
     }
 
     fun update(deltaTime: Float) {
-        val direction = inputManager.getDirection()
+        val direction = world.camera.projection.onGround(inputManager.getDirection())
 
         if (direction != Offset.Zero) {
             onMove(direction, deltaTime)

@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import com.witerius.kit.engine.entities.Positionable
+import com.witerius.kit.engine.math.Projection
 import com.witerius.kit.engine.math.Viewport
 import kotlin.math.exp
 
@@ -18,13 +19,18 @@ import kotlin.math.exp
  * zoom	        1f	    Current zoom level
  * target	    null	Object the camera follows
  *
+ * projection		    How the ground is seen, straight from above by default
+ *
  *  followSpeed.
  * - 2f: strong lag.
  * - 5f: smooth following.
  * - 10f: fast following.
  * - 20f: almost instant.
  * */
-class GameCamera {
+class GameCamera(projection: Projection = Projection.TOP_DOWN) {
+
+    /** A new [Projection.squash] makes the game draw all character animations again, so do not change it smoothly. */
+    var projection by mutableStateOf(projection)
 
     var position by mutableStateOf(Offset.Zero)
         private set
@@ -80,7 +86,8 @@ class GameCamera {
         return Viewport(
             size = size,
             cameraPosition = cameraPosition,
-            cellSize = cellSize * zoom
+            cellSize = cellSize * zoom,
+            projection = projection
         )
     }
 

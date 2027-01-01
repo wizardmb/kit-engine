@@ -15,9 +15,9 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.IntRect
 
-fun DrawScope.asKitDrawScope(): KitDrawScope = ComposeKitDrawScope(this)
+fun DrawScope.asKitDrawScope(groundSquash: Float = 1f): KitDrawScope = ComposeKitDrawScope(this, groundSquash)
 
-private class ComposeKitDrawScope(private val target: DrawScope) : KitDrawScope {
+private class ComposeKitDrawScope(private val target: DrawScope, override val groundSquash: Float) : KitDrawScope {
     override fun drawCircle(color: Color, radius: Float, center: Offset, style: DrawStyle) =
         target.drawCircle(color, radius, center, style = style)
 

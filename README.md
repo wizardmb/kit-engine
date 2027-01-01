@@ -291,12 +291,27 @@ runner.tasks                            // what the player has to do
 and drawing order. Subclass it, create it with `remember` and show it with `field.Content(onBack)`.
 
 - Required: the world, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- Optional: `drawUnderCharacters`, `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
+- Optional: `groundOffsetOf`, `drawUnderCharacters`, `simplifyBelow`, `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
 - A right click on a character leads the player to it and does the first of its `actionsFor`, for example a talk. By default there are none.
 - Give panels of `Hud` the modifier `blocksField()`, otherwise clicks on them go to the field.
 - A left click sends the player to that point. To make it walk around something, override `groundFor` in your world:
   it returns the cost of every tile, and `PathGround.IMPASSABLE` closes one. Only paths follow it, the WASD keys do not.
   `PathWalker` leads any other character the same way.
+
+The look of the ground is a setting of the camera. The world itself stays a square grid, so the logic does not change:
+
+```kotlin
+GameCamera()                          // squares seen straight from above
+GameCamera(Projection(squash = .6f))  // squares lowered into rectangles
+GameCamera(Projection.ISOMETRIC)      // diamonds 2:1, the same as Projection(turn = 1, squash = .5f)
+```
+
+- `turn` counts eighths of a full turn, `squash` is the height of the ground on the screen. Both can be changed during the game.
+- Clicks, WASD, visible views of characters and steps of vector art follow the projection. `drawGround` still draws plain squares.
+- Order characters with `sortedByDepth { viewport.projection.depthOf(x, y) }` and find them with `SpatialGrid.forEachIn(viewport)`.
+- Override `groundOffsetOf` so that characters stand on their positions with their feet.
+- Isometric tiles are half as high, so twice as many characters fit on the screen. For huge crowds set `simplifyBelow`:
+  characters smaller than that are drawn as soft still pictures.
 
 The engine updates `world.camera` itself, so do not call `camera.update` in your `update`.
 [MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt) is a complete example.
@@ -688,12 +703,27 @@ runner.tasks                            // what the player has to do
 и порядок отрисовки. Создайте наследника через `remember` и покажите его вызовом `field.Content(onBack)`.
 
 - Обязательно: мир, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- По желанию: `drawUnderCharacters`, `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
+- По желанию: `groundOffsetOf`, `drawUnderCharacters`, `simplifyBelow`, `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
 - Правая кнопка мыши по персонажу подводит к нему героя и выполняет первое из его действий `actionsFor`, например разговор. По умолчанию действий нет.
 - Панелям в `Hud` добавьте модификатор `blocksField()`, иначе щелчки по ним попадут на поле.
 - Левая кнопка мыши отправляет героя в эту точку. Чтобы он что-то обходил, переопределите в своём мире `groundFor`:
   функция возвращает цену каждой клетки, а `PathGround.IMPASSABLE` закрывает клетку. Это действует только на путь, но не на WASD.
   Любого другого персонажа так же ведёт `PathWalker`.
+
+Вид земли настраивается в камере. Сам мир остаётся сеткой квадратов, поэтому логика не меняется:
+
+```kotlin
+GameCamera()                          // квадраты, вид строго сверху
+GameCamera(Projection(squash = .6f))  // квадраты, сплюснутые в прямоугольники
+GameCamera(Projection.ISOMETRIC)      // ромбы 2:1, то же, что Projection(turn = 1, squash = .5f)
+```
+
+- `turn` задаёт поворот в восьмых долях круга, `squash` — высоту земли на экране. Оба можно менять во время игры.
+- Щелчки, WASD, ракурсы персонажей и шаги векторных рисунков учитывают проекцию. `drawGround` по-прежнему рисует обычные квадраты.
+- Порядок персонажей задаёт `sortedByDepth { viewport.projection.depthOf(x, y) }`, а ищет видимых `SpatialGrid.forEachIn(viewport)`.
+- Переопределите `groundOffsetOf`, чтобы персонажи стояли ногами в своём положении.
+- Ромбы вдвое ниже квадратов, поэтому на экран помещается вдвое больше персонажей. Для огромной толпы задайте `simplifyBelow`:
+  кто мельче этого размера, рисуется размытым и неподвижным.
 
 Движок сам обновляет `world.camera`, поэтому не вызывайте `camera.update` в своём `update`.
 Полный пример — [MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt).

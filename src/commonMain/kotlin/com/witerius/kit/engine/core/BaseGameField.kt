@@ -24,6 +24,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.controls.CharacterAction
 import com.witerius.kit.engine.controls.ControlManager
@@ -38,6 +39,8 @@ import com.witerius.kit.engine.rendering.characters.CharacterArt
 import com.witerius.kit.engine.rendering.characters.CharacterInt
 import com.witerius.kit.engine.rendering.characters.drawCharacter
 import com.witerius.kit.engine.rendering.terrain.TerrainCache
+import com.witerius.kit.engine.rendering.terrain.drawProjected
+import com.witerius.kit.engine.rendering.terrain.terrainResolution
 import com.witerius.kit.engine.world.GameWorld
 import com.witerius.kit.engine.rendering.SpriteBatch
 import com.witerius.kit.engine.rendering.SpriteCache
@@ -67,7 +70,10 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     /** Tile size at zoom = 1. */
     protected abstract val cellSize: Dp
 
-    /** Draws the tiles of [viewport]. With [cacheTerrain] this is a cache region, not the whole screen. */
+    /**
+     * Draws the tiles of [viewport]. With [cacheTerrain] this is a cache region, not the whole screen.
+     * The viewport always looks straight from above, and the engine applies the projection of the camera to the result.
+     */
     protected abstract fun DrawScope.drawGround(viewport: Viewport)
 
     /**
@@ -81,14 +87,24 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     protected abstract fun artOf(character: CharacterInt): CharacterArt
 
+    /**
+     * How far above its position the middle of the picture is, as a share of the character scale. With 0 the position is
+     * the middle of the picture. Return CharacterDefinition.groundOffset to make characters stand on their positions.
+     */
+    protected open fun groundOffsetOf(character: CharacterInt): Float = 0f
+
     /** World step in seconds. Input is already applied; the engine updates world.camera right after. */
     protected abstract fun update(deltaTime: Float)
 
     /** Disable for dynamic terrain. Flat biomes need just one cached pixel per tile. */
     protected open val cacheTerrain: Boolean get() = true
 
-    /** Override for detailed terrain. The viewport already includes zoom and display density. */
-    protected open fun terrainPixelsPerTile(viewport: Viewport): Int = 1
+    /**
+     * Override for detailed terrain. The viewport already includes zoom and display density.
+     * One pixel is enough for flat tiles seen from above. Edges of turned tiles would be jagged with it.
+     */
+    protected open fun terrainPixelsPerTile(viewport: Viewport): Int =
+        if (viewport.projection.isTopDown) 1 else terrainResolution(viewport.cellSize).coerceIn(8, 32)
 
     protected open fun animationOf(character: CharacterInt): CharacterAnimation = CharacterAnimation.IDLE
 
@@ -97,6 +113,12 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     /** From 0, the idle pose, to 1, [animationOf] alone. AnimationController counts it for smooth starts and stops. */
     protected open fun animationWeightOf(character: CharacterInt): Float = 1f
+
+    /**
+     * Characters smaller than this on the screen are drawn as soft still pictures: their steps cannot be made out anyway.
+     * The player is always drawn in full. With 0 everyone is.
+     */
+    protected open val simplifyBelow: Dp get() = 0.dp
 
     /** Holds character graphics. To change the memory limit, set limitBytes before the field opens. */
     protected open val spriteCache: SpriteCache get() = SpriteCache.shared
@@ -126,8 +148,9 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     /** Characters drawn at [point], without the player, the topmost first. */
     protected fun charactersAt(point: WorldPosition): List<CharacterInt> = drawnCharacters.filter {
-        it !== world.player &&
-            Offset(it.position.x - point.x, it.position.y - point.y).getDistance() <= it.scale * CLICK_RADIUS
+        val middle = world.camera.projection.toScreen(Offset(it.position.x - point.x, it.position.y - point.y)) -
+            Offset(0f, groundOffsetOf(it) * it.scale)
+        it !== world.player && middle.getDistance() <= it.scale * CLICK_RADIUS
     }.asReversed()
 
     /** UI on top of the field. A click between its buttons goes to the field, so give panels [blocksField]. */
@@ -192,7 +215,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             if (cacheTerrain) {
                 terrainCache.draw(this, viewport, terrainPixelsPerTile(viewport)) { drawGround(it) }
             } else {
-                drawGround(viewport)
+                drawProjected(viewport) { drawGround(it) }
             }
         }
 
@@ -201,19 +224,24 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             drawnCharacters = characters
             drawUnderCharacters(viewport, characters)
             val cache = spriteCache
+            cache.groundSquash = viewport.projection.squash
             cache.beginFrame()
             spriteBatch.begin(monitor.batchingEnabled)
+            val simplifyBelowPx = simplifyBelow.toPx()
             characters.forEach { character ->
+                val simplified = character.scale * viewport.cellSize < simplifyBelowPx && character !== world.player
                 drawCharacter(
                     character = character,
                     art = artOf(character),
                     frameIndex = 0,
-                    animation = animationOf(character),
-                    progress = animationProgressOf(character),
+                    animation = if (simplified) CharacterAnimation.IDLE else animationOf(character),
+                    progress = if (simplified) 0f else animationProgressOf(character),
+                    simplified = simplified,
                     batch = spriteBatch,
                     viewport = viewport,
                     cache = cache,
-                    weight = animationWeightOf(character)
+                    weight = if (simplified) 1f else animationWeightOf(character),
+                    groundOffset = groundOffsetOf(character)
                 )
             }
             spriteBatch.flush(this)

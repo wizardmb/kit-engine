@@ -50,6 +50,9 @@ class AtlasClip(
     /** The art the sheet is drawn with, if it is not a file. */
     internal var source: CharacterArt? = null
 
+    /** Draws a sheet with the given cell size for the given [KitDrawScope.groundSquash]. Replaces [load] if set. */
+    internal var drawSheet: ((cellSize: Int, groundSquash: Float) -> ImageBitmap)? = null
+
     /** Full size and its halves, large to small. */
     internal val cellSizes: List<Int>
 
@@ -76,8 +79,8 @@ class AtlasClip(
 
     internal fun isMirrored(direction: DirectionWay) = views[direction.ordinal].mirrored
 
-    internal suspend fun loadSheet(size: Int): ImageBitmap {
-        var sheet = load(size)
+    internal suspend fun loadSheet(size: Int, groundSquash: Float = 1f): ImageBitmap {
+        var sheet = drawSheet?.invoke(size, groundSquash) ?: load(size)
         var cell = sheet.width / frameCount
         checkSheet(sheet, if (cell == size) size else cellSize)
         // Halving an even cell averages pixels of that cell only.
@@ -110,25 +113,31 @@ fun CharacterArt.toAtlasClip(
     frameCount: Int,
     framesPerSecond: Float,
     cellSize: Int = 512
-): AtlasClip = AtlasClip(cellSize, rows, frameCount, framesPerSecond) { cell ->
-    val side = cell.toFloat()
-    val sheet = ImageBitmap(cell * frameCount, cell * rows.size)
-    val size = Size(sheet.width.toFloat(), sheet.height.toFloat())
-    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(sheet), size) {
-        rows.forEachIndexed { row, view ->
-            for (frame in 0 until frameCount) {
-                val cellCenter = Offset((frame + .5f) * side, (row + .5f) * side)
-                drawContext.canvas.save()
-                drawContext.canvas.clipRect(
-                    cellCenter.x - side / 2, cellCenter.y - side / 2, cellCenter.x + side / 2, cellCenter.y + side / 2
-                )
-                draw(asKitDrawScope(), cellCenter, side, view, 0, animation, frame.toFloat() / frameCount)
-                drawContext.canvas.restore()
+): AtlasClip {
+    fun sheetOf(cell: Int, groundSquash: Float): ImageBitmap {
+        val side = cell.toFloat()
+        val sheet = ImageBitmap(cell * frameCount, cell * rows.size)
+        val size = Size(sheet.width.toFloat(), sheet.height.toFloat())
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(sheet), size) {
+            rows.forEachIndexed { row, view ->
+                for (frame in 0 until frameCount) {
+                    val cellCenter = Offset((frame + .5f) * side, (row + .5f) * side)
+                    drawContext.canvas.save()
+                    drawContext.canvas.clipRect(
+                        cellCenter.x - side / 2, cellCenter.y - side / 2, cellCenter.x + side / 2, cellCenter.y + side / 2
+                    )
+                    draw(asKitDrawScope(groundSquash), cellCenter, side, view, 0, animation, frame.toFloat() / frameCount)
+                    drawContext.canvas.restore()
+                }
             }
         }
+        return sheet
     }
-    sheet
-}.also { it.source = this }
+    return AtlasClip(cellSize, rows, frameCount, framesPerSecond) { sheetOf(it, 1f) }.also {
+        it.source = this
+        it.drawSheet = ::sheetOf
+    }
+}
 
 /** Rows that cover all eight directions: the right views are mirrored left ones. */
 val LEFT_VIEWS: List<DirectionWay> = listOf(
@@ -213,15 +222,24 @@ class AtlasArt(
         batch.draw(scope, image, source, topLeft, size, mirrored)
     }
 
+    /** The first idle frame with half the detail. Linear filtering makes it soft. */
+    internal fun drawSimplified(
+        scope: DrawScope, batch: SpriteBatch, center: Offset, sidePx: Float, direction: DirectionWay
+    ) = withSprite(
+        center, sidePx, direction, 0, CharacterAnimation.IDLE, 0f, detail = .5f
+    ) { image, source, topLeft, size, mirrored ->
+        batch.draw(scope, image, source, topLeft, size, mirrored)
+    }
+
     private inline fun withSprite(
         center: Offset, sidePx: Float, direction: DirectionWay, frameIndex: Int,
-        animation: CharacterAnimation, progress: Float,
+        animation: CharacterAnimation, progress: Float, detail: Float = 1f,
         draw: (ImageBitmap, IntRect, Offset, Size, Boolean) -> Unit
     ) {
         // Whole pixels, like the cached idle frames.
         val side = sidePx.roundToInt().coerceAtLeast(1).toFloat()
         val wanted = clips[animation] ?: idle
-        val level = cache.levelFor(wanted, side, keepSharp)
+        val level = cache.levelFor(wanted, side * detail, keepSharp)
             ?: (if (wanted !== idle) cache.levelFor(idle, side, keepSharp) else null)
             // The idle clip may have been dropped during a long walk. A frame of the walk is better than no character.
             ?: clips.values.firstOrNull { cache.isLoaded(it) }?.let { cache.levelFor(it, side, keepSharp) }

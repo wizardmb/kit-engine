@@ -1,5 +1,6 @@
 package com.witerius.kit.engine.spatial
 
+import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
 import kotlin.math.floor
 
@@ -24,10 +25,14 @@ class SpatialGrid<T : Any>(
         internal var point: WorldPosition,
         internal var cell: Cell,
         internal val order: Long
-    )
+    ) {
+        /** Index in the bucket. */
+        internal var slot = 0
+    }
 
     private val entries = mutableMapOf<T, Entry<T>>()
-    private val buckets = mutableMapOf<Cell, MutableSet<Entry<T>>>()
+    // Lists, because walking through a set of tens of thousands of items takes several times longer.
+    private val buckets = mutableMapOf<Cell, ArrayList<Entry<T>>>()
     private var nextOrder = 0L
     val size: Int get() = entries.size
 
@@ -43,7 +48,7 @@ class SpatialGrid<T : Any>(
         val cell = Cell(index(point.x), index(point.y))
         val entry = Entry(item, point, cell, nextOrder++)
         entries[item] = entry
-        buckets.getOrPut(cell) { mutableSetOf() }.add(entry)
+        attach(entry)
         return true
     }
 
@@ -63,13 +68,24 @@ class SpatialGrid<T : Any>(
         if (entry.cell.x == x && entry.cell.y == y) return true
         detach(entry)
         entry.cell = Cell(x, y)
-        buckets.getOrPut(entry.cell) { mutableSetOf() }.add(entry)
+        attach(entry)
         return true
+    }
+
+    private fun attach(entry: Entry<T>) {
+        val bucket = buckets.getOrPut(entry.cell) { ArrayList() }
+        entry.slot = bucket.size
+        bucket.add(entry)
     }
 
     private fun detach(entry: Entry<T>) {
         val bucket = buckets.getValue(entry.cell)
-        bucket.remove(entry)
+        // The last entry takes the place of the removed one, so nothing else shifts.
+        val last = bucket.removeAt(bucket.lastIndex)
+        if (last !== entry) {
+            bucket[entry.slot] = last
+            last.slot = entry.slot
+        }
         if (bucket.isEmpty()) buckets.remove(entry.cell)
     }
 
@@ -129,6 +145,36 @@ class SpatialGrid<T : Any>(
         }
     }
 
+    /**
+     * Items whose points are on the screen or within [margin] tiles around it, see [Viewport.isVisible].
+     * In a turned projection this is much faster than asking for the whole rectangle around the screen.
+     */
+    fun forEachIn(viewport: Viewport, margin: Float = 0f, visit: (T, WorldPosition) -> Unit) {
+        require(margin.isFinite() && margin >= 0f)
+        // Upwards a tile of margin covers more of a squashed ground.
+        val reach = margin / viewport.projection.squash * if (viewport.projection.turn % 2 == 0) 1f else DIAGONAL
+        val x0 = index(viewport.startX - reach)
+        val x1 = index(viewport.endX + reach)
+        val y0 = index(viewport.startY - reach)
+        val y1 = index(viewport.endY + reach)
+        if ((x1.toDouble() - x0 + 1) * (y1.toDouble() - y0 + 1) >= entries.size) {
+            for (entry in entries.values) if (viewport.isVisible(entry.point, margin)) visit(entry.item, entry.point)
+            return
+        }
+        // Nothing in a bucket is farther than this from its middle, on the screen as well.
+        val radius = cellSize * DIAGONAL / 2f
+        for (y in y0..y1) for (x in x0..x1) {
+            val middle = WorldPosition((x + .5f) * cellSize, (y + .5f) * cellSize)
+            if (!viewport.isVisible(middle, margin + radius)) continue
+            val bucket = buckets[Cell(x, y)] ?: continue
+            val isInside = viewport.isVisible(middle, margin - radius)
+            for (i in bucket.indices) {
+                val entry = bucket[i]
+                if (isInside || viewport.isVisible(entry.point, margin)) visit(entry.item, entry.point)
+            }
+        }
+    }
+
     private inline fun collect(
         left: Float, top: Float, right: Float, bottom: Float,
         matches: (WorldPosition) -> Boolean
@@ -151,5 +197,10 @@ class SpatialGrid<T : Any>(
         val keys = LongArray(hits.size) { (hits[it].order shl 32) or it.toLong() }
         keys.sort()
         return keys.map { hits[it.toInt()].item }
+    }
+
+    private companion object {
+        /** Of a square with the side 1. */
+        const val DIAGONAL = 1.4143f
     }
 }

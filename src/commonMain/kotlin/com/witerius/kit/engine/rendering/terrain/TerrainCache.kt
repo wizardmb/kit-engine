@@ -7,9 +7,12 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.draw
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.witerius.kit.engine.math.Viewport
+import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.rendering.freezeBitmap
 import kotlin.math.roundToInt
 
@@ -21,6 +24,24 @@ fun terrainResolution(cellSize: Float): Int = when {
     cellSize < 96f -> 64
     else -> 128
 }
+
+/** Lets [drawFlat] draw the visible ground as if seen straight from above and puts it on the screen as in [viewport]. */
+internal fun DrawScope.drawProjected(viewport: Viewport, drawFlat: DrawScope.(Viewport) -> Unit) {
+    if (viewport.projection.isTopDown) return drawFlat(viewport)
+    val cellSize = viewport.cellSize
+    val [width, height] = viewport.endX - viewport.startX to viewport.endY - viewport.startY
+    val flat = Viewport(
+        size = Size(width * cellSize, height * cellSize),
+        cameraPosition = Offset(viewport.startX + width / 2f, viewport.startY + height / 2f),
+        cellSize = cellSize
+    )
+    val corner = WorldPosition(viewport.startX.toFloat(), viewport.startY.toFloat())
+    withTransform({ transform(viewport.groundMatrix(corner, 1f / cellSize)) }) {
+        draw(this, layoutDirection, drawContext.canvas, flat.size) { drawFlat(flat) }
+    }
+}
+
+private const val HALF_DIAGONAL = .7072f
 
 class TerrainCache(
     private val chunkSize: Int = 32,
@@ -61,6 +82,7 @@ class TerrainCache(
         tiles = minOf(chunkSize, 512 / resolution)
         val sidePx = tiles * resolution
         val limit = minOf(maxChunks, (96 * 1024 * 1024) / (4 * sidePx * sidePx))
+        val isTopDown = viewport.projection.isTopDown
         val cellSize = viewport.cellSize
         val origin = viewport.origin
 
@@ -72,12 +94,18 @@ class TerrainCache(
 
         // A viewport that cannot fit would repeatedly evict its own visible chunks.
         if ((endX - startX + 1L) * (endY - startY + 1L) > limit) {
-            drawChunk(viewport)
+            drawProjected(viewport, drawChunk)
             return@with
         }
 
         for (cy in startY..endY) {
             for (cx in startX..endX) {
+                // Corners of the area around a turned screen are not visible.
+                if (!isTopDown && !viewport.isVisible(
+                        WorldPosition((cx + .5f) * tiles, (cy + .5f) * tiles), tiles * HALF_DIAGONAL
+                    )
+                ) continue
+
                 val key = ChunkKey(cx, cy)
 
                 val bitmap = chunks.remove(key) ?: run {
@@ -92,6 +120,16 @@ class TerrainCache(
 
                 val x = cx * tiles
                 val y = cy * tiles
+
+                if (!isTopDown) {
+                    // Chunks overlap by a pixel, otherwise their smoothed edges leave light seams.
+                    val overlap = 1f + 1f / (tiles * cellSize * viewport.projection.squash)
+                    val corner = WorldPosition(x.toFloat(), y.toFloat())
+                    withTransform({ transform(viewport.groundMatrix(corner, overlap)) }) {
+                        drawImage(bitmap, dstSize = IntSize(tiles, tiles), filterQuality = FilterQuality.Low)
+                    }
+                    continue
+                }
 
                 val left = (origin.x + x * cellSize).roundToInt()
                 val top = (origin.y + y * cellSize).roundToInt()

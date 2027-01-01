@@ -29,6 +29,7 @@ import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.controls.CharacterAction
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.math.DirectionWay
+import com.witerius.kit.engine.math.Projection
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.rendering.KitDrawScope
@@ -53,23 +54,36 @@ class BaseGameFieldTest {
         override val scale = 1f
     }
 
-    private class World : GameWorld {
+    private class World(projection: Projection) : GameWorld {
         override val player = Robot(WorldPosition(0f, 0f), 4f)
         val others = mutableListOf<Robot>()
-        override val camera = GameCamera().apply { follow(player, instant = true) }
+        override val camera = GameCamera(projection).apply { follow(player, instant = true) }
     }
 
-    private object RedSquare : CharacterArt {
+    private class Recorder : CharacterArt {
+        /** The animation of every picture drawn. */
+        val animations = mutableListOf<CharacterAnimation>()
+
         override fun draw(
             scope: KitDrawScope, center: Offset, sidePx: Float, direction: DirectionWay,
             frameIndex: Int, animation: CharacterAnimation, progress: Float
-        ) = scope.drawRect(Color.Red, center - Offset(sidePx, sidePx) / 2f, Size(sidePx, sidePx))
+        ) {
+            animations += animation
+            scope.drawRect(Color.Red, center - Offset(sidePx, sidePx) / 2f, Size(sidePx, sidePx))
+        }
     }
 
-    private class Field(override val cacheTerrain: Boolean) : BaseGameField<World>(World()) {
+    private class Field(
+        override val cacheTerrain: Boolean, projection: Projection = Projection.TOP_DOWN, private val offset: Float = 0f
+    ) : BaseGameField<World>(World(projection)) {
+        override fun groundOffsetOf(character: CharacterInt) = offset
+
         var groundDraws = 0
         var updates = 0
         public override var isPaused by mutableStateOf(false)
+        public override var simplifyBelow = 0.dp
+        override fun animationOf(character: CharacterInt) = CharacterAnimation.WALK
+        val art = Recorder()
         var drawnDirection: DirectionWay? = null
         val actions = mutableMapOf<CharacterInt, CharacterAction>()
         override fun actionsFor(character: CharacterInt) = listOfNotNull(actions[character])
@@ -86,7 +100,7 @@ class BaseGameFieldTest {
         override fun charactersIn(viewport: Viewport): List<CharacterInt> = listOf(world.player) + world.others
         override fun artOf(character: CharacterInt): CharacterArt {
             drawnDirection = character.directionWay
-            return RedSquare
+            return art
         }
         override fun update(deltaTime: Float) {
             updates++
@@ -277,6 +291,68 @@ class BaseGameFieldTest {
             assertEquals(start, run.field.world.player.position)
             assertEquals(DirectionWay.of(step), run.field.drawnDirection)
         }
+        run.scene.close()
+    }
+
+    /** In a turned and squashed field clicks, keys, ground and characters agree with each other. */
+    @Test
+    fun isometricFieldWorksLikeTheSquareOne() {
+        for (cached in listOf(true, false)) {
+            val run = Run(Field(cached, Projection.ISOMETRIC, offset = .5f))
+            val player = run.field.world.player
+            val image = run.frames(3)
+            // The ground covers every corner, and the character stands on its position instead of being around it.
+            for ([x, y] in listOf(99 to 0, 0 to 99, 99 to 99)) assertEquals(Color.Green.toArgb(), image.getColor(x, y))
+            assertEquals(Color.Red.toArgb(), image.getColor(50, 35))
+            assertEquals(Color.Green.toArgb(), image.getColor(50, 55))
+
+            run.click(Offset(90f, 50f))
+            val target = run.field.controls.playerTarget!!
+            assertEquals(1.414f, target.x, .01f)
+            assertEquals(-1.414f, target.y, .01f)
+            run.frames(60)
+            assertEquals(target.x, player.position.x, .1f)
+            assertEquals(DirectionWay.TOP_RIGHT, player.directionWay)
+
+            val before = player.position
+            run.key(Key.W, KeyEventType.KeyDown)
+            run.frames(20)
+            run.key(Key.W, KeyEventType.KeyUp)
+            assertEquals(player.position.x - before.x, player.position.y - before.y, .01f)
+            assertTrue(player.position.y < before.y - .3f)
+            run.scene.close()
+        }
+    }
+
+    /** Characters are 20 px here. The player keeps walking at any size. */
+    @Test
+    fun smallCharactersStandStillExceptPlayer() {
+        val run = Run(Field(cacheTerrain = true))
+        run.field.world.others += Robot(WorldPosition(2f, 0f), 1f)
+        run.frames(3)
+        assertEquals(setOf(CharacterAnimation.WALK), run.field.art.animations.toSet())
+        run.field.simplifyBelow = 21.dp
+        run.field.art.animations.clear()
+        run.field.world.camera.moveTo(Offset(.1f, 0f))
+        run.frames(2)
+        // The idle picture comes from the cache, so it is drawn just once.
+        assertEquals(1, run.field.art.animations.count { it == CharacterAnimation.IDLE })
+        assertTrue(CharacterAnimation.WALK in run.field.art.animations)
+        run.scene.close()
+    }
+
+    /** The picture is above the position, so that is where the click finds it. */
+    @Test
+    fun clickFindsPictureInIsometricField() {
+        val run = Run(Field(cacheTerrain = true, Projection.ISOMETRIC, offset = .5f))
+        val other = Robot(WorldPosition(1.4142f, -1.4142f), 2f)
+        run.field.world.others += other
+        run.field.actions[other] = CharacterAction("talk", 1f) {}
+        run.frames(3)
+        run.rightClick(Offset(90f, 60f))
+        assertNull(run.field.controls.playerTarget)
+        run.rightClick(Offset(90f, 40f))
+        assertEquals(other.position, run.field.controls.playerTarget)
         run.scene.close()
     }
 }

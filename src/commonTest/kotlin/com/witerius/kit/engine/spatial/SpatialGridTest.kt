@@ -1,5 +1,9 @@
 package com.witerius.kit.engine.spatial
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.witerius.kit.engine.math.Projection
+import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
 import kotlin.random.Random
 import kotlin.test.*
@@ -37,6 +41,27 @@ class SpatialGridTest {
         grid.upsert(a)
         grid.upsert(b)
         assertEquals(listOf(a), grid.queryRadius(WorldPosition(0f, 0f), 5f))
+    }
+
+    @Test
+    fun viewportFindsWhatIsOnScreen() {
+        val random = Random(7)
+        fun point() = WorldPosition(random.nextFloat() * 400f - 200f, random.nextFloat() * 400f - 200f)
+        val bodies = MutableList(3000) { Body(point()).also { body -> grid.upsert(body) } }
+        for (projection in listOf(Projection.TOP_DOWN, Projection(squash = .5f), Projection.ISOMETRIC)) repeat(30) {
+            repeat(50) {
+                bodies.random(random).let { body -> body.point = point(); grid.upsert(body) }
+                bodies.removeAt(random.nextInt(bodies.size)).let(grid::remove)
+                bodies += Body(point()).also { body -> grid.upsert(body) }
+            }
+            val center = point()
+            val viewport = Viewport(Size(900f, 500f), Offset(center.x, center.y), 10f, projection)
+            val margin = it % 3 * 2f
+            val found = mutableListOf<Body>()
+            grid.forEachIn(viewport, margin) { body, _ -> found += body }
+            assertEquals(found.size, found.toSet().size)
+            assertEquals(bodies.filter { viewport.isVisible(it.point, margin) }.toSet(), found.toSet())
+        }
     }
 
     @Test

@@ -13,13 +13,15 @@ import kotlin.math.sqrt
  *
  * @param progress phase of the animation from 0 to 1. At rest it moves the breathing
  * @param walk from 0, at rest, to 1, on the move
+ * @param groundSquash see [com.witerius.kit.engine.math.Projection.squash]
  */
 class BodyPose(
     val skeleton: BodySkeleton,
     val locomotion: Locomotion,
     val view: DirectionWay,
     private val progress: Float,
-    walk: Float
+    walk: Float,
+    groundSquash: Float = 1f
 ) {
     /** Phase of the animation in radians, for the character's own details. */
     val phase = progress * TURN
@@ -47,12 +49,12 @@ class BodyPose(
 
     val isBack get() = facing < 0f
 
-    /** Unit vector of the movement in the picture. */
+    /** How the picture moves when the character goes a unit of length. Shorter than that on a squashed ground. */
     val travel: Offset = run {
         val x = if (turn > 0f) -1f else if (turn < 0f) 1f else 0f
         val y = if (facing > 0f) 1f else if (facing < 0f) -1f else 0f
         val length = sqrt(x * x + y * y)
-        Offset(x, y) / if ((locomotion as? Locomotion.Vault)?.backward == true) -length else length
+        Offset(x, y * groundSquash) / if ((locomotion as? Locomotion.Vault)?.backward == true) -length else length
     }
 
     // How long a unit of the body's length is in this view.

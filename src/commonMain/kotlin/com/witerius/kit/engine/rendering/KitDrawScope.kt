@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.IntRect
 
 /** Drawing commands for character art. A scope is valid only during the draw call. */
 interface KitDrawScope {
+    /** [com.witerius.kit.engine.math.Projection.squash] of the ground the character walks on. Steps must follow it. */
+    val groundSquash: Float get() = 1f
+
     fun drawCircle(color: Color, radius: Float, center: Offset, style: DrawStyle = Fill)
     fun drawRect(color: Color, topLeft: Offset, size: Size, style: DrawStyle = Fill)
     fun drawOval(color: Color, topLeft: Offset, size: Size, style: DrawStyle = Fill)

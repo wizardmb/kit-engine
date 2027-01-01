@@ -79,7 +79,7 @@ abstract class QuadrupedArt(
     ) {
         if (sidePx <= 0f) return
         val walk = if (animation == CharacterAnimation.WALK) weight else 0f
-        val pose = QuadrupedPose(skeleton, motion, direction, progress, walk)
+        val pose = QuadrupedPose(skeleton, motion, direction, progress, walk, scope.groundSquash)
         scope.translate(center.x - sidePx / 2f, center.y - sidePx / 2f) {
             scale(sidePx / skeleton.side, Offset.Zero) { drawPose(pose) }
         }

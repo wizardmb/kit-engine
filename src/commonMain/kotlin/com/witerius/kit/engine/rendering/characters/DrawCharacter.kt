@@ -31,6 +31,9 @@ fun clearCharacterBitmapCache() = SpriteCache.shared.clear()
  * [AtlasArt] is drawn from its own cache. The idle frame of any other art is kept in [cache] at the exact screen size.
  * Other frames of such art, and idle frames beyond the cache limit, are drawn directly and end the current batch.
  *
+ * @param groundOffset how far above its position the middle of the picture is, as a share of the character scale
+ * @param simplified draw a soft still picture, for characters too small to make out their steps. Only for [AtlasArt],
+ * other art ignores it: draw such characters idle
  * @param weight below 1 the character is between its idle pose and [animation], see [CharacterArt.drawTransition]
  */
 fun DrawScope.drawCharacter(
@@ -42,27 +45,31 @@ fun DrawScope.drawCharacter(
     viewport: Viewport,
     batch: SpriteBatch? = null,
     cache: SpriteCache = SpriteCache.shared,
-    weight: Float = 1f
+    weight: Float = 1f,
+    groundOffset: Float = 0f,
+    simplified: Boolean = false
 ) {
-    val position = viewport.worldToScreen(character.position)
     val sizePx = viewport.cellSize * character.scale
+    val position = viewport.worldToScreen(character.position) - Offset(0f, groundOffset * sizePx)
     if (sizePx <= 0f) return
-    val direction = art.viewFor(character.directionWay)
+    val direction = art.viewFor(viewport.projection.viewOf(character.directionWay))
+    val squash = viewport.projection.squash
 
     if (batch != null && art is AtlasArt) {
-        art.draw(this, batch, position, sizePx, direction, frameIndex, animation, progress)
+        if (simplified) art.drawSimplified(this, batch, position, sizePx, direction)
+        else art.draw(this, batch, position, sizePx, direction, frameIndex, animation, progress)
         return
     }
 
     if (weight < 1f && art !is AtlasArt) {
         batch?.flush(this)
-        art.drawTransition(this.asKitDrawScope(), position, sizePx, direction, animation, progress, weight)
+        art.drawTransition(this.asKitDrawScope(squash), position, sizePx, direction, animation, progress, weight)
         return
     }
 
     if (art is AtlasArt || animation != CharacterAnimation.IDLE || frameIndex != 0 || progress != 0f) {
         batch?.flush(this)
-        art.draw(this.asKitDrawScope(), position, sizePx, direction, frameIndex, animation, progress)
+        art.draw(this.asKitDrawScope(squash), position, sizePx, direction, frameIndex, animation, progress)
         return
     }
 
@@ -77,14 +84,14 @@ fun DrawScope.drawCharacter(
             canvas = Canvas(image),
             size = Size(side, side)
         ) {
-            art.draw(this.asKitDrawScope(), center, side, direction, 0, CharacterAnimation.IDLE, 0f)
+            art.draw(this.asKitDrawScope(squash), center, side, direction, 0, CharacterAnimation.IDLE, 0f)
         }
         image.freezeBitmap()
         image
     }
     if (bitmap == null) {
         batch?.flush(this)
-        art.draw(this.asKitDrawScope(), position, sizePx, direction, frameIndex, animation, progress)
+        art.draw(this.asKitDrawScope(squash), position, sizePx, direction, frameIndex, animation, progress)
         return
     }
 

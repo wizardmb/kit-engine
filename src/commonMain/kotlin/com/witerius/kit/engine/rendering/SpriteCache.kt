@@ -54,6 +54,17 @@ class SpriteCache(
 
     private var pageSide = pageSideFor(limitBytes)
 
+    /**
+     * [com.witerius.kit.engine.math.Projection.squash] for the steps of vector art. BaseGameField sets it itself.
+     * A change drops everything loaded, so fields with different projections need separate caches.
+     */
+    var groundSquash: Float = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            clear()
+        }
+
     /** Pixels currently held, in bytes. */
     val usedBytes: Long get() = pages.sumOf { it.bytes } + frameBytes
 
@@ -334,8 +345,9 @@ class SpriteCache(
             level.loading = true
             inFlight++
             val startedIn = generation
+            val squash = groundSquash
             scope.launch {
-                val sheet = runCatching { level.clip.loadSheet(level.cellSize) }
+                val sheet = runCatching { level.clip.loadSheet(level.cellSize, squash) }
                 results.trySend(Loaded(level, startedIn, sheet))
                 redraw = Unit
             }
