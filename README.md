@@ -312,6 +312,9 @@ GameCamera(Projection.ISOMETRIC)      // diamonds 2:1, the same as Projection(tu
 - Override `groundOffsetOf` so that characters stand on their positions with their feet.
 - Isometric tiles are half as high, so twice as many characters fit on the screen. For huge crowds set `simplifyBelow`:
   characters smaller than that are drawn as soft still pictures.
+- Move a crowd with `SpatialGrid.updateAll` and pick the visible ones with `SpatialGrid.mapIn`: with thousands of characters
+  they use several processor cores, and so do `CollisionSystem` and `sortedByDepth`. Small crowds stay on one thread.
+  A character moved this way must change only itself.
 
 The engine updates `world.camera` itself, so do not call `camera.update` in your `update`.
 [MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt) is a complete example.
@@ -724,6 +727,9 @@ GameCamera(Projection.ISOMETRIC)      // ромбы 2:1, то же, что Proje
 - Переопределите `groundOffsetOf`, чтобы персонажи стояли ногами в своём положении.
 - Ромбы вдвое ниже квадратов, поэтому на экран помещается вдвое больше персонажей. Для огромной толпы задайте `simplifyBelow`:
   кто мельче этого размера, рисуется размытым и неподвижным.
+- Двигайте толпу через `SpatialGrid.updateAll`, а видимых выбирайте через `SpatialGrid.mapIn`: на тысячах персонажей
+  они занимают несколько ядер процессора, как и `CollisionSystem` с `sortedByDepth`. Маленькая толпа остаётся в одном потоке.
+  Персонаж, которого двигают так, должен менять только себя.
 
 Движок сам обновляет `world.camera`, поэтому не вызывайте `camera.update` в своём `update`.
 Полный пример — [MeadowField.kt](sample/src/desktopMain/kotlin/MeadowField.kt).

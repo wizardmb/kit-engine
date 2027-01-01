@@ -1,11 +1,13 @@
 package com.witerius.kit.engine.spatial
 
+import com.witerius.kit.engine.core.mapChunks
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
 import kotlin.math.floor
 
 /**
- * Single-threaded point index in world units. Items need stable equals/hashCode.
+ * Point index in world units. Items need stable equals/hashCode.
+ * Use it from one thread: [updateAll] and [mapIn] share their work among several threads themselves.
  * Call upsert after moving an item. Results follow insertion order.
  * For objects with extent, expand the query and check the actual bounds afterwards.
  */
@@ -70,6 +72,32 @@ class SpatialGrid<T : Any>(
         entry.cell = Cell(x, y)
         attach(entry)
         return true
+    }
+
+    /**
+     * Moves a whole crowd on several threads and takes in its new positions. Returns true if the index changed.
+     *
+     * [move] gets every index from 0 until [count] once. It must change only the item with this index, and returns
+     * its entry if the item may have moved, otherwise null. Every entry may be returned only once.
+     */
+    fun updateAll(count: Int, move: (Int) -> Entry<T>?): Boolean {
+        val chunks = mapChunks(count, ITEMS_PER_CHUNK) { from, until ->
+            var changed = false
+            var crossing: ArrayList<Entry<T>>? = null
+            for (i in from until until) {
+                val entry = move(i) ?: continue
+                val point = positionOf(entry.item)
+                val old = entry.point
+                if (old.x == point.x && old.y == point.y) continue
+                changed = true
+                // Few items change their cell in one step. Buckets are shared, so those wait for a single thread.
+                if (entry.cell.x == index(point.x) && entry.cell.y == index(point.y)) entry.point = point
+                else (crossing ?: ArrayList<Entry<T>>().also { crossing = it }).add(entry)
+            }
+            if (changed) crossing ?: emptyList<Entry<T>>() else null
+        }
+        for (crossing in chunks) crossing?.forEach(::update)
+        return chunks.any { it != null }
     }
 
     private fun attach(entry: Entry<T>) {
@@ -150,6 +178,41 @@ class SpatialGrid<T : Any>(
      * In a turned projection this is much faster than asking for the whole rectangle around the screen.
      */
     fun forEachIn(viewport: Viewport, margin: Float = 0f, visit: (T, WorldPosition) -> Unit) {
+        val area = areaOf(viewport, margin)
+        if (area == null) {
+            for (entry in entries.values) if (viewport.isVisible(entry.point, margin)) visit(entry.item, entry.point)
+            return
+        }
+        for (y in area.top..area.bottom) visitRow(y, area, viewport, margin, visit)
+    }
+
+    /**
+     * What [transform] returns for the items of [forEachIn], without nulls and in the same order.
+     * With thousands of items in the index it works on several threads at once, so it must change only its own item.
+     */
+    fun <R : Any> mapIn(viewport: Viewport, margin: Float = 0f, transform: (T, WorldPosition) -> R?): List<R> {
+        val area = if (entries.size < ITEMS_PER_CHUNK * 2) null else areaOf(viewport, margin)
+        if (area == null) {
+            val all = ArrayList<R>()
+            forEachIn(viewport, margin) { item, point -> transform(item, point)?.let(all::add) }
+            return all
+        }
+        val parts = mapChunks(area.bottom - area.top + 1, 1) { from, until ->
+            val part = ArrayList<R>()
+            for (y in area.top + from until area.top + until) {
+                visitRow(y, area, viewport, margin) { item, point -> transform(item, point)?.let(part::add) }
+            }
+            part
+        }
+        if (parts.size == 1) return parts[0]
+        return ArrayList<R>(parts.sumOf { it.size }).apply { parts.forEach(::addAll) }
+    }
+
+    /** Cells that may hold what is visible. */
+    private class Area(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+    /** Null if checking every item is faster than checking the cells. */
+    private fun areaOf(viewport: Viewport, margin: Float): Area? {
         require(margin.isFinite() && margin >= 0f)
         // Upwards a tile of margin covers more of a squashed ground.
         val reach = margin / viewport.projection.squash * if (viewport.projection.turn % 2 == 0) 1f else DIAGONAL
@@ -157,13 +220,16 @@ class SpatialGrid<T : Any>(
         val x1 = index(viewport.endX + reach)
         val y0 = index(viewport.startY - reach)
         val y1 = index(viewport.endY + reach)
-        if ((x1.toDouble() - x0 + 1) * (y1.toDouble() - y0 + 1) >= entries.size) {
-            for (entry in entries.values) if (viewport.isVisible(entry.point, margin)) visit(entry.item, entry.point)
-            return
-        }
+        if ((x1.toDouble() - x0 + 1) * (y1.toDouble() - y0 + 1) >= entries.size) return null
+        return Area(x0, y0, x1, y1)
+    }
+
+    private inline fun visitRow(
+        y: Int, area: Area, viewport: Viewport, margin: Float, visit: (T, WorldPosition) -> Unit
+    ) {
         // Nothing in a bucket is farther than this from its middle, on the screen as well.
         val radius = cellSize * DIAGONAL / 2f
-        for (y in y0..y1) for (x in x0..x1) {
+        for (x in area.left..area.right) {
             val middle = WorldPosition((x + .5f) * cellSize, (y + .5f) * cellSize)
             if (!viewport.isVisible(middle, margin + radius)) continue
             val bucket = buckets[Cell(x, y)] ?: continue
@@ -200,6 +266,9 @@ class SpatialGrid<T : Any>(
     }
 
     private companion object {
+        /** Moving or checking this many items takes longer than handing them over to another thread. */
+        const val ITEMS_PER_CHUNK = 1024
+
         /** Of a square with the side 1. */
         const val DIAGONAL = 1.4143f
     }

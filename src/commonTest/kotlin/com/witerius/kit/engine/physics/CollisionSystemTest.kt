@@ -115,4 +115,53 @@ class CollisionSystemTest {
             assertTrue(touched.count { it !in pushed } <= 2, "${touched.count { it !in pushed }} of ${touched.size} missed")
         }
     }
+
+    private fun crowd(seed: Int, count: Int, side: Float): List<Thing> {
+        val random = Random(seed)
+        return List(count) { i ->
+            add(
+                random.nextFloat() * side, random.nextFloat() * side, radius = .5f + random.nextInt(3) * .3f,
+                physical = PhysicalProperties(mass = 1f + i % 3)
+            )
+        }
+    }
+
+    /** Threads must never decide the outcome: every run gives the same places down to the last bit. */
+    @Test
+    fun bigCrowdAlwaysPartsTheSameWay() {
+        val outcomes = List(8) {
+            bodies.clear()
+            val things = crowd(4, 6000, 90f)
+            run(20)
+            things.map { it.position }
+        }
+        for (outcome in outcomes) assertEquals(outcomes[0], outcome)
+    }
+
+    @Test
+    fun bigCrowdPartsCompletely() {
+        val things = crowd(6, 5000, 160f)
+        fun overlaps() = things.indices.sumOf { i ->
+            (0 until i).count { j -> things[i].distanceTo(things[j]) < bodies[i].radius + bodies[j].radius - .05f }
+        }
+        val before = overlaps()
+        run(60 * 10)
+        assertTrue(before > 1000 && overlaps() < before / 100, "$before overlaps before, ${overlaps()} after")
+    }
+
+    /** Same as [findsEveryPair] for a crowd big enough to be shared among threads, with and without a giant. */
+    @Test
+    fun threadsMissNobody() {
+        for (giant in listOf(1f, 3f, 40f)) {
+            bodies.clear()
+            val things = crowd(7, 3000, 130f) + add(65f, 65f, radius = giant)
+            val touched = things.indices.filter { i ->
+                things.indices.any { j -> i != j && things[i].distanceTo(things[j]) < bodies[i].radius + bodies[j].radius - .01f }
+            }
+            val pushed = HashSet<Thing>()
+            CollisionSystem<Thing>(maxSpeed = 1000f).update(1e-3f, bodies) { item, _, _ -> pushed += item }
+            val missed = touched.count { things[it] !in pushed }
+            assertTrue(touched.size > 1000 && missed <= touched.size / 100, "$missed of ${touched.size} missed, giant $giant")
+        }
+    }
 }

@@ -1,8 +1,11 @@
 package com.witerius.kit.engine.physics
 
+import com.witerius.kit.engine.core.mapChunks
+import com.witerius.kit.engine.core.runParallel
 import com.witerius.kit.engine.entities.Positionable
 import com.witerius.kit.engine.movement.MovementType
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -44,7 +47,10 @@ class CollisionBody<T : Positionable>(
  * is allowed by the passability of the other, so flyers do not touch walkers.
  *
  * Built for tens of thousands of moving bodies: the work arrays are reused, and a pair is found by its larger body,
- * so one giant does not slow down the search for everybody else. Not thread-safe.
+ * so one giant does not slow down the search for everybody else.
+ *
+ * Call it from one thread. Big crowds are shared among several threads inside, and the result does not depend on
+ * how many there are. Positions are read on those threads, but [Push] is always called on the calling one.
  *
  * @param stiffness how quickly overlap disappears, per second
  * @param maxSpeed the fastest a body can be pushed, in tiles per second
@@ -82,6 +88,10 @@ class CollisionSystem<T : Positionable>(
      */
     private var rowStep = 1
 
+    /** Slots sorted by bands of rows, to handle bands far from each other at the same time. Same layout as the buckets. */
+    private var bandSlots = IntArray(0)
+    private val bandStart = IntArray(MAX_BANDS + 1)
+
     /** Parts [bodies], each listed once. For a huge crowd pass only those on the screen and somewhat around it. */
     fun update(deltaTime: Float, bodies: List<CollisionBody<T>>, push: Push<T>) {
         if (bodies.size < 2 || deltaTime <= 0f) return
@@ -91,7 +101,10 @@ class CollisionSystem<T : Positionable>(
         val cellSize = (radiusSum / bodies.size * 2).toFloat()
         fillGrid(bodies, cellSize)
         val maxShift = maxSpeed * deltaTime
-        separate(bodies.size, cellSize, 1f - exp(-stiffness * deltaTime), maxShift)
+        val strength = 1f - exp(-stiffness * deltaTime)
+        if (bodies.size < PARALLEL_FROM || !separateInBands(bodies, cellSize, strength, maxShift)) {
+            for (slot in bodies.indices) separate(slot, bodies.size, cellSize, strength, maxShift, Int.MIN_VALUE, Int.MAX_VALUE)
+        }
         report(bodies, maxShift, push)
     }
 
@@ -99,63 +112,119 @@ class CollisionSystem<T : Positionable>(
         val count = bodies.size
         if (slotOf.size < count) allocate(count)
         bucketStart.fill(0)
-        for (i in 0 until count) {
-            val position = bodies[i].item.position
-            startX[i] = position.x
-            startY[i] = position.y
-            val bucket = bucket(cell(position.x, cellSize), cell(position.y, cellSize))
-            slotOf[i] = bucket
-            bucketStart[bucket]++
+        // Objects are scattered over memory, so reading them takes longer than all the counting.
+        mapChunks(count, BODIES_PER_CHUNK) { from, until ->
+            for (i in from until until) {
+                val position = bodies[i].item.position
+                startX[i] = position.x
+                startY[i] = position.y
+                slotOf[i] = bucket(cell(position.x, cellSize), cell(position.y, cellSize))
+            }
         }
+        for (i in 0 until count) bucketStart[slotOf[i]]++
         // Counting sort: each start is first the end of its bucket, then moves back to the start.
         var end = 0
         for (bucket in bucketStart.indices) {
             end += bucketStart[bucket]
             bucketStart[bucket] = end
         }
-        for (i in count - 1 downTo 0) {
-            val body = bodies[i]
-            val slot = --bucketStart[slotOf[i]]
-            slotOf[i] = slot
-            val at = slot * STRIDE
-            state[at] = startX[i]
-            state[at + 1] = startY[i]
-            state[at + 2] = body.radius
-            state[at + 3] = body.inverseMass
-            cellY[slot] = cell(startY[i], cellSize)
-            moves[slot] = body.moves
-            passableFor[slot] = body.passableFor
-        }
-    }
-
-    private fun separate(count: Int, cellSize: Float, strength: Float, maxShift: Float) {
-        val mask = bucketStart.size - 2
-        for (a in 0 until count) {
-            val x = state[a * STRIDE]
-            val y = state[a * STRIDE + 1]
-            // Partners are not larger, so this reaches all of them.
-            val reach = state[a * STRIDE + 2] * 2f
-            val x0 = cell(x - reach, cellSize)
-            val columns = cell(x + reach, cellSize) - x0
-            val y0 = cell(y - reach, cellSize)
-            val y1 = cell(y + reach, cellSize)
-            if ((columns + 1.0) * (y1.toDouble() - y0 + 1) >= count) {
-                for (b in 0 until count) separateFrom(a, b, b + 1, cellY[b], strength, maxShift)
-                continue
-            }
-            for (row in y0..y1) {
-                // Cells of a row are in consecutive buckets, so the whole row is one or two ranges of slots.
-                val first = bucket(x0, row)
-                val last = first + columns
-                separateFrom(a, bucketStart[first], bucketStart[minOf(last, mask) + 1], row, strength, maxShift)
-                if (last > mask) separateFrom(a, 0, bucketStart[last - mask], row, strength, maxShift)
+        for (i in count - 1 downTo 0) slotOf[i] = --bucketStart[slotOf[i]]
+        mapChunks(count, BODIES_PER_CHUNK) { from, until ->
+            for (i in from until until) {
+                val body = bodies[i]
+                val slot = slotOf[i]
+                val at = slot * STRIDE
+                state[at] = startX[i]
+                state[at + 1] = startY[i]
+                state[at + 2] = body.radius
+                state[at + 3] = body.inverseMass
+                cellY[slot] = cell(startY[i], cellSize)
+                moves[slot] = body.moves
+                passableFor[slot] = body.passableFor
             }
         }
     }
 
     /**
+     * Cuts the ground into bands of rows and handles every other band at the same time, then the rest.
+     * A band is at least twice as high as anybody in it can reach, so two threads never touch the same body.
+     * Returns false if there are too few bands for that, for example because of a giant.
+     */
+    private fun separateInBands(
+        bodies: List<CollisionBody<T>>, cellSize: Float, strength: Float, maxShift: Float
+    ): Boolean {
+        val count = bodies.size
+        var firstRow = Int.MAX_VALUE
+        var lastRow = Int.MIN_VALUE
+        var maxRadius = 0f
+        for (slot in 0 until count) {
+            val row = cellY[slot]
+            if (row < firstRow) firstRow = row
+            if (row > lastRow) lastRow = row
+            maxRadius = maxOf(maxRadius, state[slot * STRIDE + 2])
+        }
+        val rows = lastRow.toLong() - firstRow + 1
+        // One more row, because earlier partners may have pushed a body out of its own.
+        val reach = ceil(maxRadius * 2f / cellSize).toLong() + 1
+        val height = maxOf(reach * 2, (rows + MAX_BANDS - 1) / MAX_BANDS)
+        val bands = ((rows + height - 1) / height).toInt()
+        if (bands < MIN_BANDS) return false
+
+        bandStart.fill(0)
+        fun bandOf(slot: Int) = ((cellY[slot].toLong() - firstRow) / height).toInt()
+        for (slot in 0 until count) bandStart[bandOf(slot)]++
+        var end = 0
+        for (band in bandStart.indices) {
+            end += bandStart[band]
+            bandStart[band] = end
+        }
+        for (slot in count - 1 downTo 0) bandSlots[--bandStart[bandOf(slot)]] = slot
+
+        for (parity in 0..1) runParallel((bands + 1 - parity) / 2) { pair ->
+            val band = pair * 2 + parity
+            val top = firstRow + band * height
+            val minRow = (top - reach).coerceAtLeast(Int.MIN_VALUE.toLong()).toInt()
+            val maxRow = (top + height - 1 + reach).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            for (i in bandStart[band] until bandStart[band + 1]) {
+                separate(bandSlots[i], count, cellSize, strength, maxShift, minRow, maxRow)
+            }
+        }
+        return true
+    }
+
+    /** Parts [a] from its partners in the rows from [minRow] to [maxRow]. */
+    private fun separate(
+        a: Int, count: Int, cellSize: Float, strength: Float, maxShift: Float, minRow: Int, maxRow: Int
+    ) {
+        val mask = bucketStart.size - 2
+        val x = state[a * STRIDE]
+        val y = state[a * STRIDE + 1]
+        // Partners are not larger, so this reaches all of them.
+        val reach = state[a * STRIDE + 2] * 2f
+        val x0 = cell(x - reach, cellSize)
+        val columns = cell(x + reach, cellSize) - x0
+        val y0 = maxOf(cell(y - reach, cellSize), minRow)
+        val y1 = minOf(cell(y + reach, cellSize), maxRow)
+        if ((columns + 1.0) * (y1.toDouble() - y0 + 1) >= count) {
+            for (b in 0 until count) {
+                val row = cellY[b]
+                if (row in minRow..maxRow) separateFrom(a, b, b + 1, row, strength, maxShift)
+            }
+            return
+        }
+        for (row in y0..y1) {
+            // Cells of a row are in consecutive buckets, so the whole row is one or two ranges of slots.
+            val first = bucket(x0, row)
+            val last = first + columns
+            separateFrom(a, bucketStart[first], bucketStart[minOf(last, mask) + 1], row, strength, maxShift)
+            if (last > mask) separateFrom(a, 0, bucketStart[last - mask], row, strength, maxShift)
+        }
+    }
+
+    /**
      * Parts [a] from its partners in the slots [from] until [to]. A bucket may also hold cells of other rows:
-     * only those of [row] count, otherwise a pair could be handled twice.
+     * only those of [row] count, otherwise a pair could be handled twice. Another thread may be moving the others
+     * right now, which does no harm: whatever is read about them is thrown away.
      */
     private fun separateFrom(a: Int, from: Int, to: Int, row: Int, strength: Float, maxShift: Float) {
         val state = state
@@ -229,6 +298,7 @@ class CollisionSystem<T : Positionable>(
         cellY = IntArray(capacity)
         moves = IntArray(capacity)
         passableFor = IntArray(capacity)
+        bandSlots = IntArray(capacity)
         // A power of two, so that the bucket is a mask, and one more element for the end of the last bucket.
         val buckets = (capacity * 2 - 1).takeHighestOneBit() * 2
         bucketStart = IntArray(buckets + 1)
@@ -242,6 +312,12 @@ class CollisionSystem<T : Positionable>(
 
     private companion object {
         const val STRIDE = 4
+
+        /** Smaller crowds are parted on one thread: sharing the work would take as long as the work. */
+        const val PARALLEL_FROM = 1000
+        const val BODIES_PER_CHUNK = 512
+        const val MIN_BANDS = 4
+        const val MAX_BANDS = 32
 
         const val MIN_DISTANCE = 1e-4f
 

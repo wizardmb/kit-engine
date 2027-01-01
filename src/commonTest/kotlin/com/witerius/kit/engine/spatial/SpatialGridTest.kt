@@ -109,4 +109,38 @@ class SpatialGridTest {
         }
         assertEquals(1, grid.size)
     }
+
+    /** A crowd moved on several threads must end up in the same places of the index as one moved one by one. */
+    @Test
+    fun crowdUpdateMatchesSingleUpdates() {
+        class Walker(var position: WorldPosition)
+        val random = Random(8)
+        fun place() = WorldPosition(random.nextFloat() * 400 - 200, random.nextFloat() * 400 - 200)
+        val crowd = List(20_000) { Walker(place()) }
+        val shared = SpatialGrid<Walker>(8f) { it.position }
+        val single = SpatialGrid<Walker>(8f) { it.position }
+        crowd.forEach { shared.upsert(it); single.upsert(it) }
+        val entries = crowd.map { shared.entryOf(it)!! }
+        val viewport = Viewport(Size(1600f, 900f), Offset(10f, -20f), 12f, Projection.ISOMETRIC)
+        repeat(30) { step ->
+            val targets = crowd.map { if (random.nextInt(3) == 0) place() else it.position }
+            val changed = shared.updateAll(crowd.size) { i ->
+                // Every seventh stands still and says so.
+                if (i % 7 == step % 7) null else entries[i].also { crowd[i].position = targets[i] }
+            }
+            assertTrue(changed)
+            crowd.forEach(single::upsert)
+            val expected = ArrayList<Walker>()
+            single.forEachIn(viewport, 2f) { item, _ -> expected += item }
+            val found = shared.mapIn(viewport, 2f) { item, _ -> item }
+            assertTrue(expected.size > 1000)
+            assertEquals(expected.size, found.size)
+            assertEquals(expected.toSet(), found.toSet())
+            val order = ArrayList<Walker>()
+            shared.forEachIn(viewport, 2f) { item, _ -> order += item }
+            assertEquals<List<Walker>>(order, found)
+        }
+        assertFalse(shared.updateAll(crowd.size) { entries[it] })
+        assertEquals(crowd.size, shared.query(-300f, -300f, 300f, 300f).size)
+    }
 }

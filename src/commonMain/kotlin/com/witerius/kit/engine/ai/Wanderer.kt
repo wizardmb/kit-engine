@@ -13,6 +13,9 @@ import kotlin.random.Random
  *
  * Lets a character finish its leap first, see [CharacterInt.isBusy]. Ignores obstacles:
  * to part characters that walk into each other, use CollisionSystem after moving them all.
+ *
+ * Different characters may be updated on different threads, see SpatialGrid.updateAll. Do not share [random] then,
+ * unless it is the default one.
  */
 class Wanderer(
     private val character: CharacterInt,
