@@ -1,5 +1,7 @@
 package com.witerius.kit.engine.narrative
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 /** A language the game is translated to, `languages.json`. [code] is a tag such as `pt` or `pt-BR`. */
@@ -124,12 +126,16 @@ data class NarrativeEntryText(
 )
 
 /** A character, an item or a location in all languages. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class NarrativeEntryData(
     val id: String,
     /** Path of the picture for all languages that have none of their own, see [NarrativeFiles.readPicture]. Empty if there is none. */
     val picture: String = "",
     val pictureType: NarrativePictureType = NarrativePictureType.SPRITE,
+    /** Only for characters, see [NarrativeEntry.isUnique]. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val isUnique: Boolean = false,
     val texts: Map<String, NarrativeEntryText> = emptyMap()
 ) {
     fun inLanguage(code: String, fallbacks: List<String> = emptyList()): NarrativeEntry {
@@ -137,7 +143,7 @@ data class NarrativeEntryData(
         return NarrativeEntry(
             id, sources.map { it.name }.firstOrNull { it.isNotBlank() }.orEmpty(),
             sources.map { it.description }.firstOrNull { it.isNotBlank() }.orEmpty(),
-            texts[code]?.picture ?: picture, pictureType
+            texts[code]?.picture ?: picture, pictureType, isUnique
         )
     }
 

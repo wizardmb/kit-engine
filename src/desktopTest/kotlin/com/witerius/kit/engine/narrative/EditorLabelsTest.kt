@@ -53,11 +53,11 @@ class EditorLabelsTest {
     }
 
     /** Opens the editor with one start card on every tab. */
-    private fun open(tabs: Int, card: NarrativeCardData = NarrativeCardData("Card")) {
+    private fun open(tabs: Int, card: NarrativeCardData = NarrativeCardData("Card"), catalog: NarrativeCatalogData = NarrativeCatalogData()) {
         val ids = (1..tabs).map { "card$it" }
         store.saveAll(NarrativeProject(
             NarrativeGraph(ids.mapIndexed { i, id -> NarrativeTab("Tab ${i + 1}", id, listOf(NarrativePlacement(id, 0, 0))) }),
-            ids.associateWith { card }, NarrativeCatalogData(), listOf(NarrativeLanguage("ru", "Русский"), NarrativeLanguage("en", "English"))
+            ids.associateWith { card }, catalog, listOf(NarrativeLanguage("ru", "Русский"), NarrativeLanguage("en", "English"))
         ))
         show()
     }
@@ -369,6 +369,25 @@ class EditorLabelsTest {
         assertFalse(strings.characters in labels())
         click(strings.save)
         assertEquals(text, store.load()!!.cards.values.single().texts["en"])
+    }
+
+    @Test
+    fun characterIsMarkedAsUnique() {
+        val tripod = NarrativeEntryData("TRIPOD", texts = mapOf("ru" to NarrativeEntryText("Треног")))
+        open(tabs = 1, NarrativeCardData("Card", speakerId = "TRIPOD"), NarrativeCatalogData(characters = listOf(tripod)))
+        openForm()
+        click("Треног")
+        assertFalse(strings.unique in labels())
+        click(strings.create)
+        type("gatherer", into = strings.id)
+        click(strings.unique)
+        click(strings.save)
+        assertTrue(strings.unique in labels(), "the list shows the mark")
+        val characters = store.load()!!.catalog.characters
+        assertEquals(listOf("TRIPOD" to false, "gatherer" to true), characters.map { it.id to it.isUnique })
+        assertTrue(store.load()!!.catalog.inLanguage("ru").characters.last().isUnique)
+        // Catalogs without unique characters stay as they were.
+        assertEquals(1, File(folder, "catalog.json").readText().split("isUnique").size - 1)
     }
 
     /** Tasks used to be written in the description. */

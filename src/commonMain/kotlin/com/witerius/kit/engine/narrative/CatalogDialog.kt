@@ -78,6 +78,7 @@ internal fun CatalogDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         EntryText(kind, entry, state, Modifier.weight(1f))
+                        if (entry.isUnique) Label(strings.unique, color = EditorColors.accent, size = 12)
                         GlyphButton(Glyph.PENCIL, { editing = Editing(state.entry(kind, entry.id)) })
                         GlyphButton(Glyph.CLOSE, { deleting = entry })
                     }
@@ -141,6 +142,10 @@ private fun EntryForm(
                     if (isNew) {
                         val isWrong = isTaken || draft.id.isNotEmpty() && !NarrativeStore.isValidId(draft.id)
                         Label(strings.idRule, color = if (isWrong) EditorColors.danger else EditorColors.muted, size = 12)
+                    }
+                    if (kind == NarrativeKind.CHARACTER) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Checkbox(strings.unique, draft.isUnique) { draft = draft.copy(isUnique = it) }
+                        Label(strings.uniqueHint, color = EditorColors.muted, size = 12)
                     }
                     key(language) {
                         InputField(

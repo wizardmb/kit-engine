@@ -114,7 +114,9 @@ data class NarrativeEntry(
     val description: String = "",
     /** Path of the picture, see [NarrativeFiles.readPicture]. Empty if there is none. */
     val picture: String = "",
-    val pictureType: NarrativePictureType = NarrativePictureType.SPRITE
+    val pictureType: NarrativePictureType = NarrativePictureType.SPRITE,
+    /** The only one of its kind in the world. A mark for the game: the editor and the runner do not use it. */
+    val isUnique: Boolean = false
 )
 
 /** Characters, items and locations in one language, see [NarrativeCatalogData.inLanguage]. */

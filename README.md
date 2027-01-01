@@ -235,6 +235,7 @@ tabs/<tab name>/cards/<title>_<id>/
   Paths start from the folder `pictures`. A picture from elsewhere is copied when you save: `characters/<name>_<id>/character_<name>_<id>.png`, and the same for `items` and `locations`.
   The copy is deleted when you replace the picture or delete the entry. Originals and other files of the game are never touched.
 - Lists of characters, items and locations have a search by name in any language and by id.
+- A character can be marked as a **unique NPC**, the only one in the world. The mark is `isUnique` in `catalog.json`, and what follows from it is up to the game. It does not change the id.
 - A card has one character, who says the line. When somebody else answers, that is the next card.
 - **Settings** hold the attitude of characters to the main character: a list of parameters such as trust or fear, with limits and a value to start from. The example can be changed, deleted or turned off.
   The languages are on the left, as in the form of a card: every parameter has a name in each of them.
@@ -650,6 +651,7 @@ tabs/<название вкладки>/cards/<название>_<id>/
   Пути считаются от папки `pictures`. Картинка из другого места при сохранении копируется: `characters/<имя>_<id>/character_<имя>_<id>.png`, так же для `items` и `locations`.
   Копия удаляется, когда вы меняете картинку или удаляете запись. Исходники и остальные файлы игры редактор не трогает.
 - В списках персонажей, предметов и локаций есть поиск по имени на любом языке и по id.
+- Персонажа можно отметить как **уникального NPC**, то есть единственного в мире. Отметка хранится в `catalog.json` как `isUnique`, а что из неё следует, решает игра. На id она не влияет.
 - В карточке один персонаж, он и говорит реплику. Если отвечает другой, это следующая карточка.
 - В **Настройках** задаётся отношение персонажей к главному герою: список параметров, например доверие и страх, с пределами и начальным значением. Набор для примера можно изменить, удалить или отключить.
   Слева список языков, как в окне карточки: у каждого параметра своё название на каждом языке.
