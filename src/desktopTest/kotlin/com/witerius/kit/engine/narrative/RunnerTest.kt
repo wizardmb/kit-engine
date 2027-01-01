@@ -200,6 +200,55 @@ class RunnerTest {
         assertEquals(listOf("plan"), shown(ask, "task" to task("find").copy(speakerId = "BOT", requirements = hard.requirements)))
     }
 
+    private fun NarrativeRunner.talk(): List<String> {
+        emit("talk")
+        return generateSequence { current?.also { choose(it.data.outcomes.firstOrNull()) }?.id }.toList()
+    }
+
+    /** The talk follows the story, goes on for ever and is the same after loading. */
+    @Test
+    fun repeatableCardOpensAgain() {
+        val project = project(
+            mapOf(
+                "start" to speech("meet"), "first" to speech("talk", isStart = true).copy(isRepeatable = true), "more" to speech(),
+                "task" to task("find"), "waits" to speech("talk").copy(isRepeatable = true),
+                "once" to speech("talk"), "thanks" to speech("talk").copy(isRepeatable = true)
+            ),
+            NarrativeLink("first", "more"), NarrativeLink("start", "task"), NarrativeLink("start", "waits"),
+            NarrativeLink("task", "once"), NarrativeLink("task", "thanks")
+        )
+        var runner = run(project)
+        fun check(vararg ids: String) {
+            assertEquals(ids.toList(), runner.talk())
+            runner = run(project, steps.toList())
+            assertNull(runner.current)
+        }
+        check("first", "more")
+        check("first", "more")
+        runner.emit("meet")
+        runner.choose()
+        check("waits")
+        check("waits")
+        assertEquals(listOf("task"), runner.tasks.map { it.id })
+        runner.emit("find")
+        check("once")
+        check("thanks")
+        check("thanks")
+    }
+
+    @Test
+    fun repeatableCardChecksRequirements() {
+        val cards = mapOf(
+            "any" to speech("talk").copy(isRepeatable = true),
+            "kind" to speech("talk", isStart = true).copy(isRepeatable = true, speakerId = "BOT", requirements = listOf(NarrativeRequirement("trust", min = 60)))
+        )
+        val plain = project(cards)
+        val runner = run(NarrativeProject(plain.graph, cards, plain.catalog, plain.languages, relations = NarrativeRelations(true, listOf(relation("trust", 0..100, 50)))))
+        assertEquals(listOf("any"), runner.talk())
+        runner.changeRelation("BOT", "trust", 20)
+        assertEquals(listOf("kind"), runner.talk())
+    }
+
     @Test
     fun relationsCanBeOff() {
         val runner = run(refusal(isEnabled = false))

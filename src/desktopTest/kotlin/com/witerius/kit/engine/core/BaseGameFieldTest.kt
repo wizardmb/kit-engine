@@ -26,6 +26,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.camera.GameCamera
+import com.witerius.kit.engine.controls.CharacterAction
+import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
@@ -44,13 +46,16 @@ import kotlin.test.assertTrue
 
 class BaseGameFieldTest {
 
+    private class Robot(at: WorldPosition, speed: Float) : BaseCharacter(at, DirectionWay.DOWN, speed) {
+        override val type = object : BaseCharacterType {}
+        override val skin = object : BaseCharacterSkin {}
+        override val level = 1
+        override val scale = 1f
+    }
+
     private class World : GameWorld {
-        override val player = object : BaseCharacter(WorldPosition(0f, 0f), DirectionWay.DOWN, 4f) {
-            override val type = object : BaseCharacterType {}
-            override val skin = object : BaseCharacterSkin {}
-            override val level = 1
-            override val scale = 1f
-        }
+        override val player = Robot(WorldPosition(0f, 0f), 4f)
+        val others = mutableListOf<Robot>()
         override val camera = GameCamera().apply { follow(player, instant = true) }
     }
 
@@ -66,13 +71,15 @@ class BaseGameFieldTest {
         var updates = 0
         public override var isPaused by mutableStateOf(false)
         var drawnDirection: DirectionWay? = null
+        val actions = mutableMapOf<CharacterInt, CharacterAction>()
+        override fun actionsFor(character: CharacterInt) = listOfNotNull(actions[character])
 
         override val cellSize = 20.dp
         override fun DrawScope.drawGround(viewport: Viewport) {
             groundDraws++
             drawRect(Color.Green)
         }
-        override fun charactersIn(viewport: Viewport): List<CharacterInt> = listOf(world.player)
+        override fun charactersIn(viewport: Viewport): List<CharacterInt> = listOf(world.player) + world.others
         override fun artOf(character: CharacterInt): CharacterArt {
             drawnDirection = character.directionWay
             return RedSquare
@@ -83,7 +90,7 @@ class BaseGameFieldTest {
 
         @Composable
         override fun BoxScope.Hud() {
-            Canvas(Modifier.size(10.dp)) { drawRect(Color.Blue) }
+            Canvas(Modifier.size(10.dp).blocksField()) { drawRect(Color.Blue) }
         }
     }
 
@@ -97,12 +104,14 @@ class BaseGameFieldTest {
             return Bitmap.makeFromImage(scene.render(nextFrame()))
         }
 
-        fun rightClick(at: Offset) {
-            scene.sendPointerEvent(
-                PointerEventType.Press, at, buttons = PointerButtons(isSecondaryPressed = true), button = PointerButton.Secondary
-            )
-            scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = PointerButton.Secondary)
+        fun click(at: Offset, button: PointerButton = PointerButton.Primary) {
+            val isPrimary = button == PointerButton.Primary
+            val pressed = PointerButtons(isPrimaryPressed = isPrimary, isSecondaryPressed = !isPrimary)
+            scene.sendPointerEvent(PointerEventType.Press, at, buttons = pressed, button = button)
+            scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = button)
         }
+
+        fun rightClick(at: Offset) = click(at, PointerButton.Secondary)
 
         fun key(key: Key, type: KeyEventType) = scene.sendKeyEvent(KeyEvent(key, type))
         private fun nextFrame(): Long = nanos.also { nanos += 16_000_000L }
@@ -142,34 +151,98 @@ class BaseGameFieldTest {
 
     /** The field is 100 px, a tile is 20 px and the camera starts at the player, so the click is two tiles to the right. */
     @Test
-    fun rightClickSendsPlayerUntilKeysOrPause() {
+    fun leftClickSendsPlayerUntilKeysOrPause() {
         val target = WorldPosition(2f, 0f)
         val run = Run(Field(cacheTerrain = true))
         val player = run.field.world.player
         run.frames(3)
-        run.rightClick(Offset(90f, 50f))
+        run.click(Offset(90f, 50f))
         assertEquals(target, run.field.controls.playerTarget)
         run.frames(60)
         assertEquals(target.x, player.position.x, .1f)
         assertNull(run.field.controls.playerTarget)
         assertEquals(false, player.isMoving)
 
-        run.rightClick(Offset(90f, 50f))
+        run.click(Offset(90f, 50f))
         run.frames(2)
         run.key(Key.A, KeyEventType.KeyDown)
         run.frames(2)
         assertNull(run.field.controls.playerTarget)
         run.key(Key.A, KeyEventType.KeyUp)
 
-        run.rightClick(Offset(90f, 50f))
+        run.click(Offset(90f, 50f))
         run.frames(2)
         assertEquals(true, player.isMoving)
         run.field.isPaused = true
         run.frames(2)
         assertEquals(false, player.isMoving)
-        run.rightClick(Offset(90f, 50f))
+        run.click(Offset(90f, 50f))
         assertNull(run.field.controls.playerTarget)
         run.scene.close()
+    }
+
+    @Test
+    fun clicksOnPanelsAndRightClicksOnGroundMoveNobody() {
+        val run = Run(Field(cacheTerrain = true))
+        run.frames(3)
+        run.click(Offset(5f, 5f))
+        assertNull(run.field.controls.playerTarget)
+        run.rightClick(Offset(90f, 50f))
+        assertNull(run.field.controls.playerTarget)
+        run.click(Offset(15f, 15f))
+        assertEquals(WorldPosition(-1.75f, -1.75f), run.field.controls.playerTarget)
+        run.scene.close()
+    }
+
+    /** The player follows a walking character, stops near it and faces it. */
+    @Test
+    fun rightClickComesUpToCharacterAndActsOnce() {
+        val run = Run(Field(cacheTerrain = true))
+        val world = run.field.world
+        val other = Robot(WorldPosition(2f, 0f), 2f)
+        val silent = Robot(WorldPosition(2f, 0f), 2f)
+        world.others += listOf(other, silent)
+        var times = 0
+        run.field.actions[other] = CharacterAction("talk", 1f) { times++ }
+        run.frames(3)
+        run.rightClick(Offset(90f, 50f))
+        assertEquals(other.position, run.field.controls.playerTarget, "the one on top has no actions")
+        repeat(300) {
+            if (times == 0) other.move(Offset(0f, 1f), .016f)
+            run.frames(1)
+        }
+        assertEquals(1, times)
+        assertTrue(other.position.y > .3f)
+        assertNull(run.field.controls.playerTarget)
+        assertEquals(false, world.player.isMoving)
+        val way = Offset(other.position.x - world.player.position.x, other.position.y - world.player.position.y)
+        assertEquals(1f, way.getDistance(), .1f)
+        assertEquals(DirectionWay.of(way), world.player.directionWay)
+        run.scene.close()
+    }
+
+    @Test
+    fun anotherOrderCancelsAction() {
+        val cancels = listOf<Run.() -> Unit>(
+            { click(Offset(50f, 90f)) },
+            { key(Key.A, KeyEventType.KeyDown); frames(2); key(Key.A, KeyEventType.KeyUp) },
+            { field.isPaused = true; frames(2); field.isPaused = false }
+        )
+        for (cancel in cancels) {
+            val run = Run(Field(cacheTerrain = true))
+            val other = Robot(WorldPosition(2f, 0f), 2f)
+            run.field.world.others += other
+            var times = 0
+            run.field.actions[other] = CharacterAction("talk", .5f) { times++ }
+            run.frames(3)
+            run.rightClick(Offset(90f, 50f))
+            run.frames(2)
+            run.cancel()
+            run.frames(120)
+            assertEquals(0, times)
+            assertNull(run.field.controls.playerTarget)
+            run.scene.close()
+        }
     }
 
     @Test

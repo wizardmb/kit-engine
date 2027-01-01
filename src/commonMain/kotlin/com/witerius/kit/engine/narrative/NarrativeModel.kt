@@ -34,7 +34,9 @@ data class NarrativeCard(
     /** The card opens only if all of them are met. They are about its character. */
     val requirements: List<NarrativeRequirement> = emptyList(),
     /** Opens only if no other card opens after the same answer. A card that waits for its event does not count and cannot be a fallback. */
-    val isFallback: Boolean = false
+    val isFallback: Boolean = false,
+    /** Opens every time its event happens, not once. Only for a card that waits for an event, see [NarrativeRunner]. */
+    val isRepeatable: Boolean = false
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
         NarrativeKind.CHARACTER -> (listOf(dialogue?.speakerId.orEmpty()) + characters).filter { it.isNotEmpty() }.distinct()

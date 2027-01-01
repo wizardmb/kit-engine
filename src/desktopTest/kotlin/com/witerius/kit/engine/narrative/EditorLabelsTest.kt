@@ -213,6 +213,23 @@ class EditorLabelsTest {
         assertTrue(strings.fallbackHint in labels())
     }
 
+    /** The check box belongs to cards that wait for an event. */
+    @Test
+    fun repeatableIsSetInForm() {
+        open(tabs = 1)
+        openForm()
+        assertFalse(strings.repeatable in labels())
+        click(strings.cancel)
+        scene!!.close()
+
+        val card = NarrativeCardData("Card", eventId = "event:player:talk:BOT")
+        open(tabs = 1, card)
+        openForm()
+        click(strings.repeatable)
+        click(strings.save)
+        assertEquals(card.copy(isRepeatable = true), store.load()!!.cards.values.single())
+    }
+
     /** Names of the parameters are edited in the language picked on the left. */
     @Test
     fun relationsHaveNamesInEveryLanguage() {

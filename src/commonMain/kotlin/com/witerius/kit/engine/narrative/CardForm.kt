@@ -85,6 +85,12 @@ internal fun CardForm(
                         onChange = { draft = draft.copy(eventId = it) },
                         onPickEntry = { picker = Picker(it, PickerGoal.EVENT_PART) }
                     )
+                    if (draft.waitsForEvent) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Checkbox(strings.repeatable, draft.isRepeatable) { draft = draft.copy(isRepeatable = it) }
+                            Label(strings.repeatableHint, color = EditorColors.muted, size = 12)
+                        }
+                    }
                     Requirements(state, draft.requirements, strings) { draft = draft.copy(requirements = it) }
                     if (state.usesRelations && !isMainStart && !draft.waitsForEvent) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

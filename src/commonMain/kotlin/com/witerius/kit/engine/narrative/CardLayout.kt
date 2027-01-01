@@ -18,6 +18,9 @@ internal class CardLayout(
     val conditionY: Float
     val eventY: Float
     val eventLines = lines(card.eventId, 2)
+    /** Without an event there is nothing to repeat. */
+    val repeats = card.isRepeatable && card.eventId.isNotEmpty() && card.type != NarrativeCardType.ACTION
+    val repeatsY: Float
     val requirementsY: Float
     val fallbackY: Float
     val taskY: Float
@@ -46,6 +49,8 @@ internal class CardLayout(
         if (card.startCondition.isNotBlank()) y += LINE + 4f
         eventY = y
         if (eventLines > 0) y += eventLines * LINE + 4f
+        repeatsY = y
+        if (repeats) y += LINE + 4f
         requirementsY = y
         if (card.requirements.isNotEmpty()) y += LINE + 4f
         fallbackY = y

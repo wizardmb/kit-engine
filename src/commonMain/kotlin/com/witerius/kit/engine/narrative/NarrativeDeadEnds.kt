@@ -5,6 +5,9 @@ private const val MAX_CHECKS = 10_000
 /** The card stays until its event happens, and checks its requirements then. */
 internal val NarrativeCardData.waitsForEvent: Boolean get() = eventId.isNotEmpty() && type != NarrativeCardType.ACTION
 
+/** Opens every time its event happens, see [NarrativeCard.isRepeatable]. */
+internal val NarrativeCardData.repeats: Boolean get() = isRepeatable && waitsForEvent
+
 /**
  * True if there are values of [relations] with which none of the cards that an answer leads to opens, so the dialogue stops there.
  * Cards that need trust from 30 and up to 29 leave no such value. Having no [targets] at all is an ending on purpose.

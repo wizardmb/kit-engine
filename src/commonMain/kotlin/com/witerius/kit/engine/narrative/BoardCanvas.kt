@@ -289,6 +289,7 @@ private class CardPainter(
         }
         text(node, "condition", card.startCondition, Offset(left, layout.conditionY), START)
         if (layout.eventLines > 0) text(node, "event", card.eventId, Offset(left, layout.eventY), EVENT, layout.eventLines)
+        if (layout.repeats) text(node, "repeats", strings.repeatable, Offset(left, layout.repeatsY), EVENT)
         val requirements = card.requirements.joinToString { strings.limits(state.relationName(it.relation), it.min, it.max) }
         text(node, "requirements", requirements, Offset(left, layout.requirementsY), RELATION)
         if (card.isFallback) text(node, "fallback", strings.fallback, Offset(left, layout.fallbackY), RELATION)

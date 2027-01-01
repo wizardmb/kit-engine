@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import com.witerius.kit.engine.input.InputManager
 import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.pathfinding.PathWalker
+import com.witerius.kit.engine.rendering.characters.CharacterInt
 import com.witerius.kit.engine.world.GameWorld
 
 /**
@@ -23,6 +24,10 @@ class ControlManager(
 
     private val playerPath = PathWalker(world.player) { world.groundFor(world.player) }
 
+    private class Approach(val character: CharacterInt, val distance: Float, val onReach: () -> Unit)
+
+    private var approach: Approach? = null
+
     /** Where the player is walking by itself, null if it is not. */
     val playerTarget: WorldPosition? get() = playerPath.target
 
@@ -30,7 +35,21 @@ class ControlManager(
      * Sends the player to [target] around obstacles, in any mode.
      * Moving the player with the keys cancels it, moving the camera does not.
      */
-    fun walkPlayerTo(target: WorldPosition) = playerPath.goTo(target)
+    fun walkPlayerTo(target: WorldPosition) {
+        approach = null
+        playerPath.goTo(target)
+    }
+
+    /**
+     * Sends the player after [character], even if it moves. At [distance] tiles between their positions
+     * the player stops, turns to the character and [onReach] is called once.
+     * Another walk, the movement keys and a pause cancel it, and so does a way that leads nowhere.
+     */
+    fun approach(character: CharacterInt, distance: Float, onReach: () -> Unit) {
+        require(distance.isFinite() && distance > 0f)
+        playerPath.goTo(character.position)
+        approach = Approach(character, distance, onReach)
+    }
 
     fun update(deltaTime: Float) {
         val direction = inputManager.getDirection()
@@ -42,7 +61,33 @@ class ControlManager(
             onStop()
             wasMoving = false
         }
+        if (reachesCharacter()) return
         playerPath.update(deltaTime)
+        if (playerPath.target == null) approach = null
+    }
+
+    /** Returns true if the player has come to the character it was sent to. */
+    private fun reachesCharacter(): Boolean {
+        val approach = approach ?: return false
+        val player = world.player
+        val target = approach.character.position
+        val way = Offset(target.x - player.position.x, target.y - player.position.y)
+        if (way.getDistance() > approach.distance || player.isBusy) {
+            playerPath.moveTarget(target)
+            return false
+        }
+        stopPath()
+        if (way != Offset.Zero) {
+            player.move(way, 0f)
+            player.stop()
+        }
+        approach.onReach()
+        return true
+    }
+
+    private fun stopPath() {
+        approach = null
+        playerPath.stop()
     }
 
     fun toggle() {
@@ -69,7 +114,7 @@ class ControlManager(
     /** Stops everything, including the walk to a point. */
     internal fun stop() {
         stopMovement()
-        playerPath.stop()
+        stopPath()
     }
 
     private fun stopMovement() {
@@ -82,7 +127,7 @@ class ControlManager(
     private fun onMove(direction: Offset, deltaTime: Float) {
         when (mode) {
             ControlMode.CHARACTER -> {
-                playerPath.stop()
+                stopPath()
                 world.player.move(direction, deltaTime)
             }
 

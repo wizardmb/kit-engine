@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import com.witerius.kit.engine.controls.blocksField
 
 @Composable
 fun PerformanceOverlay(
@@ -18,6 +19,7 @@ fun PerformanceOverlay(
 ) {
     Column(
         modifier = Modifier
+            .blocksField()
             .background(Color.Black.copy(alpha = 0.7f))
             .padding(8.dp)
     ) {

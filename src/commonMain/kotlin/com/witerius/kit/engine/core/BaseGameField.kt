@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -24,7 +25,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import com.witerius.kit.engine.animation.CharacterAnimation
+import com.witerius.kit.engine.controls.CharacterAction
 import com.witerius.kit.engine.controls.ControlManager
+import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.controls.handleGameKeyEvent
 import com.witerius.kit.engine.controls.handleGamePointerInput
 import com.witerius.kit.engine.debug.PerformanceMonitor
@@ -57,6 +60,9 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     private val spriteBatch = SpriteBatch()
     private val terrainCache = TerrainCache()
+
+    /** What the player sees now, in draw order. */
+    private var drawnCharacters = emptyList<CharacterInt>()
 
     /** Tile size at zoom = 1. */
     protected abstract val cellSize: Dp
@@ -95,10 +101,30 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     /** Keys of the game itself. Called before the keys of the engine, returns true if the key is taken. */
     protected open fun onKey(event: KeyEvent): Boolean = false
 
-    /** Right click on the field, not called while [isPaused]. By default the player walks there, see [GameWorld.groundFor]. */
-    protected open fun onSecondaryClick(target: WorldPosition) = controls.walkPlayerTo(target)
+    /** Left click on the field, not called while [isPaused]. By default the player walks there, see [GameWorld.groundFor]. */
+    protected open fun onPrimaryClick(target: WorldPosition) = controls.walkPlayerTo(target)
 
-    /** UI on top of the field. */
+    /** What the player can do with [character], the main action first. By default nothing. */
+    protected open fun actionsFor(character: CharacterInt): List<CharacterAction> = emptyList()
+
+    /**
+     * Right click on the field, not called while [isPaused]. By default the player comes up to the character there
+     * and does the first of [actionsFor]. Characters without actions are skipped.
+     */
+    protected open fun onSecondaryClick(target: WorldPosition) {
+        for (character in charactersAt(target)) {
+            val action = actionsFor(character).firstOrNull() ?: continue
+            return controls.approach(character, action.distance, action.perform)
+        }
+    }
+
+    /** Characters drawn at [point], without the player, the topmost first. */
+    protected fun charactersAt(point: WorldPosition): List<CharacterInt> = drawnCharacters.filter {
+        it !== world.player &&
+            Offset(it.position.x - point.x, it.position.y - point.y).getDistance() <= it.scale * CLICK_RADIUS
+    }.asReversed()
+
+    /** UI on top of the field. A click between its buttons goes to the field, so give panels [blocksField]. */
     @Composable
     protected open fun BoxScope.Hud() {
     }
@@ -116,7 +142,11 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     .onFocusChanged { if (!it.hasFocus) input.clear() }
                     .onPreviewKeyEvent { onKey(it) || handleGameKeyEvent(it, input, controls) { currentOnBack() } }
                     .pointerInput(Unit) {
-                        handleGamePointerInput(world, cellSize.toPx()) { if (!isPaused) onSecondaryClick(it) }
+                        handleGamePointerInput(
+                            world, cellSize.toPx(),
+                            onPrimaryClick = { if (!isPaused) onPrimaryClick(it) },
+                            onSecondaryClick = { if (!isPaused) onSecondaryClick(it) }
+                        )
                     }
                     .focusable()
             ) {
@@ -162,6 +192,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
         val charactersDuration = measureTime {
             val characters = charactersIn(viewport)
+            drawnCharacters = characters
             val cache = spriteCache
             cache.beginFrame()
             spriteBatch.begin(monitor.batchingEnabled)
@@ -187,5 +218,10 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
         monitor.drawTimeTerrain = terrainDuration.inWholeNanoseconds / 1_000_000f
         monitor.drawTimeCharacters = charactersDuration.inWholeNanoseconds / 1_000_000f
+    }
+
+    private companion object {
+        /** Of the character scale. The corners of its square are usually empty. */
+        const val CLICK_RADIUS = .4f
     }
 }

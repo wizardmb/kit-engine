@@ -67,6 +67,9 @@ class NarrativeStrings(
     val eventIdOfStart: String = "A start opens when the game sends this event. Without an id it never opens.",
     val eventIdOfTask: String = "The task is done when the game sends this event. Without an id it does not get to the list of tasks.",
     val eventIdOfOther: String = "Usually not needed: the card opens right after the previous one. With an id it waits until the game sends this event.",
+    val repeatable: String = "Can open again",
+    val repeatableHint: String = "The card opens every time the game sends the event, but ordinary cards with the same event go first. " +
+        "Of several such cards, the one the story came to last opens.",
     val copy: String = "Copy",
     val clear: String = "Clear",
     val editParts: String = "Edit the buttons",
@@ -218,6 +221,9 @@ class NarrativeStrings(
             eventIdOfStart = "Стартовая карточка откроется, когда игра пришлёт это событие. Без id она не откроется.",
             eventIdOfTask = "Задание выполнится, когда игра пришлёт это событие. Без id оно не попадёт в список заданий.",
             eventIdOfOther = "Обычно не нужен: карточка откроется сразу после предыдущей. С id она будет ждать, пока игра пришлёт это событие.",
+            repeatable = "Можно открывать снова",
+            repeatableHint = "Карточка открывается каждый раз, когда игра присылает событие, но сначала идут обычные карточки с тем же событием. " +
+                "Из нескольких таких карточек открывается та, до которой история дошла последней.",
             copy = "Скопировать",
             clear = "Очистить",
             editParts = "Изменить кнопки",

@@ -1,16 +1,24 @@
 package com.witerius.kit.engine.controls
 
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.toSize
 import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.world.GameWorld
 
+/** For a panel over the field: clicks and scrolling on it do not get to the field. Its own buttons work as usual. */
+fun Modifier.blocksField(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent() }
+}
+
 suspend fun PointerInputScope.handleGamePointerInput(
     world: GameWorld,
     terrainSize: Float,
+    onPrimaryClick: (WorldPosition) -> Unit,
     onSecondaryClick: (WorldPosition) -> Unit
 ) {
     awaitPointerEventScope {
@@ -36,7 +44,7 @@ suspend fun PointerInputScope.handleGamePointerInput(
 
                     when {
                         event.buttons.isPrimaryPressed -> {
-                            println("LMB: $target")
+                            onPrimaryClick(target)
                         }
 
                         event.buttons.isSecondaryPressed -> {

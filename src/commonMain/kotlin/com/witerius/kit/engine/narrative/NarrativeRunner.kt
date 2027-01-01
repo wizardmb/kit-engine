@@ -21,6 +21,8 @@ class NarrativeRunningCard internal constructor(val tab: String, val id: String,
  * - An event opens the cards with its id: starts that the player has not passed yet, and cards that a passed card leads to.
  * - A passed card opens all the cards it leads to, by the link of the chosen answer and by the link of the card itself.
  *   A card with an event id waits for the event instead.
+ * - A repeatable card is not used up: once the story has come to it, its event opens it again and again, with all that follows.
+ *   It opens only if the event opens no other card. Of several ones, it is the last that the story came to and whose requirements are met.
  * - A waiting card of the type [NarrativeCardType.ACTION] is a task for the player, see [tasks].
  * - A card with nothing to show passes by itself. A task without a narration, a line and answers does so when its event happens.
  *
@@ -50,6 +52,9 @@ class NarrativeRunner(
     private val opened = mutableStateListOf<NarrativeRunningCard>()
     private val waiting = mutableStateListOf<NarrativeRunningCard>()
 
+    /** Repeatable cards that the story has come to, the latest at the end. */
+    private val repeated = LinkedHashSet<NarrativeRunningCard>()
+
     /** The card to show, or null if there is none. */
     val current: NarrativeRunningCard? get() = opened.firstOrNull()
 
@@ -61,7 +66,9 @@ class NarrativeRunner(
             for (place in tab.cards) {
                 val card = NarrativeRunningCard(tab.name, place.id, project.cards.getValue(place.id))
                 cards[place.id] = card
-                if (place.id == tab.start || card.data.separateStart) starts += place.id
+                if (place.id == tab.start || card.data.separateStart) {
+                    if (card.data.repeats) repeated += card else starts += place.id
+                }
             }
             links += tab.links.groupBy { it.from }
         }
@@ -73,7 +80,7 @@ class NarrativeRunner(
                 val card = cards[record.cardId] ?: continue
                 passedIds += card.id
                 next -= card
-                next += nextOf(card, record.outcome)
+                next += withoutRepeated(nextOf(card, record.outcome))
             }
         }
         follow(next, HashSet())
@@ -83,9 +90,12 @@ class NarrativeRunner(
     fun emit(eventId: String): Boolean {
         if (eventId.isEmpty()) return false
         // The list is ready before the first card opens: one event does not open two cards of a chain in a row.
-        val found = cards.values.filter {
+        val once = cards.values.filter {
             it.data.eventId == eventId && it !in opened && (it in waiting || it.id in starts && it.id !in passedIds) &&
                 (it in waiting && it.data.type == NarrativeCardType.ACTION || meetsRequirements(it))
+        }
+        val found = once.ifEmpty {
+            listOfNotNull(repeated.lastOrNull { it.data.eventId == eventId && it !in opened && meetsRequirements(it) })
         }
         waiting -= found.toSet()
         for (card in found) open(card, HashSet())
@@ -140,10 +150,18 @@ class NarrativeRunner(
     }
 
     private fun follow(next: Collection<NarrativeRunningCard>, silent: MutableSet<String>) {
-        for (card in next) {
+        for (card in withoutRepeated(next)) {
             if (card in opened || card in waiting) continue
             if (card.data.eventId.isEmpty()) open(card, silent) else waiting += card
         }
+    }
+
+    /** Repeatable cards do not open or wait like the others, the story only remembers that it has come to them. */
+    private fun withoutRepeated(next: Collection<NarrativeRunningCard>): List<NarrativeRunningCard> {
+        val [repeatable, others] = next.partition { it.data.repeats }
+        repeated -= repeatable.toSet()
+        repeated += repeatable
+        return others
     }
 
     private fun nextOf(card: NarrativeRunningCard, outcome: String?): List<NarrativeRunningCard> {

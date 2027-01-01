@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.witerius.kit.engine.animation.AnimationController
 import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
+import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
 import com.witerius.kit.engine.generation.ValueNoise
 import com.witerius.kit.engine.math.*
@@ -75,8 +76,9 @@ internal class MeadowField(private val onNarrative: () -> Unit) : BaseGameField<
         val lod = terrainResolution(tilePx)
         Column(Modifier.align(Alignment.TopStart)) {
             BasicText(
-                "${controls.mode}   |   WASD · Q · Scroll · Esc   |   Terrain ${lod} px/tile",
+                "${controls.mode}   |   WASD · Click · Q · Scroll · Esc   |   Terrain ${lod} px/tile",
                 Modifier
+                    .blocksField()
                     .background(Color(0xB3100F25))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 style = TextStyle(color = Color.White, fontSize = 14.sp)

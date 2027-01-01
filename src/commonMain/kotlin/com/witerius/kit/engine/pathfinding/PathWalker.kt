@@ -37,6 +37,13 @@ class PathWalker(
         untilCheck = CHECK_PERIOD
     }
 
+    /** The place to reach has moved, for example with the character that stands there. The next search takes it into account. */
+    fun moveTarget(target: WorldPosition) {
+        checkNotNull(this.target) { "There is nowhere to go, call goTo first" }
+        require(target.x.isFinite() && target.y.isFinite())
+        this.target = target
+    }
+
     /** Forgets the target and stops the character. Does nothing if it is not going anywhere. */
     fun stop() {
         if (target == null) return

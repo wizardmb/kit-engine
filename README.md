@@ -21,6 +21,7 @@ Control KiT the robot cat on a meadow with sandy shores and water.
 
 - **WASD** — move. Diagonal movement keeps the same speed.
 - **Q** — switch between the cat and the free camera. Press again to return the camera to KiT.
+- **Left click** — walk to that point.
 - **Mouse wheel** — zoom from 0.5× to 2×. **Esc** — exit.
 - **The button in the top-right corner** — switch between KiT's bodies: the classic one and the humanoid one.
 - **Narrative editor** — opens the [editor](#narrative-editor). The demo keeps its cards in `sample/narrative`, which is not in Git. **Back** returns to the meadow.
@@ -275,6 +276,7 @@ runner.tasks                            // what the player has to do
 ```
 
 - An event opens starts with its id that are not passed yet, and cards with its id that a passed card leads to. A linked card without an event id opens at once. So starts, tasks and cards that have to wait need an id, the others do not.
+- A card with an event id can be marked as repeatable ("Can open again"). Its event opens it every time once the story has come to it, but only if the event opens no ordinary card. Of several ones, the one the story came to last opens.
 - A linked card of the type "action" is a task until its event happens.
 - The saved steps are enough to restore everything. In BaseGameField, override `isPaused` to stop the world behind a dialogue and `onKey` for its keys.
 - `runner.relation("npc-unical_sharokid", "trust")` reads the attitude of a character, `runner.changeRelation(...)` changes it from the code. Changes are saved as records, in one order with the steps.
@@ -285,8 +287,10 @@ runner.tasks                            // what the player has to do
 and drawing order. Subclass it, create it with `remember` and show it with `field.Content(onBack)`.
 
 - Required: the world, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- Optional: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onSecondaryClick`, `Hud`.
-- A right click sends the player to that point. To make it walk around something, override `groundFor` in your world:
+- Optional: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
+- A right click on a character leads the player to it and does the first of its `actionsFor`, for example a talk. By default there are none.
+- Give panels of `Hud` the modifier `blocksField()`, otherwise clicks on them go to the field.
+- A left click sends the player to that point. To make it walk around something, override `groundFor` in your world:
   it returns the cost of every tile, and `PathGround.IMPASSABLE` closes one. Only paths follow it, the WASD keys do not.
   `PathWalker` leads any other character the same way.
 
@@ -344,7 +348,7 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Skeleton for four-legged vector characters with a smooth start and stop.
 - [x] Skeleton of segments for characters of any shape: walking, crawling, flying, jumping, rolling.
 - [x] Collisions: characters softly push each other apart, flyers pass over walkers.
-- [x] Tile pathfinding: the player walks to a right click around obstacles and other characters.
+- [x] Tile pathfinding: the player walks to a left click around obstacles and other characters.
 - [x] Narrative editor with tabs, linked cards and JSON files.
 - [x] Standalone Gradle build and a Desktop sample.
 
@@ -409,6 +413,7 @@ The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The d
 На лугу с песчаными берегами и водой управляйте робокотом KiT.
 
 - **WASD** — движение. Диагональ сохраняет скорость.
+- **Левая кнопка мыши** — идти в эту точку.
 - **Q** — переключение между котом и свободной камерой. Повторное нажатие возвращает камеру к KiT.
 - **Колесо** — масштаб от 0,5× до 2×. **Esc** — выход.
 - **Кнопка в правом верхнем углу** — смена тела KiT: обычное или гуманоидное.
@@ -664,6 +669,7 @@ runner.tasks                            // what the player has to do
 ```
 
 - Событие открывает ещё не пройденные старты с таким id и карточки с таким id, к которым ведёт пройденная. Карточка по связи без id события открывается сразу. Поэтому id нужен стартам, заданиям и карточкам, которые должны чего-то дождаться, а остальным нет.
+- Карточке с id события можно включить «Можно открывать снова». Когда история до неё дошла, событие открывает её каждый раз, но только если не открыло ни одной обычной карточки. Из нескольких таких открывается та, до которой история дошла последней.
 - Карточка типа «Действие», к которой пришли по связи, считается заданием, пока не случится её событие.
 - Чтобы всё восстановить, достаточно сохранённых шагов. В BaseGameField `isPaused` останавливает мир на время диалога, а `onKey` получает клавиши для него.
 - `runner.relation("npc-unical_sharokid", "trust")` читает отношение персонажа, `runner.changeRelation(...)` меняет его из кода. Изменения сохраняются записями, в одном порядке с шагами.
@@ -674,8 +680,10 @@ runner.tasks                            // what the player has to do
 и порядок отрисовки. Создайте наследника через `remember` и покажите его вызовом `field.Content(onBack)`.
 
 - Обязательно: мир, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- По желанию: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onSecondaryClick`, `Hud`.
-- Правая кнопка мыши отправляет героя в эту точку. Чтобы он что-то обходил, переопределите в своём мире `groundFor`:
+- По желанию: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
+- Правая кнопка мыши по персонажу подводит к нему героя и выполняет первое из его действий `actionsFor`, например разговор. По умолчанию действий нет.
+- Панелям в `Hud` добавьте модификатор `blocksField()`, иначе щелчки по ним попадут на поле.
+- Левая кнопка мыши отправляет героя в эту точку. Чтобы он что-то обходил, переопределите в своём мире `groundFor`:
   функция возвращает цену каждой клетки, а `PathGround.IMPASSABLE` закрывает клетку. Это действует только на путь, но не на WASD.
   Любого другого персонажа так же ведёт `PathWalker`.
 
@@ -733,7 +741,7 @@ git apply ../willbearer.patch
 - [x] Скелет для четвероногих векторных персонажей с плавным началом и остановкой.
 - [x] Скелет из сегментов для персонажей любой формы: шаг, ползание, полёт, прыжок, качение.
 - [x] Столкновения: персонажи мягко расталкивают друг друга, летающие проходят над наземными.
-- [x] Поиск пути по клеткам: герой идёт к точке по правой кнопке мыши, обходя препятствия и персонажей.
+- [x] Поиск пути по клеткам: герой идёт к точке по левой кнопке мыши, обходя препятствия и персонажей.
 - [x] Редактор нарратива с вкладками, связанными карточками и файлами JSON.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
