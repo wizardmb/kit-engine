@@ -9,17 +9,18 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
 /**
- * A texture shared by square cells of different sizes.
+ * A texture of [side] pixels shared by square cells of different sizes.
  * Free space is a quadtree: a block splits into four when a smaller one is needed, and four free quarters merge back.
  */
-internal class SpritePage {
-    val image = ImageBitmap(SIDE, SIDE)
+internal class SpritePage(val side: Int = SIDE) {
+    val image = ImageBitmap(side, side)
+    val bytes get() = bytesOf(side)
     private val canvas = Canvas(image)
     private val copyPaint = Paint().apply { blendMode = BlendMode.Src }
     private val clearPaint = Paint().apply { blendMode = BlendMode.Clear }
 
     // Free blocks by order: the side of a block is MIN_BLOCK shl order.
-    private val free = List(orderOf(SIDE) + 1) { LinkedHashSet<IntOffset>() }
+    private val free = List(orderOf(side) + 1) { LinkedHashSet<IntOffset>() }
     private var changed = false
 
     init {
@@ -86,8 +87,8 @@ internal class SpritePage {
     }
 
     companion object {
+        /** The smallest page. A multiple of it by a power of two works too. */
         const val SIDE = 2048
-        const val BYTES = 4L * SIDE * SIDE
         const val MIN_BLOCK = 16
 
         /** Side of the block that holds a cell: the next power of two. */
@@ -97,8 +98,10 @@ internal class SpritePage {
             return block
         }
 
-        /** How many cells of size [block] an empty page holds. */
-        fun capacity(block: Int) = (SIDE / block) * (SIDE / block)
+        fun bytesOf(side: Int) = 4L * side * side
+
+        /** How many cells of size [block] an empty page of [side] pixels holds. */
+        fun capacity(side: Int, block: Int) = (side / block) * (side / block)
 
         private fun orderOf(block: Int) = (block / MIN_BLOCK).countTrailingZeroBits()
     }

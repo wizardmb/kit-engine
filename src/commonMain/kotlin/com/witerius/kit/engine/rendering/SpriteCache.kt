@@ -32,6 +32,11 @@ import kotlinx.coroutines.launch
  * window opens, otherwise textures are uploaded again on every frame.
  * Up to four sheets being loaded are not counted.
  *
+ * From about 310 MB the pages are 4096 pixels wide instead of 2048, so up to about 1.1 GB fits into the 16 pages
+ * of one draw call. More pages break the batches of a mixed crowd into hundreds of calls per frame.
+ * Test a limit of 1 GB on real hardware: on a GTX 1060 with Direct3D the driver sometimes reset the GPU
+ * while sprites were loading, at 512 MB it never did.
+ *
  * BaseGameField calls [beginFrame] itself. Call it once per frame when drawing without a field. Render thread only.
  */
 class SpriteCache(
@@ -43,11 +48,14 @@ class SpriteCache(
         set(value) {
             if (field == value) return
             field = checkedLimit(value)
+            pageSide = pageSideFor(field)
             clear()
         }
 
+    private var pageSide = pageSideFor(limitBytes)
+
     /** Pixels currently held, in bytes. */
-    val usedBytes: Long get() = pages.size * SpritePage.BYTES + frameBytes
+    val usedBytes: Long get() = pages.sumOf { it.bytes } + frameBytes
 
     /** True while some visible sprites are drawn from reduced copies because of the limit. */
     val isReduced: Boolean get() = visible.any { it.frame >= frame - 1 && it.reduced }
@@ -105,7 +113,7 @@ class SpriteCache(
     private var frameBytes = 0L
 
     private val frameLimit get() = limitBytes / 8
-    private val pageLimit get() = ((limitBytes - frameLimit) / SpritePage.BYTES).toInt()
+    private val pageLimit get() = (pageBudget(limitBytes) / SpritePage.bytesOf(pageSide)).toInt()
 
     /** Takes in what was loaded since the previous frame and starts new loads. Call inside the draw block. */
     fun beginFrame() {
@@ -209,7 +217,7 @@ class SpriteCache(
      * plenty of room. Otherwise characters at the edge of the screen would cause endless reloading.
      */
     private fun chooseMaxCell() {
-        val capacity = pageLimit * SpritePage.BYTES
+        val capacity = pageLimit * SpritePage.bytesOf(pageSide)
         // Some space stays free: old and new scales coexist for a few frames.
         val tight = capacity * 9 / 10
         val roomy = capacity * 3 / 4
@@ -250,7 +258,7 @@ class SpriteCache(
         val dirty = LinkedHashSet<SpritePage>()
         var written = 0L
         val iterator = waiting.iterator()
-        while (iterator.hasNext() && written < BYTES_PER_FRAME && dirty.size < 2) {
+        while (iterator.hasNext() && written < BYTES_PER_FRAME && dirty.sumOf { it.bytes } < UPLOAD_PER_FRAME) {
             val loaded = iterator.next()
             val level = loaded.level
             // Nobody needs this scale anymore, for example after a quick zoom.
@@ -288,11 +296,11 @@ class SpriteCache(
         // Every changed page is uploaded whole, so a clip should touch as few of them as possible:
         // the fullest page with room for all cells, then a new page, then what is left after evictions.
         // A clip larger than a page takes only as many pages as its cells need.
-        val run = minOf(count, SpritePage.capacity(block))
+        val run = minOf(count, SpritePage.capacity(pageSide, block))
         while (pages.sumOf { it.roomFor(block) } < count ||
             pages.size < pageLimit && pages.none { it.roomFor(block) >= run }
         ) {
-            if (pages.size < pageLimit) pages += SpritePage()
+            if (pages.size < pageLimit) pages += SpritePage(pageSide)
             else if (!evictOldest()) return null
         }
         while (cells.size < count) {
@@ -348,6 +356,16 @@ class SpriteCache(
 
         // Spreads mass loading over frames: every changed page is uploaded to the GPU whole.
         private const val BYTES_PER_FRAME = 2L * 1024 * 1024
+        private const val UPLOAD_PER_FRAME = 32L * 1024 * 1024
+
+        private fun pageBudget(limitBytes: Long) = limitBytes - limitBytes / 8
+
+        /** The smallest page that lets one draw call reach the whole budget. Small pages are cheaper to upload. */
+        private fun pageSideFor(limitBytes: Long): Int {
+            var side = SpritePage.SIDE
+            while (side < TEXTURE_STRIDE && pageBudget(limitBytes) / SpritePage.bytesOf(side) > MAX_TEXTURES) side *= 2
+            return side
+        }
 
         private fun checkedLimit(bytes: Long): Long {
             require(bytes >= 32L * 1024 * 1024) { "The limit must be at least 32 MB" }

@@ -183,6 +183,8 @@ within a limit, 256 MB by default. Change it before the field opens: `SpriteCach
 - If everything visible does not fit, the largest cells are halved until it does. These sprites look softer.
   Pass `keepSharp = true` to AtlasArt for the player. `monitor.spritesReduced` shows when this happens.
 - All characters share a few textures, so a crowd of different characters takes a few draw calls.
+  This holds up to a limit of about 1.1 GB. Be careful with such limits though: at 1 GB the driver of a GTX 1060
+  sometimes failed while sprites were loading, at 512 MB it did not.
 - The limit covers RAM. The GPU keeps its own copy of what is drawn, up to about the same size.
 - With a limit above 256 MB also give the GPU more room before the window opens, or the frame rate will collapse:
   `System.setProperty("skiko.gpu.resourceCacheLimit", "1G")`. Set it to about twice the limit.
@@ -578,6 +580,8 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
 - Если всё видимое не помещается, самые крупные ячейки уменьшаются вдвое, пока не хватит места. Такие спрайты мягче.
   Для игрока передайте в AtlasArt `keepSharp = true`. Когда это происходит, показывает `monitor.spritesReduced`.
 - Все персонажи лежат в нескольких общих текстурах, поэтому толпа из разных персонажей рисуется за несколько вызовов.
+  Это верно до лимита около 1,1 ГБ. Но с такими лимитами осторожнее: при 1 ГБ драйвер GTX 1060 иногда сбоил
+  во время загрузки рисунков, при 512 МБ нет.
 - Лимит считает оперативную память. Видеокарта держит свою копию нарисованного, примерно до того же объёма.
 - При лимите больше 256 МБ дайте место и видеокарте до открытия окна, иначе частота кадров рухнет:
   `System.setProperty("skiko.gpu.resourceCacheLimit", "1G")`. Ставьте примерно вдвое больше лимита.

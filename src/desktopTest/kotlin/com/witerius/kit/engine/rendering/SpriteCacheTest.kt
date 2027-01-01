@@ -89,12 +89,30 @@ class SpriteCacheTest {
             batch.flush(this)
         }.toPixelMap()
 
-        assertTrue(cache.usedBytes > SpritePage.BYTES * 4)
+        assertTrue(cache.usedBytes > SpritePage.bytesOf(SpritePage.SIDE) * 4)
         val grouped = draw(true)
         assertEquals(1, batch.calls)
         val direct = draw(false)
         assertEquals(1000, batch.calls)
         for (y in 0..47) for (x in 0..47) assertEquals(direct[x, y], grouped[x, y], "pixel ($x, $y)")
+    }
+
+    /** With a high limit the pages get larger instead of becoming too many for one draw call. */
+    @Test
+    fun highLimitStillSharesOneBatch() {
+        val cache = cache(512)
+        val arts = List(36) { species(it, cache) }
+        levels(cache, arts, 200f, 80)
+        assertFalse(cache.isReduced)
+        assertTrue(cache.usedBytes > SpritePage.bytesOf(SpritePage.SIDE) * MAX_TEXTURES)
+        assertTrue(cache.usedBytes <= 512 * mb)
+        render(8, 8) {
+            cache.beginFrame()
+            batch.begin()
+            repeat(1000) { i -> arts[i * 7 % 36].draw(this, batch, Offset.Zero, 200f, DirectionWay.entries[i % 8], 0, IDLE, i % 8 / 8f) }
+            batch.flush(this)
+        }
+        assertEquals(1, batch.calls)
     }
 
     @Test
