@@ -249,14 +249,18 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             val simplifyBelowPx = simplifyBelow.toPx()
             val scenery = sceneryIn(viewport)
             var nextScenery = 0
+            fun depthOfScenery(index: Int) = if (index == scenery.size) Float.POSITIVE_INFINITY else
+                scenery[index].position.let { viewport.projection.depthOf(it.x, it.y) }
+            var nextDepth = depthOfScenery(0)
             fun drawScenery(item: Scenery) = spriteBatch.draw(this, item, viewport, fadeOf(item, viewport))
             characters.forEach { character ->
-                val depth = if (isAboveScenery(character)) Float.POSITIVE_INFINITY else
-                    viewport.projection.depthOf(character.position.x, character.position.y)
-                while (nextScenery < scenery.size) {
-                    val position = scenery[nextScenery].position
-                    if (viewport.projection.depthOf(position.x, position.y) > depth) break
-                    drawScenery(scenery[nextScenery++])
+                if (nextScenery < scenery.size) {
+                    val depth = if (isAboveScenery(character)) Float.POSITIVE_INFINITY else
+                        character.position.let { viewport.projection.depthOf(it.x, it.y) }
+                    while (nextScenery < scenery.size && nextDepth <= depth) {
+                        drawScenery(scenery[nextScenery++])
+                        nextDepth = depthOfScenery(nextScenery)
+                    }
                 }
                 val simplified = character.scale * viewport.cellSize < simplifyBelowPx && character !== world.player
                 drawCharacter(
