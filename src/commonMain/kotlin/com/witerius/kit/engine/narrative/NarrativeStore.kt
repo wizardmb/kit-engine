@@ -123,7 +123,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
                     val isStart = place.id == tab.start
                     val card = if (hasOldGraph) oldCard(place.id, isStart, codes) else card(tab.name, place, folders, isStart, codes)
                     // A link starts from an answer, so the answer has to be there.
-                    val lost = tab.links.filter { it.from == place.id }.mapNotNull { it.outcome }.distinct() - card.outcomes.toSet()
+                    val lost = tab.links.filter { it.from == place.id }.mapNotNull { it.outcome }.distinct() - card.exits.toSet()
                     if (lost.isNotEmpty()) isOutdated = true
                     cards[place.id] = card.copy(outcomes = card.outcomes + lost)
                 }
@@ -466,19 +466,21 @@ class NarrativeStore(private val files: NarrativeFiles) {
         val requirements: List<NarrativeRequirement> = emptyList(),
         val isFallback: Boolean = false,
         val isRepeatable: Boolean = false,
+        val meetings: List<Long> = emptyList(),
         /** Codes that have files, including the languages that were taken off the list. */
         val languages: List<String> = emptyList()
     ) {
         constructor(card: NarrativeCardData, languages: List<String>) : this(
             card.title, card.type, card.separateStart, card.startCondition, card.eventId, card.speakerId, card.outcomes,
-            card.characters, card.items, card.locations, card.effects, card.requirements, card.isFallback, card.isRepeatable, languages
+            card.characters, card.items, card.locations, card.effects, card.requirements, card.isFallback, card.isRepeatable, card.meetings,
+            languages
         )
 
         fun toData(texts: Map<String, NarrativeCardText>) = NarrativeCardData(
             title, type, separateStart, startCondition, eventId, speakerId, outcomes, characters, items, locations,
             texts.mapValues { [_, text] -> text.copy(outcomes = text.outcomes.filter { it.key in outcomes && it.value.isNotBlank() }) }
                 .filterValues { it != NarrativeCardText() },
-            effects.filter { [id, list] -> id in outcomes && list.isNotEmpty() }, requirements, isFallback, isRepeatable
+            effects.filter { [id, list] -> id in outcomes && list.isNotEmpty() }, requirements, isFallback, isRepeatable, meetings
         )
     }
 

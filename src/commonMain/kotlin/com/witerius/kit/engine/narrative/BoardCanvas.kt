@@ -315,7 +315,9 @@ private class CardPainter(
         card.outcomes.forEachIndexed { i, outcome ->
             val y = layout.outcomeY[i]
             drawLine(EditorColors.line, node.position + Offset(0f, y), node.position + Offset(CardLayout.WIDTH, y), 1f)
-            text(node, "outcome$i", outcome.text.ifBlank { strings.outcome }, Offset(left, y + 6f), BODY.orFaded(own.outcomes[i].text))
+            val meeting = strings.meeting(outcome.id)
+            val style = if (meeting != null) BODY else BODY.orFaded(own.outcomes[i].text)
+            text(node, "outcome$i", meeting ?: outcome.text.ifBlank { strings.outcome }, Offset(left, y + 6f), style)
             val effects = outcome.effects.joinToString { "${state.relationName(it.relation)} ${if (it.amount > 0) "+" else ""}${it.amount}" }
             text(node, "effects$i", effects, Offset(left, y + 25f), RELATION)
             if (outcome.id in layout.stops) {

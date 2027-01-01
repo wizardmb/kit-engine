@@ -277,6 +277,8 @@ runner.tasks                            // what the player has to do
 
 - An event opens starts with its id that are not passed yet, and cards with its id that a passed card leads to. A linked card without an event id opens at once. So starts, tasks and cards that have to wait need an id, the others do not.
 - A card with an event id can be marked as repeatable ("Can open again"). Its event opens it every time once the story has come to it, but only if the event opens no ordinary card. Of several ones, the one the story came to last opens.
+- A start can tell meetings apart ("Tell meetings apart"). The editor adds a card for the first time its event happens and another one for all the next times, and a certain number may have a card of its own. A numbered card opens along with other cards of the same event, and the usual next one gives way to them.
+- `runner.count(eventId)` is how many times the event has happened. Counts come as records too, and only the last one of every event has to be saved.
 - A linked card of the type "action" is a task until its event happens.
 - The saved steps are enough to restore everything. In BaseGameField, override `isPaused` to stop the world behind a dialogue and `onKey` for its keys.
 - `runner.relation("npc-unical_sharokid", "trust")` reads the attitude of a character, `runner.changeRelation(...)` changes it from the code. Changes are saved as records, in one order with the steps.
@@ -670,6 +672,8 @@ runner.tasks                            // what the player has to do
 
 - Событие открывает ещё не пройденные старты с таким id и карточки с таким id, к которым ведёт пройденная. Карточка по связи без id события открывается сразу. Поэтому id нужен стартам, заданиям и карточкам, которые должны чего-то дождаться, а остальным нет.
 - Карточке с id события можно включить «Можно открывать снова». Когда история до неё дошла, событие открывает её каждый раз, но только если не открыло ни одной обычной карточки. Из нескольких таких открывается та, до которой история дошла последней.
+- Стартовой карточке можно включить «Различать встречи». Редактор добавит карточку для первого раза, когда случится событие, и другую для всех следующих, а нужному номеру можно дать свою. Карточка с номером открывается вместе с другими карточками этого события, а обычная повторная им уступает.
+- `runner.count(eventId)` показывает, сколько раз событие случилось. Счётчики тоже приходят записями, сохранять нужно только последнюю для каждого события.
 - Карточка типа «Действие», к которой пришли по связи, считается заданием, пока не случится её событие.
 - Чтобы всё восстановить, достаточно сохранённых шагов. В BaseGameField `isPaused` останавливает мир на время диалога, а `onKey` получает клавиши для него.
 - `runner.relation("npc-unical_sharokid", "trust")` читает отношение персонажа, `runner.changeRelation(...)` меняет его из кода. Изменения сохраняются записями, в одном порядке с шагами.

@@ -10,6 +10,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RunnerTest {
+    /** Without counts of events, they have tests of their own. */
     private val steps = ArrayList<NarrativeRecord>()
 
     private fun speech(event: String = "", vararg outcomes: String, isStart: Boolean = false) = NarrativeCardData(
@@ -25,7 +26,7 @@ class RunnerTest {
 
     private fun relation(id: String, limits: IntRange, start: Int) = NarrativeRelation(id, limits.first, limits.last, start)
 
-    private fun run(project: NarrativeProject, history: List<NarrativeRecord> = emptyList()) = NarrativeRunner(project, history) { steps += it }
+    private fun run(project: NarrativeProject, history: List<NarrativeRecord> = emptyList()) = NarrativeRunner(project, history) { if (it !is NarrativeEventCount) steps += it }
 
     /** A meeting with a choice, then a task that waits for its own event. */
     private val meeting = project(
@@ -127,6 +128,59 @@ class RunnerTest {
         val shown = generateSequence { runner.current?.also { runner.choose() }?.id }.toList()
         assertEquals(listOf("end", "note", "own"), shown)
         assertEquals(listOf("start", "a", "b", "end", "note", "own"), steps.map { (it as NarrativeStep).cardId })
+    }
+
+    /** The start leads to different cards the first time, the third time and all the other times. */
+    @Test
+    fun meetingsAreToldApart() {
+        val cards = mapOf(
+            "start" to NarrativeCardData(eventId = "meet", meetings = listOf(1, 3)),
+            "first" to speech("", "yes"), "again" to speech(), "third" to speech(), "story" to speech(), "thanks" to speech("meet")
+        )
+        val project = project(
+            cards, NarrativeLink("start", "first", "meeting-1"), NarrativeLink("start", "again", "meeting-repeat"),
+            NarrativeLink("start", "third", "meeting-3"), NarrativeLink("first", "story", "yes"), NarrativeLink("third", "thanks")
+        )
+        val records = ArrayList<NarrativeRecord>()
+        var runner = NarrativeRunner(project) { records += it }
+        fun meet(): List<String> {
+            runner.emit("meet")
+            val shown = generateSequence { runner.current?.also { card -> runner.choose(card.data.outcomes.firstOrNull()) }?.id }.toList()
+            // Every time the game is closed and opened again.
+            runner = NarrativeRunner(project, records.toList()) { records += it }
+            assertNull(runner.current)
+            return shown
+        }
+        assertEquals(0, runner.count("meet"))
+        assertEquals(listOf("first", "story"), meet())
+        assertEquals(1, runner.count("meet"))
+        assertEquals(listOf("again"), meet())
+        assertEquals(listOf("third"), meet())
+        assertEquals(listOf("thanks"), meet(), "a card of the story goes before the usual greeting")
+        assertEquals(listOf("again"), meet())
+        assertEquals(5, runner.count("meet"))
+        assertEquals(NarrativeEventCount("meet", 5), records.last { it is NarrativeEventCount })
+
+        // A game saved before events were counted, and with the dialogue on the start itself.
+        val old = NarrativeRunner(project, listOf(NarrativeStep("Story", "start", "deleted"), NarrativeStep("Story", "story")))
+        assertEquals(1, old.count("meet"))
+        assertNull(old.current)
+        old.emit("meet")
+        assertEquals("again", old.current?.id)
+    }
+
+    /** A dialogue that is not finished opens again with the card of the same meeting. */
+    @Test
+    fun openMeetingIsRestored() {
+        val cards = mapOf("start" to NarrativeCardData(eventId = "meet", meetings = listOf(1)), "first" to speech(), "calm" to speech("call").copy(isRepeatable = true))
+        val project = project(cards, NarrativeLink("start", "first", "meeting-1"))
+        val records = ArrayList<NarrativeRecord>()
+        NarrativeRunner(project) { records += it }.emit("meet")
+        val runner = NarrativeRunner(project, records)
+        assertEquals("first", runner.current?.id)
+        runner.choose()
+        assertFalse(runner.emit("meet"), "there is no card for the next meetings")
+        assertEquals(2, runner.count("meet"))
     }
 
     /** A refusal lowers respect, and the next cards depend on it. */

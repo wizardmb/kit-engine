@@ -85,14 +85,16 @@ internal fun CardForm(
                         onChange = { draft = draft.copy(eventId = it) },
                         onPickEntry = { picker = Picker(it, PickerGoal.EVENT_PART) }
                     )
-                    if (draft.waitsForEvent) {
+                    val isSplit = draft.meetings.isNotEmpty()
+                    if (isSplit || isMainStart || draft.separateStart) Meetings(node.data, draft, strings) { draft = it }
+                    if (draft.waitsForEvent && !isSplit) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Checkbox(strings.repeatable, draft.isRepeatable) { draft = draft.copy(isRepeatable = it) }
                             Label(strings.repeatableHint, color = EditorColors.muted, size = 12)
                         }
                     }
                     Requirements(state, draft.requirements, strings) { draft = draft.copy(requirements = it) }
-                    if (state.usesRelations && !isMainStart && !draft.waitsForEvent) {
+                    if (state.usesRelations && !isMainStart && !draft.waitsForEvent && !isSplit) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Checkbox(strings.fallback, draft.isFallback) { draft = draft.copy(isFallback = it) }
                             Label(strings.fallbackHint, color = EditorColors.muted, size = 12)
@@ -100,10 +102,11 @@ internal fun CardForm(
                     }
                     // Fields of another language must not take over the cursor and the undo history.
                     key(language) {
-                        if (draft.type == NarrativeCardType.ACTION) {
+                        // Such a start shows nothing by itself, but the character has the requirements.
+                        if (draft.type == NarrativeCardType.ACTION && !isSplit) {
                             InputField(strings.taskText, card.task, { onChange(card.copy(task = it)) }, lines = 2, placeholder = hint.task)
                         }
-                        InputField(
+                        if (!isSplit) InputField(
                             strings.narration, card.description, { onChange(card.copy(description = it)) }, lines = 5, placeholder = hint.description
                         )
                         Speaker(state, draft, hint, language, strings, onPick = { picker = Picker(NarrativeKind.CHARACTER, PickerGoal.SPEAKER) }) { draft = it }
@@ -111,12 +114,12 @@ internal fun CardForm(
                         if (state.relations.isEnabled && usesRelations && draft.speakerId.isEmpty()) {
                             Label(strings.needsCharacter, color = EditorColors.danger, size = 12)
                         }
-                        InputField(
+                        if (!isSplit) InputField(
                             strings.speech, speech.text, { onSpeech(speech.copy(text = it)) }, lines = 3, placeholder = hint.dialogue?.text.orEmpty()
                         )
-                        Outcomes(state, card, hint, strings, onChange)
+                        if (!isSplit) Outcomes(state, card, hint, strings, onChange)
                     }
-                    for (kind in NarrativeKind.entries - NarrativeKind.CHARACTER) {
+                    if (!isSplit) for (kind in NarrativeKind.entries - NarrativeKind.CHARACTER) {
                         References(state, kind, draft, language, strings, onAdd = { picker = Picker(kind) }) { draft = it }
                     }
                 }
@@ -125,7 +128,7 @@ internal fun CardForm(
                 Modifier.fillMaxWidth().background(EditorColors.board).padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                TextButton(strings.save, { if (state.saveCard(node, draft)) onClose() }, primary = true)
+                TextButton(strings.save, { if (state.saveCard(node, draft) { strings.meeting(it).orEmpty() }) onClose() }, primary = true)
                 TextButton(strings.cancel, onClose)
             }
             state.errorText(strings)?.let { Label(it, Modifier.padding(20.dp), EditorColors.danger) }
@@ -184,6 +187,32 @@ private fun SectionTitle(text: String, onAdd: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Label(text, Modifier.weight(1f), bold = true)
         if (onAdd != null) GlyphButton(Glyph.PLUS, onAdd)
+    }
+}
+
+/** Only for starts. The cards for the meetings appear on the board after Save. */
+@Composable
+private fun Meetings(saved: NarrativeCardData, draft: NarrativeCardData, strings: NarrativeStrings, onChange: (NarrativeCardData) -> Unit) {
+    val isOn = draft.meetings.isNotEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Checkbox(strings.meetings, isOn) { onChange(draft.copy(meetings = if (it) saved.meetings.ifEmpty { listOf(1L) } else emptyList())) }
+        Label(strings.meetingsHint, color = EditorColors.muted, size = 12)
+        if (isOn && saved.meetings.isEmpty()) Label(strings.meetingsBegin, color = EditorColors.start, size = 12)
+        if (!isOn && saved.meetings.isNotEmpty()) Label(strings.meetingsEnd, color = EditorColors.start, size = 12)
+        if (!isOn) return@Column
+        for (exit in draft.exits) Row(verticalAlignment = Alignment.CenterVertically) {
+            Label(strings.meeting(exit).orEmpty(), Modifier.weight(1f).padding(vertical = 3.dp))
+            val number = NarrativeMeetings.numberOf(exit)
+            if (number != null && number != 1L) GlyphButton(Glyph.MINUS, { onChange(draft.copy(meetings = draft.meetings - number)) }, size = 22.dp)
+        }
+        key(draft.meetings) {
+            var number by remember { mutableStateOf<Int?>(null) }
+            val added = number?.toLong()?.takeIf { it > 1 && it !in draft.meetings }
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(strings.meetingNumber, number, { number = it }, Modifier.width(150.dp))
+                TextButton(strings.add, { if (added != null) onChange(draft.copy(meetings = (draft.meetings + added).sorted())) }, enabled = added != null)
+            }
+        }
     }
 }
 

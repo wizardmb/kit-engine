@@ -36,7 +36,12 @@ data class NarrativeCard(
     /** Opens only if no other card opens after the same answer. A card that waits for its event does not count and cannot be a fallback. */
     val isFallback: Boolean = false,
     /** Opens every time its event happens, not once. Only for a card that waits for an event, see [NarrativeRunner]. */
-    val isRepeatable: Boolean = false
+    val isRepeatable: Boolean = false,
+    /**
+     * Numbers of meetings with cards of their own, usually only the first one. Empty if the start does not tell meetings apart.
+     * Otherwise it shows nothing by itself: every time its event happens, it opens the card for this number or the one for all the other numbers.
+     */
+    val meetings: List<Long> = emptyList()
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
         NarrativeKind.CHARACTER -> (listOf(dialogue?.speakerId.orEmpty()) + characters).filter { it.isNotEmpty() }.distinct()

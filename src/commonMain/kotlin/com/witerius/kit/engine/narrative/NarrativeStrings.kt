@@ -67,6 +67,14 @@ class NarrativeStrings(
     val eventIdOfStart: String = "A start opens when the game sends this event. Without an id it never opens.",
     val eventIdOfTask: String = "The task is done when the game sends this event. Without an id it does not get to the list of tasks.",
     val eventIdOfOther: String = "Usually not needed: the card opens right after the previous one. With an id it waits until the game sends this event.",
+    val meetings: String = "Tell meetings apart",
+    val meetingsHint: String = "One card opens the first time the event happens, and another one every time after that. A certain number may have a card of its own.",
+    val meetingsBegin: String = "The cards appear on the board after saving. The line, the answers and the links of this card go to the card of the first meeting.",
+    val meetingsEnd: String = "After saving, this card leads to the card of the first meeting. The other cards stay on the board without a link.",
+    val firstMeeting: String = "First meeting",
+    val repeatMeeting: String = "Next meetings",
+    val numberedMeeting: (Long) -> String = { "Meeting No. $it" },
+    val meetingNumber: String = "Meeting number",
     val repeatable: String = "Can open again",
     val repeatableHint: String = "The card opens every time the game sends the event, but ordinary cards with the same event go first. " +
         "Of several such cards, the one the story came to last opens.",
@@ -142,6 +150,13 @@ class NarrativeStrings(
         NarrativePartGroup.WHAT -> partWhat
         NarrativePartGroup.TARGET -> partTarget
         NarrativePartGroup.RESULT -> partResult
+    }
+
+    /** The name of an exit from [NarrativeMeetings], or null if [exit] is an answer. */
+    fun meeting(exit: String): String? = when (exit) {
+        NarrativeMeetings.FIRST -> firstMeeting
+        NarrativeMeetings.REPEAT -> repeatMeeting
+        else -> NarrativeMeetings.numberOf(exit)?.let(numberedMeeting)
     }
 
     fun type(type: NarrativeCardType): String = when (type) {
@@ -221,6 +236,14 @@ class NarrativeStrings(
             eventIdOfStart = "Стартовая карточка откроется, когда игра пришлёт это событие. Без id она не откроется.",
             eventIdOfTask = "Задание выполнится, когда игра пришлёт это событие. Без id оно не попадёт в список заданий.",
             eventIdOfOther = "Обычно не нужен: карточка откроется сразу после предыдущей. С id она будет ждать, пока игра пришлёт это событие.",
+            meetings = "Различать встречи",
+            meetingsHint = "В первый раз событие откроет одну карточку, а во все следующие другую. Для встречи с нужным номером можно добавить свою.",
+            meetingsBegin = "Карточки появятся на схеме после сохранения. Реплика, ответы и связи этой карточки перейдут в карточку первой встречи.",
+            meetingsEnd = "После сохранения эта карточка будет вести к карточке первой встречи. Остальные останутся на схеме без связи.",
+            firstMeeting = "Первая встреча",
+            repeatMeeting = "Повторные встречи",
+            numberedMeeting = { "Встреча № $it" },
+            meetingNumber = "Номер встречи",
             repeatable = "Можно открывать снова",
             repeatableHint = "Карточка открывается каждый раз, когда игра присылает событие, но сначала идут обычные карточки с тем же событием. " +
                 "Из нескольких таких карточек открывается та, до которой история дошла последней.",

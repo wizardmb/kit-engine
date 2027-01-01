@@ -35,12 +35,13 @@ internal class CardNode(val id: String, var data: NarrativeCardData, var positio
     fun translate(languages: List<String>, showsRelations: Boolean) {
         card = data.inLanguage(languages.first())
         shown = (if (showsRelations) data else data.copy(effects = emptyMap(), requirements = emptyList(), isFallback = false)).inLanguage(languages.first(), languages)
+            .let { if (data.meetings.isEmpty()) it else it.copy(outcomes = data.exits.map(::NarrativeOutcome)) }
     }
 
     fun relayout(relations: NarrativeRelations) {
-        val answers = data.outcomes.ifEmpty { listOf(null) }
+        val answers = data.exits.ifEmpty { listOf(null) }
         val stops = if (!relations.isEnabled) emptySet() else answers.filter { answer ->
-            mayStop(outgoing.filter { it.link.outcome == null || it.link.outcome == answer }.map { it.to.data }, relations.parameters)
+            mayStop(outgoing.filter { it.link.outcome == null || it.link.outcome == answer }.map { it.to.data }, relations.parameters, data.speakerId, data.effects[answer].orEmpty())
         }.toSet()
         layout = CardLayout(shown, outgoing.map { it.link }, incoming.size, stops)
     }
@@ -173,7 +174,7 @@ internal class NarrativeBoard(
     /** Replaces the details. Links of removed outcomes disappear. */
     fun update(id: String, card: NarrativeCardData) {
         val node = nodes.getValue(id)
-        val outcomes = card.outcomes.toSet()
+        val outcomes = card.exits.toSet()
         for (link in node.outgoing.toList()) {
             if (link.link.outcome != null && link.link.outcome !in outcomes) disconnect(link.link)
         }
@@ -191,6 +192,15 @@ internal class NarrativeBoard(
 
     fun raise(node: CardNode) {
         node.order = nextOrder++
+    }
+
+    /** Moves the card down until it covers no other one. */
+    fun moveToFreePlace(node: CardNode) {
+        while (true) {
+            val area = node.bounds.inflate(GAP)
+            val other = nodes.values.find { it !== node && it.bounds.overlaps(area) } ?: return
+            move(node, Offset(node.position.x, other.bounds.bottom + GAP * 1.5f))
+        }
     }
 
     /** Returns false if there is such a link already or it leads to the same card. */
@@ -267,6 +277,7 @@ internal class NarrativeBoard(
 
     private companion object {
         const val CHUNK = 1024f
+        const val GAP = 20f
         const val REACH = CardLayout.PORT_RADIUS + 2f
     }
 }

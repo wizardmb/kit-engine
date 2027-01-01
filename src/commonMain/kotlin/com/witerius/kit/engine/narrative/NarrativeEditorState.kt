@@ -20,6 +20,9 @@ internal sealed interface BoardMode {
     data class Linking(val from: CardNode, val outcome: String?) : BoardMode
 }
 
+/** From a card to the next one on the right, when the editor places it. */
+private const val NEXT_COLUMN = 340f
+
 internal enum class TabNameCheck { FREE, INVALID, TAKEN }
 
 /**
@@ -146,9 +149,14 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         return node
     }
 
-    /** Returns false if the card could not be written. Then nothing changes. */
-    fun saveCard(node: CardNode, data: NarrativeCardData): Boolean {
-        val outcomes = data.outcomes.toSet()
+    /**
+     * Returns false if the card could not be written. Then nothing changes.
+     *
+     * @param meetingTitle the title of a new card for an exit, see [NarrativeMeetings]
+     */
+    fun saveCard(node: CardNode, data: NarrativeCardData, meetingTitle: (exit: String) -> String = { "" }): Boolean {
+        if (data.meetings != node.data.meetings) return saveMeetings(node, data, meetingTitle)
+        val outcomes = data.exits.toSet()
         val lost = node.outgoing.map { it.link }.filterTo(HashSet()) { it.outcome != null && it.outcome !in outcomes }
         val saved = write {
             if (lost.isNotEmpty()) store.saveTab(board.toTab(without = lost))
@@ -159,6 +167,55 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         board.update(node.id, data)
         // The card is safe already. Places keep the name of its folder.
         if (isRenamed) saveGraph() else changed()
+        return true
+    }
+
+    /**
+     * Adds cards for the new exits of a start. When it begins to tell meetings apart, all it shows and leads to goes to the first of them.
+     * When it stops, it leads to the card of the first meeting, and the others stay without a link.
+     * The board changes even if it cannot be written. The error offers to write everything again.
+     */
+    private fun saveMeetings(node: CardNode, data: NarrativeCardData, title: (String) -> String): Boolean {
+        val board = boards.first { it[node.id] === node }
+        val begins = node.data.meetings.isEmpty()
+        val added = ArrayList<CardNode>()
+        fun add(exit: String, card: NarrativeCardData): CardNode {
+            val id = NarrativeStore.newId { id -> boards.any { it[id] != null } }
+            // Far below, so that they do not push each other out of place.
+            return board.add(id, card, node.position + Offset(NEXT_COLUMN, 100_000f * (added.size + 1))).also {
+                added += it
+                board.connect(NarrativeLink(node.id, id, exit))
+            }
+        }
+        if (data.meetings.isEmpty()) {
+            val first = node.outgoing.map { it.link }.filter { it.outcome == NarrativeMeetings.FIRST }
+            board.update(node.id, data)
+            for (link in first) board.connect(link.copy(outcome = null))
+        } else {
+            val known = if (begins) emptySet() else node.data.exits.toSet()
+            val links = if (begins) node.outgoing.map { it.link } else emptyList()
+            if (links.isNotEmpty()) for (card in board.cards) {
+                // Room for the new column.
+                if (card.position.x > node.position.x + CardLayout.WIDTH / 2) board.move(card, card.position + Offset(NEXT_COLUMN, 0f))
+            }
+            for (link in links) board.disconnect(link)
+            board.update(node.id, if (begins) data.withoutContent() else data)
+            for (exit in data.exits - known) {
+                val isContent = begins && added.isEmpty()
+                val card = add(exit, if (isContent) data.contentOnly(title(exit)) else data.sameSpeaker(title(exit)))
+                if (isContent) for (link in links) if (link.outcome == null || link.outcome in data.outcomes) board.connect(link.copy(from = card.id))
+            }
+            for (card in added) {
+                board.move(card, node.position + Offset(NEXT_COLUMN, 0f))
+                board.moveToFreePlace(card)
+            }
+        }
+        changed()
+        write {
+            for (card in added) store.saveCard(board.name, card.id, card.data, codes())
+            store.saveCard(board.name, node.id, node.data, codes())
+            store.saveTab(board.toTab())
+        }
         return true
     }
 

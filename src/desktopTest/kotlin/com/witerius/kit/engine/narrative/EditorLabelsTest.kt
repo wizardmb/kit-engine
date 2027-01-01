@@ -12,9 +12,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -61,7 +63,7 @@ class EditorLabelsTest {
     }
 
     private fun show() {
-        scene = ImageComposeScene(1400, 900, Density(1f), coroutineContext = dispatcher) { NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru") }
+        scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) { NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru") }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
     }
@@ -96,8 +98,19 @@ class EditorLabelsTest {
 
     private fun click(label: String) = click(labels().getValue(label).let { it.positionInWindow + Offset(it.size.width / 2f, it.size.height / 2f) })
 
+    /** Fills the field under the label. */
+    private fun type(text: String, into: String) {
+        val label = labels().getValue(into).positionInWindow
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        val field = scene!!.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }
+            .filter { SemanticsActions.SetText in it.config && it.positionInWindow.y > label.y }
+            .minBy { (it.positionInWindow - label).getDistance() }
+        field.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
+        frames()
+    }
+
     /** The camera shows the start card in the middle. */
-    private fun openForm(at: Offset = Offset(700f, 450f)) {
+    private fun openForm(at: Offset = Offset(700f, 650f)) {
         click(at, PointerButton.Secondary)
         click(strings.edit)
         assertTrue(strings.speech in labels())
@@ -176,6 +189,77 @@ class EditorLabelsTest {
         assertEquals(card, store.load()!!.cards.values.single())
     }
 
+    /** One click on the check box makes both cards, and what was on the start goes to the first of them. */
+    @Test
+    fun meetingsGetCards() {
+        val card = NarrativeCardData(
+            "Встреча", startCondition = "Подошёл", eventId = "event:player:meet:BOT", speakerId = "BOT", outcomes = listOf("yes"),
+            effects = mapOf("yes" to listOf(NarrativeEffect("trust", 10))),
+            texts = mapOf("ru" to NarrativeCardText(speakerName = "Бот", speech = "Привет", outcomes = mapOf("yes" to "И тебе")))
+        )
+        val cards = mapOf("start" to card, "next" to NarrativeCardData("Дальше"), "other" to NarrativeCardData("Ещё"))
+        store.saveAll(NarrativeProject(
+            NarrativeGraph(listOf(NarrativeTab(
+                "Tab 1", "start", listOf(NarrativePlacement("start", 0, 0), NarrativePlacement("next", 340, 0), NarrativePlacement("other", 340, 200)),
+                listOf(NarrativeLink("start", "next", "yes"), NarrativeLink("start", "other"))
+            ))), cards, NarrativeCatalogData(), listOf(NarrativeLanguage("ru", "Русский"))
+        ))
+        show()
+        openForm()
+        click(strings.meetings)
+        assertTrue(listOf(strings.meetingsBegin, strings.firstMeeting, strings.repeatMeeting).all { it in labels() })
+        assertFalse(strings.speech in labels() || strings.outcomes in labels())
+        click(strings.save)
+
+        val saved = store.load()!!
+        assertFalse(saved.isOutdated)
+        val tab = saved.graph.tabs.single()
+        val first = saved.cards.entries.single { it.value.title == strings.firstMeeting }
+        val again = saved.cards.entries.single { it.value.title == strings.repeatMeeting }
+        val name = mapOf("ru" to NarrativeCardText(speakerName = "Бот"))
+        assertEquals(NarrativeCardData("Встреча", startCondition = "Подошёл", eventId = card.eventId, speakerId = "BOT", texts = name, meetings = listOf(1)), saved.cards["start"])
+        assertEquals(card.copy(title = strings.firstMeeting, startCondition = "", eventId = ""), first.value)
+        assertEquals(NarrativeCardData(strings.repeatMeeting, speakerId = "BOT", texts = name), again.value)
+        assertEquals(
+            setOf(
+                NarrativeLink("start", first.key, "meeting-1"), NarrativeLink("start", again.key, "meeting-repeat"),
+                NarrativeLink(first.key, "next", "yes"), NarrativeLink(first.key, "other")
+            ), tab.links.toSet()
+        )
+        val state = NarrativeEditorState.open(store, "ru")
+        val bounds = state.board.cards.map { it.bounds }
+        assertTrue(bounds.indices.all { i -> bounds.indices.all { it == i || !bounds[it].overlaps(bounds[i]) } }, "no card covers another one")
+
+        val place = state.board.start.position
+        assertEquals(place + Offset(340f, 0f), state.board[first.key]!!.position, "the first meeting is next to the start")
+
+        // A number of its own.
+        assertTrue(state.saveCard(state.board.start, state.board.start.data.copy(meetings = listOf(1, 5))) { "Пятая" })
+        val fifth = store.load()!!
+        assertEquals(6, fifth.cards.size)
+        assertEquals(5, fifth.graph.tabs.single().links.size)
+        // And back to an ordinary start.
+        assertTrue(state.saveCard(state.board.start, state.board.start.data.copy(meetings = emptyList())))
+        val plain = store.load()!!
+        assertFalse(plain.isOutdated)
+        assertEquals(listOf(NarrativeLink("start", first.key)), plain.graph.tabs.single().links.filter { it.from == "start" })
+        assertEquals(6, plain.cards.size, "no card is deleted")
+    }
+
+    @Test
+    fun meetingNumberIsAdded() {
+        open(tabs = 1, NarrativeCardData("Встреча", eventId = "event:player:meet:BOT"))
+        openForm()
+        click(strings.meetings)
+        type("5", into = strings.meetingNumber)
+        click(strings.add)
+        assertTrue(strings.numberedMeeting(5) in labels())
+        click(strings.save)
+        val saved = store.load()!!
+        assertEquals(listOf(1L, 5L), saved.cards.getValue("card1").meetings)
+        assertEquals(setOf("Встреча", strings.firstMeeting, strings.repeatMeeting, strings.numberedMeeting(5)), saved.cards.values.map { it.title }.toSet())
+    }
+
     /** The check box belongs to linked cards, and those that wait for an event cannot be a fallback. */
     @Test
     fun fallbackIsSetInForm() {
@@ -198,7 +282,7 @@ class EditorLabelsTest {
         val state = NarrativeEditorState.open(store, "ru")
         assertEquals(setOf<String?>("yes"), state.board.start.layout.stops)
         val center = state.board.start.bounds.center
-        fun at(id: String) = state.board[id]!!.position + Offset(60f, 18f) - center + Offset(700f, 450f)
+        fun at(id: String) = state.board[id]!!.position + Offset(60f, 18f) - center + Offset(700f, 650f)
         openForm()
         assertFalse(strings.fallback in labels(), "nothing leads to the main start")
         click(strings.cancel)
