@@ -35,6 +35,7 @@ class EditorLabelsTest {
     private val folder: File = createTempDirectory("kit-labels").toFile()
     private val store = NarrativeStore(NarrativeFolder(folder))
     private val strings = NarrativeStrings.of("ru")
+    private var gameEvents = emptyList<NarrativeGameEvent>()
     private var time = 0L
     private var scene: ImageComposeScene? = null
 
@@ -63,7 +64,7 @@ class EditorLabelsTest {
     }
 
     private fun show() {
-        scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) { NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru") }
+        scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) { NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents) }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
     }
@@ -369,6 +370,21 @@ class EditorLabelsTest {
         assertFalse(strings.characters in labels())
         click(strings.save)
         assertEquals(text, store.load()!!.cards.values.single().texts["en"])
+    }
+
+    @Test
+    fun eventIsPickedFromGame() {
+        gameEvents = listOf("bee", "tripod").map { NarrativeGameEvent("event:player:meet:$it", it, "Герой подошёл", "Пчела") }
+        val tripod = NarrativeEntryData("tripod", texts = mapOf("ru" to NarrativeEntryText("Треног")))
+        open(tabs = 1, NarrativeCardData("Card", speakerId = "tripod"), NarrativeCatalogData(characters = listOf(tripod)))
+        openForm()
+        click(strings.pickGameEvent)
+        // The bee is not in the catalog, and the character of the card goes first.
+        val [own, other] = listOf("Треног: Герой подошёл", "Пчела: Герой подошёл").map { labels().getValue(it).positionInWindow.y }
+        assertTrue(own < other)
+        click("Треног: Герой подошёл")
+        click(strings.save)
+        assertEquals("event:player:meet:tripod", store.load()!!.cards.values.single().eventId)
     }
 
     @Test

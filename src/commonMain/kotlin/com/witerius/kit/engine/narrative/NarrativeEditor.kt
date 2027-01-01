@@ -84,6 +84,7 @@ private val TOAST_TIME = 4.seconds
  * they are a part of the narrative, and the user adds and removes them in the editor.
  * [pickPicture] asks the user for a picture and returns its path, or null if they changed their mind.
  * [arts] are pictures that the game draws with code. They can be chosen instead of files.
+ * [events] are what the game tells about its characters. The author picks an id of an event from them.
  */
 @Composable
 fun NarrativeEditor(
@@ -91,7 +92,8 @@ fun NarrativeEditor(
     pickPicture: suspend () -> String?,
     onBack: () -> Unit,
     language: String = "en",
-    arts: List<NarrativeArt> = emptyList()
+    arts: List<NarrativeArt> = emptyList(),
+    events: List<NarrativeGameEvent> = emptyList()
 ) {
     val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
@@ -118,7 +120,10 @@ fun NarrativeEditor(
                 }
             }
             is Loading.Ready -> {
-                SideEffect { current.state.arts = arts }
+                SideEffect {
+                    current.state.arts = arts
+                    current.state.gameEvents = events
+                }
                 Editor(current.state, strings, pickPicture, onBack)
             }
         }

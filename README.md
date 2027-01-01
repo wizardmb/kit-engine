@@ -270,6 +270,13 @@ NarrativeEditor(
 )
 ```
 
+Events that the code sends about its characters can be picked too, so nobody has to build their ids. Pass the list of
+[NarrativeGameEvent](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeEvents.kt), and the form of a card gets the button **Pick an event**:
+
+```kotlin
+NarrativeEditor(folder, onBack, events = listOf(NarrativeGameEvent("event:player:meet:rhino", characterId = "rhino", name = "The player came up")))
+```
+
 [NarrativeRunner](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) plays the cards in the game:
 
 ```kotlin
@@ -687,6 +694,13 @@ NarrativeEditor(
         NarrativeArt("KEY", "Ключ") { drawCircle(Color.Yellow) }
     )
 )
+```
+
+События, которые код шлёт о персонажах, тоже можно выбрать готовыми, тогда id не нужно собирать. Передайте список
+[NarrativeGameEvent](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeEvents.kt), и в форме карточки появится кнопка **Выбрать событие**:
+
+```kotlin
+NarrativeEditor(folder, onBack, events = listOf(NarrativeGameEvent("event:player:meet:rhino", characterId = "rhino", name = "Герой подошёл")))
 ```
 
 [NarrativeRunner](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) проходит карточки в игре:

@@ -82,6 +82,9 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     /** What the game draws with code. */
     var arts by mutableStateOf(emptyList<NarrativeArt>())
 
+    /** What the game tells about its characters. */
+    var gameEvents by mutableStateOf(emptyList<NarrativeGameEvent>())
+
     /** Small copies of the pictures by their paths. Null stands for a file that is missing or is not a picture. */
     private val pictures = mutableStateMapOf<String, ImageBitmap?>()
     private val requested = HashSet<String>()
@@ -145,6 +148,14 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
             .filter { entry -> entry.has { it.contains(text, ignoreCase = true) } }
             .sortedBy { entry -> !entry.has { it.startsWith(text, ignoreCase = true) } }
             .map { it.inLanguage(code, codes(code)) }
+    }
+
+    /** Finds [gameEvents] by the name, the id or the character. Events of the character [first] go first. */
+    fun searchEvents(query: String, first: String): List<NarrativeGameEvent> {
+        val text = query.trim()
+        fun NarrativeGameEvent.fits() = listOf(id, name, characterName).any { it.contains(text, ignoreCase = true) } ||
+            catalogData.find(NarrativeKind.CHARACTER, characterId)?.texts.orEmpty().values.any { it.name.contains(text, ignoreCase = true) }
+        return gameEvents.filter { it.fits() }.sortedBy { it.characterId != first }
     }
 
     private fun translatedCatalog() = catalogIn(language.code)

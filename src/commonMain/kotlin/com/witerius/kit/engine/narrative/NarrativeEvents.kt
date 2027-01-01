@@ -14,6 +14,17 @@ object NarrativeEventId {
     fun cleanPart(text: String): String = text.replace(SEPARATOR, "").replace(Regex("\\s+"), "-")
 }
 
+/**
+ * An event that the code of the game sends about one of its characters. Pass the list of them to the editor,
+ * and the author picks an event instead of building its id.
+ *
+ * @param id exactly what the game passes to [NarrativeRunner.emit]
+ * @param characterId id of the character in the catalog
+ * @param name what happens, shown in the editor
+ * @param characterName shown while the character is not in the catalog
+ */
+class NarrativeGameEvent(val id: String, val characterId: String, val name: String, val characterName: String = characterId)
+
 /** What a part of an event id tells. */
 enum class NarrativePartGroup { KIND, WHO, WHAT, TARGET, RESULT }
 

@@ -43,6 +43,7 @@ internal fun CardForm(
     var language by remember(node) { mutableStateOf(state.language.code) }
     /** The open list of entries. The speaker and parts of the event id are picked from the same lists. */
     var picker by remember(node) { mutableStateOf<Picker?>(null) }
+    var isPickingEvent by remember(node) { mutableStateOf(false) }
     val card = draft.inLanguage(language)
     val speech = card.dialogue ?: NarrativeDialogue()
     // Texts of another language show what is to be translated.
@@ -50,7 +51,7 @@ internal fun CardForm(
     val onChange = { changed: NarrativeCard -> draft = draft.with(language, changed) }
     val onSpeech = { changed: NarrativeDialogue -> onChange(card.copy(dialogue = changed)) }
 
-    Modal(onDismiss = { if (draft == node.data) onClose() }, refocus = picker == null) {
+    Modal(onDismiss = { if (draft == node.data) onClose() }, refocus = picker == null && !isPickingEvent) {
         Column(
             Modifier.align(Alignment.CenterEnd).widthIn(max = 660.dp).fillMaxWidth().fillMaxHeight()
                 .background(EditorColors.panel)
@@ -83,7 +84,8 @@ internal fun CardForm(
                             else -> strings.eventIdOfOther
                         },
                         onChange = { draft = draft.copy(eventId = it) },
-                        onPickEntry = { picker = Picker(it, PickerGoal.EVENT_PART) }
+                        onPickEntry = { picker = Picker(it, PickerGoal.EVENT_PART) },
+                        onPickEvent = { isPickingEvent = true }
                     )
                     val isSplit = draft.meetings.isNotEmpty()
                     if (isSplit || isMainStart || draft.separateStart) Meetings(node.data, draft, strings) { draft = it }
@@ -134,6 +136,10 @@ internal fun CardForm(
             state.errorText(strings)?.let { Label(it, Modifier.padding(20.dp), EditorColors.danger) }
         }
 
+        if (isPickingEvent) GameEventsDialog(state, draft, language, strings, onClose = { isPickingEvent = false }, onPick = {
+            draft = draft.copy(eventId = it.id)
+            isPickingEvent = false
+        })
         picker?.let { open ->
             val kind = open.kind
             CatalogDialog(

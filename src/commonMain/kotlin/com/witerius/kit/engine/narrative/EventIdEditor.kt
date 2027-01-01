@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +36,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun EventIdEditor(
     state: NarrativeEditorState, node: CardNode, eventId: String, strings: NarrativeStrings, hint: String,
-    onChange: (String) -> Unit, onPickEntry: (NarrativeKind) -> Unit
+    onChange: (String) -> Unit, onPickEntry: (NarrativeKind) -> Unit, onPickEvent: () -> Unit
 ) {
     var isEditing by remember { mutableStateOf(false) }
     val parts = NarrativeEventId.parts(eventId)
@@ -44,6 +47,7 @@ internal fun EventIdEditor(
             val names = others.take(3).joinToString { [tab, card] -> "$tab / ${card.title.ifBlank { strings.untitled }}" }
             Label(strings.sameEvent(if (others.size > 3) "$names…" else names), color = EditorColors.start, size = 12)
         }
+        if (state.gameEvents.isNotEmpty()) PartRow(strings.gameEvents) { Chip(strings.pickGameEvent, EditorColors.accent, onPickEvent) }
         for (group in NarrativePartGroup.entries) {
             val buttons = state.eventParts.of(group)
             if (buttons.isNotEmpty()) PartRow(strings.partGroup(group)) {
@@ -58,6 +62,40 @@ internal fun EventIdEditor(
             for (kind in NarrativeKind.entries) Chip("${strings.kind(kind)}…", EditorColors.accent) { onPickEntry(kind) }
         }
         TextButton(if (isEditing) strings.done else strings.editParts, { isEditing = !isEditing })
+    }
+}
+
+/** Everything the game tells about its characters. Those of the character of the card go first. */
+@Composable
+internal fun GameEventsDialog(
+    state: NarrativeEditorState, card: NarrativeCardData, language: String, strings: NarrativeStrings, onPick: (NarrativeGameEvent) -> Unit,
+    onClose: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val catalog = state.catalogIn(language)
+    val events = state.searchEvents(query, card.speakerId)
+    Modal(onClose) {
+        Window(width = 560.dp) {
+            Label(strings.characterEvents, size = 17, bold = true)
+            InputField("", query, { query = it }, focused = true, placeholder = strings.search)
+            if (events.isEmpty()) Label(strings.nothingFound, color = EditorColors.muted)
+            LazyColumn(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(events, key = { it.id }) { event ->
+                    val shape = RoundedCornerShape(8.dp)
+                    // The game may have characters that are not in the catalog yet.
+                    val entry = catalog.find(NarrativeKind.CHARACTER, event.characterId) ?: NarrativeEntry(event.characterId, event.characterName)
+                    Row(
+                        Modifier.fillMaxWidth().clip(shape).background(EditorColors.field)
+                            .border(1.dp, if (event.id == card.eventId) EditorColors.accent else Color.Transparent, shape)
+                            .clickable { onPick(event) }.padding(8.dp)
+                    ) {
+                        val shown = entry.copy(name = "${entry.name.ifBlank { entry.id }}: ${event.name}", description = event.id)
+                        EntryText(NarrativeKind.CHARACTER, shown, state, Modifier.weight(1f))
+                    }
+                }
+            }
+            TextButton(strings.cancel, onClose)
+        }
     }
 }
 
