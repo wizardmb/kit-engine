@@ -30,12 +30,21 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private sealed interface Loading {
@@ -45,8 +54,8 @@ private sealed interface Loading {
 }
 
 private sealed interface Popup {
-    /** [at] is in pixels. */
-    class Menu(val node: CardNode, val at: Offset) : Popup
+    /** [node] is null for an empty place. [at] is in pixels, and [point] is the same place on the board. */
+    class Menu(val node: CardNode?, val at: Offset, val point: Offset) : Popup
     class Edit(val node: CardNode) : Popup
     class DeleteCard(val node: CardNode) : Popup
     /** Names a new tab if [board] is null. */
@@ -60,6 +69,11 @@ private sealed interface Popup {
 
 /** Stays collapsed when the editor is opened again, until the program is closed. */
 private var isHintCollapsed by mutableStateOf(false)
+
+/** A short message that goes away by itself. Every one is a new object, so the same text can be shown again. */
+private class Toast(val text: String)
+
+private val TOAST_TIME = 4.seconds
 
 /**
  * An editor of the story as a board of linked cards, for debug builds of a game.
@@ -120,6 +134,15 @@ private fun Editor(
     val close = { popup = null }
     val focus = remember { FocusRequester() }
     LaunchedEffect(popup == null) { if (popup == null) focus.requestFocus() }
+    var toast by remember { mutableStateOf<Toast?>(null) }
+    LaunchedEffect(toast) {
+        delay(TOAST_TIME)
+        toast = null
+    }
+    fun paste(at: Offset?) {
+        val pasted = state.paste(at) ?: return
+        toast = Toast(strings.pasted(pasted.size, pasted.startsWithoutEvent))
+    }
 
     Box(
         Modifier.fillMaxSize()
@@ -127,13 +150,26 @@ private fun Editor(
                 state.mode = BoardMode.Browse
                 close()
             }
+            .onKeyEvent {
+                // Fields of an open form paste text by themselves.
+                val isPaste = popup == null && it.key == Key.V && (it.isCtrlPressed || it.isMetaPressed)
+                if (isPaste && it.type == KeyEventType.KeyDown) {
+                    state.mode = BoardMode.Browse
+                    paste(state.board.pointer)
+                }
+                isPaste
+            }
             .focusRequester(focus).focusable()
     ) {
         BoardCanvas(
             state, strings,
             onPress = { focus.requestFocus() },
-            onMenu = { node, at -> popup = Popup.Menu(node, at) },
-            onEdit = { popup = Popup.Edit(it) }
+            onMenu = { node, at, point -> if (node != null || state.copied != null) popup = Popup.Menu(node, at, point) },
+            onEdit = { popup = Popup.Edit(it) },
+            onCopy = {
+                state.copy(it)
+                toast = Toast(strings.copied(it.size))
+            }
         )
         TopBar(state, strings, onBack) { popup = it }
         LanguagePanel(
@@ -144,10 +180,17 @@ private fun Editor(
             Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp)
         )
         BottomPanel(state, strings)
+        toast?.let {
+            val shape = RoundedCornerShape(10.dp)
+            Label(
+                it.text, Modifier.align(Alignment.TopCenter).padding(top = 72.dp).widthIn(max = 620.dp)
+                    .background(EditorColors.panel, shape).border(1.dp, EditorColors.accent, shape).padding(horizontal = 16.dp, vertical = 11.dp)
+            )
+        }
 
         when (val open = popup) {
             null -> Unit
-            is Popup.Menu -> CardMenu(state, open, strings, close) { popup = it }
+            is Popup.Menu -> CardMenu(state, open, strings, close, { paste(open.point) }) { popup = it }
             is Popup.Edit -> CardForm(state, open.node, strings, pickPicture, close)
             is Popup.DeleteCard -> ConfirmDialog(strings.deleteCard(open.node.shown.title.ifBlank { strings.untitled }), strings, close) {
                 state.deleteCard(open.node)
@@ -221,11 +264,14 @@ private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: Narrative
                 .pointerInput(Unit) { }.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            if (state.mode == BoardMode.Browse) TextButton(strings.addCard, { state.mode = BoardMode.Placing }, primary = true)
-            else TextButton(strings.cancel, { state.mode = BoardMode.Browse })
+            if (state.mode == BoardMode.Browse) {
+                TextButton(strings.addCard, { state.mode = BoardMode.Placing }, primary = true)
+                TextButton(strings.copyCards, { state.mode = BoardMode.Copying })
+            } else TextButton(strings.cancel, { state.mode = BoardMode.Browse })
             val hint = when (state.mode) {
                 BoardMode.Browse -> strings.hintIdle
                 BoardMode.Placing -> strings.hintPlacing
+                BoardMode.Copying -> strings.hintCopying
                 is BoardMode.Linking -> strings.hintLinking
             }
             // The other hints are short and tell what to do right now.
@@ -238,7 +284,8 @@ private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: Narrative
 
 @Composable
 private fun CardMenu(
-    state: NarrativeEditorState, menu: Popup.Menu, strings: NarrativeStrings, onClose: () -> Unit, onPopup: (Popup) -> Unit
+    state: NarrativeEditorState, menu: Popup.Menu, strings: NarrativeStrings, onClose: () -> Unit, onPaste: () -> Unit,
+    onPopup: (Popup) -> Unit
 ) {
     val shape = RoundedCornerShape(10.dp)
     Box(
@@ -259,14 +306,19 @@ private fun CardMenu(
             .background(EditorColors.panel, shape).border(1.dp, EditorColors.line, shape).padding(4.dp)
     ) {
         @Composable
-        fun item(text: String, color: Color, popup: Popup) = Label(
+        fun item(text: String, color: Color, onClick: () -> Unit) = Label(
             text,
-            Modifier.fillMaxWidth().clip(shape).clickable { onPopup(popup) }.padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
             color
         )
-        item(strings.edit, EditorColors.text, Popup.Edit(menu.node))
+        val node = menu.node
+        if (node != null) item(strings.edit, EditorColors.text) { onPopup(Popup.Edit(node)) }
+        if (state.copied != null) item(strings.paste, EditorColors.text) {
+            onClose()
+            onPaste()
+        }
         // A tab always has the card it starts with.
-        if (menu.node.id != state.board.startId) item(strings.delete, EditorColors.danger, Popup.DeleteCard(menu.node))
+        if (node != null && node.id != state.board.startId) item(strings.delete, EditorColors.danger) { onPopup(Popup.DeleteCard(node)) }
     }
 }
 

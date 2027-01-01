@@ -356,7 +356,7 @@ class EditorLabelsTest {
         val button = hint.positionInWindow + Offset(hint.size.width + 28f, hint.size.height / 2f)
         click(button)
         assertFalse(strings.hintIdle in labels())
-        click(labels().getValue(strings.addCard).let { it.positionInWindow + Offset(it.size.width + 42f, it.size.height / 2f) })
+        click(labels().getValue(strings.copyCards).let { it.positionInWindow + Offset(it.size.width + 42f, it.size.height / 2f) })
         assertTrue(strings.hintIdle in labels())
     }
 
@@ -388,6 +388,73 @@ class EditorLabelsTest {
         assertTrue(store.load()!!.catalog.inLanguage("ru").characters.last().isUnique)
         // Catalogs without unique characters stay as they were.
         assertEquals(1, File(folder, "catalog.json").readText().split("isUnique").size - 1)
+    }
+
+    @Test
+    fun chainIsCopiedToAnotherTab() {
+        fun texts(description: String) = mapOf("ru" to NarrativeCardText(description), "en" to NarrativeCardText("$description in English"))
+        val start = NarrativeCardData("Meeting", NarrativeCardType.EVENT, startCondition = "They meet", eventId = "event:player:meet:npc", texts = texts("a"))
+        val question = NarrativeCardData("Question", eventId = "action:player:find:item", outcomes = listOf("yes", "no"), texts = texts("b"))
+        val places = listOf(NarrativePlacement("start", 0, 0), NarrativePlacement("question", 400, 0), NarrativePlacement("far", 400, 2000))
+        val inside = NarrativeLink("start", "question")
+        store.saveAll(NarrativeProject(
+            NarrativeGraph(listOf(
+                NarrativeTab("Tab 1", "start", places, listOf(inside, NarrativeLink("question", "far", "yes"))),
+                NarrativeTab("Tab 2", "other", listOf(NarrativePlacement("other", 0, 0)))
+            )),
+            mapOf("start" to start, "question" to question, "far" to NarrativeCardData("Far"), "other" to NarrativeCardData("Other")),
+            NarrativeCatalogData(), NarrativeStore.DEFAULT_LANGUAGES
+        ))
+        show()
+        val before = store.load()!!
+        click(Offset(300f, 300f), PointerButton.Secondary)
+        assertFalse(strings.paste in labels(), "there is nothing to paste yet")
+
+        click(strings.copyCards)
+        assertTrue(strings.hintCopying in labels())
+        // An empty place copies nothing and leaves the frame on.
+        click(Offset(200f, 300f))
+        assertTrue(strings.hintCopying in labels())
+        drag(Offset(1300f, 720f), Offset(540f, 600f))
+        assertTrue(strings.copied(2) in labels())
+        assertFalse(strings.hintCopying in labels())
+        assertEquals(before.cards, store.load()!!.cards)
+
+        click("Tab 2")
+        click(Offset(300f, 300f), PointerButton.Secondary)
+        click(strings.paste)
+        assertTrue(strings.pasted(2, 1) in labels())
+        val project = store.load()!!
+        val [first, second] = project.graph.tabs
+        assertEquals(before.graph.tabs.first(), first)
+        val [meeting, answer] = second.cards.drop(1)
+        assertEquals(listOf(400 to 0), listOf(answer.x - meeting.x to answer.y - meeting.y))
+        assertEquals(listOf(NarrativeLink(meeting.id, answer.id)), second.links)
+        assertEquals(start.copy(separateStart = true, eventId = ""), project.cards[meeting.id])
+        assertEquals(question, project.cards[answer.id])
+
+        // The mouse has not moved, and the new cards still do not cover the previous ones.
+        scene!!.sendPointerEvent(PointerEventType.Move, Offset(300f, 300f), timeMillis = time)
+        repeat(2) {
+            scene!!.sendKeyEvent(KeyEvent(Key.V, KeyEventType.KeyDown, isCtrlPressed = true))
+            frames()
+        }
+        val pasted = store.load()!!.graph.tabs.last()
+        assertEquals(7, pasted.cards.size)
+        assertEquals(7, pasted.cards.distinctBy { it.x to it.y }.size)
+        assertEquals(3, pasted.links.size)
+    }
+
+    private fun drag(from: Offset, to: Offset) {
+        val scene = scene!!
+        val pressed = PointerButtons(isPrimaryPressed = true)
+        scene.sendPointerEvent(PointerEventType.Move, from, timeMillis = time)
+        scene.sendPointerEvent(PointerEventType.Press, from, timeMillis = time, button = PointerButton.Primary, buttons = pressed)
+        for (i in 1..5) scene.sendPointerEvent(PointerEventType.Move, from + (to - from) * (i / 5f), timeMillis = time + i, buttons = pressed)
+        frames()
+        scene.sendPointerEvent(PointerEventType.Release, to, timeMillis = time, button = PointerButton.Primary, buttons = PointerButtons())
+        time += 500
+        frames()
     }
 
     /** Tasks used to be written in the description. */

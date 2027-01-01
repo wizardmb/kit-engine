@@ -105,6 +105,9 @@ internal class NarrativeBoard(
     var camera = Offset.Zero
     var zoom = 1f
 
+    /** World point under the mouse, or null if the mouse is elsewhere. */
+    var pointer: Offset? = null
+
     private val nodes = LinkedHashMap<String, CardNode>()
     private val links = LinkedHashMap<NarrativeLink, LinkNode>()
     private val cardIndex = ChunkIndex<CardNode>(CHUNK)

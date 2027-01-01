@@ -229,6 +229,9 @@ tabs/<tab name>/cards/<title>_<id>/
   In the game, `inLanguage(code)` gives a card in one language.
 - Data in older formats is moved to these folders when the editor opens. Texts without a language get Russian if they have Cyrillic letters, and English otherwise.
 - Every change is saved at once. Damaged files are reported and never overwritten.
+- **Copy a chain** in the bottom-left corner turns on a frame: draw it around the cards. Paste them with a right click on the board or with Ctrl+V, in any tab.
+  Copies get new ids and keep texts in all languages and the links between them. Links to other cards are not copied.
+  Starts lose their event ids, because otherwise one event would open both chains. Give them new ones.
 - Only visible chunks of the board are drawn. `NarrativeStore` reads the same data in the game.
 - A character, an item or a location has a sprite, and a location may have a screenshot instead. Type the path or pick the file, and the preview shows it.
   Without "Use for all localizations" the current language gets a picture of its own.
@@ -645,6 +648,9 @@ tabs/<название вкладки>/cards/<название>_<id>/
   В игре карточку на одном языке даёт `inLanguage(code)`.
 - Данные в старых форматах переносятся в эти каталоги при открытии редактора. Тексты без языка считаются русскими, если в них есть кириллица, иначе английскими.
 - Каждое изменение сохраняется сразу. О повреждённых файлах редактор сообщает и никогда их не перезаписывает.
+- **Скопировать цепочку** слева внизу включает рамку: обведите ею карточки. Вставить их можно правой кнопкой на схеме или Ctrl+V, на любой вкладке.
+  Копии получают новые id, тексты на всех языках и связи между собой сохраняются. Связи с остальными карточками не копируются.
+  Старты теряют id события, иначе одно событие открыло бы обе цепочки. Впишите им новые.
 - Рисуются только видимые чанки схемы. В игре те же данные читает `NarrativeStore`.
 - У персонажа, предмета или локации есть спрайт, у локации вместо него может быть принтскрин. Путь можно вписать или выбрать файл, картинка сразу видна в превью.
   Без галочки «Использовать для всех локализаций» у текущего языка будет своя картинка.

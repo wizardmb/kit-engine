@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.decodeToImageBitmap
 import kotlinx.coroutines.CancellationException
@@ -18,10 +19,15 @@ internal sealed interface BoardMode {
     data object Browse : BoardMode
     data object Placing : BoardMode
     data class Linking(val from: CardNode, val outcome: String?) : BoardMode
+    /** A frame chooses cards to copy. */
+    data object Copying : BoardMode
 }
 
 /** From a card to the next one on the right, when the editor places it. */
 private const val NEXT_COLUMN = 340f
+
+/** From a pasted card to the one it would cover. */
+private val PASTE_SHIFT = Offset(40f, 40f)
 
 internal enum class TabNameCheck { FREE, INVALID, TAKEN }
 
@@ -55,6 +61,9 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
     var relations by mutableStateOf(project.relations)
         private set
     var mode by mutableStateOf<BoardMode>(BoardMode.Browse)
+    /** What [paste] adds to the board. */
+    var copied by mutableStateOf<CopiedCards?>(null)
+        private set
     /** The last write that failed. */
     var error by mutableStateOf<String?>(null)
         private set
@@ -224,6 +233,32 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
         if (saveGraph()) write { store.deleteCard(board.name, node.id) }
     }
 
+    fun copy(nodes: Collection<CardNode>) {
+        if (nodes.isNotEmpty()) copied = CopiedCards.of(nodes, board.startId)
+    }
+
+    /**
+     * Adds the copied cards to the open tab. The top-left corner of the group is at the mouse,
+     * or its middle is in the middle of the screen if the mouse is not over the board.
+     * Returns null if there is nothing to paste or it could not be written. Then nothing changes.
+     */
+    fun paste(at: Offset? = board.pointer): CopiedCards? {
+        val group = copied ?: return null
+        var corner = at ?: (board.camera - group.middle)
+        // Pasted twice without moving the mouse, the cards would hide each other.
+        while (group.cards.any { card -> isCovered(corner + card.offset) }) corner += PASTE_SHIFT
+        val ids = HashMap<String, String>()
+        for (card in group.cards) ids[card.id] = NarrativeStore.newId { id -> id in ids.values || boards.any { it[id] != null } }
+        if (!write { for (card in group.cards) store.saveCard(board.name, ids.getValue(card.id), card.data, codes()) }) return null
+        for (card in group.cards) board.add(ids.getValue(card.id), card.data, corner + card.offset)
+        for (link in group.links) board.connect(link.copy(from = ids.getValue(link.from), to = ids.getValue(link.to)))
+        saveGraph()
+        return group
+    }
+
+    private fun isCovered(corner: Offset) =
+        board.cardsIn(Rect(corner, PASTE_SHIFT.x)).any { (it.position - corner).getDistance() < PASTE_SHIFT.x / 2 }
+
     fun connect(from: CardNode, outcome: String?, to: CardNode) {
         if (board.connect(NarrativeLink(from.id, to.id, outcome))) saveGraph()
     }
@@ -335,6 +370,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
             store.saveRelations(updated)
         }
         if (saved) {
+            copied = copied?.map { it.withoutRelations(deleted) }
             relations = updated
             for (board in boards) board.translate(codes(), updated)
         }
@@ -369,6 +405,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                 store.saveCard(board.name, node.id, card, codes())
                 board.update(node.id, card)
             }
+            if (kind == NarrativeKind.CHARACTER && old != null) copied = copied?.map { it.withRenamedSpeaker(old, data) }
             // The files may have changed since they were read.
             for (path in data.texts.values.mapNotNull { it.picture } + data.picture) forgetPicture(path)
         }
@@ -406,6 +443,7 @@ internal class NarrativeEditorState(private val store: NarrativeStore, project: 
                 board.update(node.id, card)
             }
             saveCatalog(catalogData.with(kind, catalogData.entries(kind).filter { it.id != entry.id }))
+            copied = copied?.map { it.withReferences(kind, it.references(kind) - entry.id) }
         }
         if (saved && old != null) write { store.pictures.deleteUnused(kind, old, catalogData) }
         forgetTexts()

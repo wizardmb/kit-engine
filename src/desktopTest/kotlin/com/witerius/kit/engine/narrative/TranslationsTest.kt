@@ -62,6 +62,24 @@ class TranslationsTest {
     }
 
     @Test
+    fun copiedCardsForgetWhatIsDeleted() {
+        val state = open()
+        val tripod = NarrativeEntryData("tripod", texts = mapOf("ru" to NarrativeEntryText("Треног")))
+        state.saveEntry(NarrativeKind.CHARACTER, tripod)
+        state.saveCard(state.board.start, NarrativeCardData("Встреча", requirements = listOf(NarrativeRequirement("trust", 10))).withSpeaker(tripod))
+        state.copy(listOf(state.board.start))
+        state.saveEntry(NarrativeKind.CHARACTER, tripod.with("ru", NarrativeEntryText("Костыль")))
+        assertEquals("Костыль", state.copied!!.cards.single().data.texts.getValue("ru").speakerName)
+        state.saveRelations(state.relations.copy(parameters = state.relations.parameters.filter { it.id != "trust" }))
+        state.deleteEntry(NarrativeKind.CHARACTER, state.catalog.characters.single())
+        assertNotNull(state.paste(Offset(500f, 0f)))
+        val pasted = state.board.cards.last().data
+        assertEquals("Встреча", pasted.title)
+        assertEquals("", pasted.speakerId)
+        assertTrue(pasted.requirements.isEmpty())
+    }
+
+    @Test
     fun removedLanguageComesBackWithItsTexts() {
         val state = open()
         state.saveCard(state.board.start, state.board.start.card.copy(description = "Описание"))

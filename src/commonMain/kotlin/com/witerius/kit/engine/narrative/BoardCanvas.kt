@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import com.witerius.kit.engine.math.Viewport
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 
 private const val MIN_ZOOM = 0.08f
@@ -54,8 +56,10 @@ internal fun BoardCanvas(
     state: NarrativeEditorState,
     strings: NarrativeStrings,
     onPress: () -> Unit,
-    onMenu: (CardNode, Offset) -> Unit,
-    onEdit: (CardNode) -> Unit
+    /** A card, or null for an empty place, then the place in pixels and on the board. */
+    onMenu: (CardNode?, Offset, Offset) -> Unit,
+    onEdit: (CardNode) -> Unit,
+    onCopy: (List<CardNode>) -> Unit
 ) {
     val board = state.board
     val measurer = rememberTextMeasurer(cacheSize = 0)
@@ -64,6 +68,9 @@ internal fun BoardCanvas(
     val currentOnPress by rememberUpdatedState(onPress)
     val currentOnMenu by rememberUpdatedState(onMenu)
     val currentOnEdit by rememberUpdatedState(onEdit)
+    val currentOnCopy by rememberUpdatedState(onCopy)
+    /** World point where the frame begins. */
+    var frameStart by remember(board) { mutableStateOf<Offset?>(null) }
 
     val icon = when {
         state.mode != BoardMode.Browse -> PointerIcon.Crosshair
@@ -103,7 +110,7 @@ internal fun BoardCanvas(
                             val hit = board.hit(point, board.zoom >= PORTS_ZOOM)
                             if (event.buttons.isSecondaryPressed) {
                                 if (state.mode != BoardMode.Browse) state.mode = BoardMode.Browse
-                                else if (hit != null && !dragging) currentOnMenu(hit.node, at)
+                                else if (!dragging) currentOnMenu(hit?.node, at, point)
                             } else if (event.buttons.isPrimaryPressed) {
                                 when (val mode = state.mode) {
                                     BoardMode.Placing -> {
@@ -114,6 +121,7 @@ internal fun BoardCanvas(
                                         if (hit != null && hit.node !== mode.from) state.connect(mode.from, mode.outcome, hit.node)
                                         state.mode = BoardMode.Browse
                                     }
+                                    BoardMode.Copying -> frameStart = point
                                     BoardMode.Browse -> when (hit) {
                                         is BoardHit.Plus -> state.mode = BoardMode.Linking(hit.node, hit.outcome)
                                         is BoardHit.Minus -> state.disconnect(hit.link.link)
@@ -130,6 +138,16 @@ internal fun BoardCanvas(
                             }
                         }
                         PointerEventType.Release -> if (!event.buttons.isPrimaryPressed) {
+                            val corner = frameStart
+                            frameStart = null
+                            if (corner != null && state.mode == BoardMode.Copying) {
+                                val chosen = board.cardsIn(frame(corner, point))
+                                // An empty frame is a miss, so the user may draw another one.
+                                if (chosen.isNotEmpty()) {
+                                    state.mode = BoardMode.Browse
+                                    currentOnCopy(chosen)
+                                }
+                            }
                             val card = grabbed
                             if (dragging) {
                                 if (card != null) state.saveGraph()
@@ -167,6 +185,7 @@ internal fun BoardCanvas(
                             }
                         }
                     }
+                    board.pointer = if (event.type == PointerEventType.Exit) null else world(at)
                 }
             }
         }
@@ -190,6 +209,18 @@ internal fun BoardCanvas(
             val mouse = pointer?.let { board.camera + (it - size.centerOffset()) / scale }
             when (val mode = state.mode) {
                 BoardMode.Browse -> Unit
+                BoardMode.Copying -> {
+                    val corner = frameStart
+                    if (corner != null && mouse != null) {
+                        val chosen = frame(corner, mouse)
+                        val width = 2f / board.zoom
+                        for (node in board.cardsIn(chosen)) {
+                            drawRoundRect(EditorColors.accent, node.position, node.bounds.size, CORNER, style = Stroke(width * 2))
+                        }
+                        drawRect(EditorColors.accent.copy(alpha = .12f), chosen.topLeft, chosen.size)
+                        drawRect(EditorColors.accent, chosen.topLeft, chosen.size, style = Stroke(width))
+                    }
+                }
                 BoardMode.Placing -> if (mouse != null) {
                     val corner = mouse - NEW_CARD_GRIP
                     drawRoundRect(EditorColors.accent.copy(alpha = .2f), corner, NEW_CARD_SIZE, CORNER)
@@ -208,6 +239,8 @@ internal fun BoardCanvas(
 private val CORNER = CornerRadius(10f)
 private val NEW_CARD_SIZE = Size(CardLayout.WIDTH, 64f)
 private val NEW_CARD_GRIP = Offset(CardLayout.WIDTH / 2, CardLayout.HEADER / 2)
+
+private fun frame(a: Offset, b: Offset) = Rect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
 
 private fun Size.centerOffset() = Offset(width / 2, height / 2)
 
