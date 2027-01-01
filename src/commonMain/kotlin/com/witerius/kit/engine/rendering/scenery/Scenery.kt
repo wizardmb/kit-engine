@@ -1,10 +1,12 @@
 package com.witerius.kit.engine.rendering.scenery
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
@@ -57,23 +59,35 @@ class ScenerySheet(image: ImageBitmap, val pixelsPerTile: Float) {
 class ScenerySprite(val sheet: ScenerySheet, val source: IntRect, val foot: Offset)
 
 /** A thing that stands still at [position]. */
-class Scenery(val sprite: ScenerySprite, val position: WorldPosition, val mirrored: Boolean = false)
+class Scenery(val sprite: ScenerySprite, val position: WorldPosition, val mirrored: Boolean = false) {
+    internal var opacity = 1f
+}
 
-/** Draws [item] upright with its foot at its position. */
-fun SpriteBatch.draw(scope: DrawScope, item: Scenery, viewport: Viewport) {
-    val sprite = item.sprite
-    val scale = viewport.cellSize / sprite.sheet.pixelsPerTile
+internal fun ScenerySprite.boundsOnScreen(item: Scenery, viewport: Viewport): Rect {
+    val scale = viewport.cellSize / sheet.pixelsPerTile
     val place = viewport.worldToScreen(item.position)
+    val left = place.x - (if (item.mirrored) source.width - foot.x else foot.x) * scale
+    return Rect(Offset(left, place.y - foot.y * scale), Size(source.width * scale, source.height * scale))
+}
+
+/** Draws [item] upright with its foot at its position. Anything but an [opacity] of 1 takes a draw call of its own. */
+fun SpriteBatch.draw(scope: DrawScope, item: Scenery, viewport: Viewport, opacity: Float = 1f) {
+    val sprite = item.sprite
     val source = sprite.source
-    val left = place.x - (if (item.mirrored) source.width - sprite.foot.x else sprite.foot.x) * scale
-    val top = place.y - sprite.foot.y * scale
-    val width = source.width * scale
-    val height = source.height * scale
-    if (left > scope.size.width || top > scope.size.height || left + width < 0f || top + height < 0f) return
+    val bounds = sprite.boundsOnScreen(item, viewport)
+    if (!bounds.overlaps(Rect(Offset.Zero, scope.size))) return
     val level = sprite.sheet.levelFor(viewport.cellSize)
+    if (opacity < 1f) {
+        flush(scope)
+        scope.drawContext.canvas.saveLayer(bounds, Paint().apply { alpha = opacity })
+    }
     draw(
         scope, sprite.sheet.image(level),
         IntRect(source.left shr level, source.top shr level, source.right shr level, source.bottom shr level),
-        Offset(left, top), Size(width, height), item.mirrored
+        bounds.topLeft, bounds.size, item.mirrored
     )
+    if (opacity < 1f) {
+        flush(scope)
+        scope.drawContext.canvas.restore()
+    }
 }

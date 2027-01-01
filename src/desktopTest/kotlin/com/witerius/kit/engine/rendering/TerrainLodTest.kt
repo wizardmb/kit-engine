@@ -10,6 +10,9 @@ import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.rendering.terrain.TerrainCache
 import com.witerius.kit.engine.rendering.terrain.drawTerrain
 import com.witerius.kit.engine.rendering.terrain.terrainResolution
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -52,5 +55,43 @@ class TerrainLodTest {
         frame(64)
         frame(128)
         assertEquals(4, builds)
+    }
+
+    /** A new zoom shows the coarse ground at once and the detailed one as soon as the background is done with it. */
+    @Test
+    fun detailIsPaintedInBackground() {
+        val work = ArrayDeque<Runnable>()
+        val cache = TerrainCache(dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { work += block }
+        })
+        val image = ImageBitmap(64, 64)
+        val viewport = Viewport(Size(64f, 64f), Offset(.5f, .5f), 64f)
+        fun frame(level: Int): Color {
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), viewport.size) {
+                cache.draw(this, viewport, level) { chunk ->
+                    drawRect(if (chunk.cellSize == 8f) Color.Red else if (chunk.cellSize == 32f) Color.Green else Color.Blue)
+                }
+            }
+            return image.toPixelMap()[32, 32]
+        }
+        fun finishWork() { while (work.isNotEmpty()) work.removeFirst().run() }
+        assertEquals(Color.Red, frame(32))
+        finishWork()
+        assertEquals(Color.Green, frame(32))
+        // The previous zoom is sharper than the coarse ground.
+        assertEquals(Color.Green, frame(64))
+        // Chunks around the previous view were still being painted, so the new ones had to wait.
+        finishWork()
+        frame(64)
+        finishWork()
+        assertEquals(Color.Blue, frame(64))
+        // Chunks that were being painted when the ground changed are out of date.
+        cache.clear()
+        assertEquals(Color.Red, frame(64))
+        cache.clear()
+        finishWork()
+        assertEquals(Color.Red, frame(64))
+        finishWork()
+        assertEquals(Color.Blue, frame(64))
     }
 }

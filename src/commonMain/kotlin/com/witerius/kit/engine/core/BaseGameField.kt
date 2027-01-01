@@ -39,6 +39,7 @@ import com.witerius.kit.engine.rendering.characters.CharacterArt
 import com.witerius.kit.engine.rendering.characters.CharacterInt
 import com.witerius.kit.engine.rendering.characters.drawCharacter
 import com.witerius.kit.engine.rendering.scenery.Scenery
+import com.witerius.kit.engine.rendering.scenery.boundsOnScreen
 import com.witerius.kit.engine.rendering.scenery.draw
 import com.witerius.kit.engine.rendering.terrain.TerrainCache
 import com.witerius.kit.engine.rendering.terrain.drawProjected
@@ -46,6 +47,7 @@ import com.witerius.kit.engine.rendering.terrain.terrainResolution
 import com.witerius.kit.engine.world.GameWorld
 import com.witerius.kit.engine.rendering.SpriteBatch
 import com.witerius.kit.engine.rendering.SpriteCache
+import kotlinx.coroutines.Dispatchers
 import kotlin.time.measureTime
 
 /**
@@ -64,7 +66,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     val controls = ControlManager(world, input)
 
     private val spriteBatch = SpriteBatch()
-    private val terrainCache = TerrainCache()
+    private val terrainCache by lazy { TerrainCache(dispatcher = if (paintGroundInBackground) Dispatchers.Default else null) }
 
     /** What the player sees now, in draw order. */
     private var drawnCharacters = emptyList<CharacterInt>()
@@ -109,6 +111,12 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     /** Disable for dynamic terrain. Flat biomes need just one cached pixel per tile. */
     protected open val cacheTerrain: Boolean get() = true
+
+    /**
+     * For ground that takes long to paint: a change of zoom then shows a coarse picture for a moment instead of a pause.
+     * [drawGround] is called on several threads at once and must not read Compose state.
+     */
+    protected open val paintGroundInBackground: Boolean get() = false
 
     /**
      * Override for detailed terrain. The viewport already includes zoom and display density.
@@ -241,13 +249,14 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             val simplifyBelowPx = simplifyBelow.toPx()
             val scenery = sceneryIn(viewport)
             var nextScenery = 0
+            fun drawScenery(item: Scenery) = spriteBatch.draw(this, item, viewport, fadeOf(item, viewport))
             characters.forEach { character ->
                 val depth = if (isAboveScenery(character)) Float.POSITIVE_INFINITY else
                     viewport.projection.depthOf(character.position.x, character.position.y)
                 while (nextScenery < scenery.size) {
                     val position = scenery[nextScenery].position
                     if (viewport.projection.depthOf(position.x, position.y) > depth) break
-                    spriteBatch.draw(this, scenery[nextScenery++], viewport)
+                    drawScenery(scenery[nextScenery++])
                 }
                 val simplified = character.scale * viewport.cellSize < simplifyBelowPx && character !== world.player
                 drawCharacter(
@@ -264,7 +273,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     groundOffset = groundOffsetOf(character)
                 )
             }
-            while (nextScenery < scenery.size) spriteBatch.draw(this, scenery[nextScenery++], viewport)
+            while (nextScenery < scenery.size) drawScenery(scenery[nextScenery++])
             spriteBatch.flush(this)
             monitor.spriteCalls = spriteBatch.calls
             monitor.visibleObjects = characters.size
@@ -276,7 +285,23 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
         monitor.drawTimeCharacters = charactersDuration.inWholeNanoseconds / 1_000_000f
     }
 
+    /** A tree in front of the player becomes transparent little by little. */
+    private fun DrawScope.fadeOf(item: Scenery, viewport: Viewport): Float {
+        val player = world.player
+        val projection = viewport.projection
+        val isNearer = projection.depthOf(item.position.x, item.position.y) >
+            projection.depthOf(player.position.x, player.position.y)
+        val side = player.scale * viewport.cellSize
+        val middle = viewport.worldToScreen(player.position) - Offset(0f, groundOffsetOf(player) * side)
+        val covers = isNearer && item.sprite.boundsOnScreen(item, viewport).deflate(side * .2f).contains(middle)
+        item.opacity = (item.opacity + if (covers) -FADE_STEP else FADE_STEP).coerceIn(HIDING_OPACITY, 1f)
+        return item.opacity
+    }
+
     private companion object {
+        const val HIDING_OPACITY = .4f
+        const val FADE_STEP = .05f
+
         /** Of the character scale. The corners of its square are usually empty. */
         const val CLICK_RADIUS = .4f
     }
