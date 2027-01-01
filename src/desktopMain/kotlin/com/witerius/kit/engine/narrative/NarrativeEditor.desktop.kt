@@ -20,15 +20,16 @@ import java.util.Locale
  * A picture from elsewhere is copied into the narrative, to the folder of its character, item or location.
  * [arts] are pictures that the game draws with code, see [NarrativeArt].
  * [events] are what the game tells about its characters, see [NarrativeGameEvent].
+ * With [world] the author can also set up biomes and the map of the planet, see [WorldTools].
  */
 @Composable
 fun NarrativeEditor(
     folder: File, onBack: () -> Unit, language: String? = null, pictures: File = folder, arts: List<NarrativeArt> = emptyList(),
-    events: List<NarrativeGameEvent> = emptyList()
+    events: List<NarrativeGameEvent> = emptyList(), world: WorldTools? = null
 ) {
     val files = remember(folder, pictures) { NarrativeFolder(folder, pictures) }
     val code = language ?: Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()
-    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events)
+    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world)
 }
 
 private fun pickPictureFile(title: String, folder: File): String? {

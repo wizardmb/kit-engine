@@ -59,7 +59,7 @@ class NarrativeArt private constructor(private val image: suspend () -> ImageBit
 }
 
 /** Without the empty margins. Characters leave room for their other poses, so a small one would hardly be seen. */
-private fun ImageBitmap.trimmed(): ImageBitmap {
+internal fun ImageBitmap.trimmed(): ImageBitmap {
     val pixels = IntArray(width * height).also { readPixels(it) }
     fun isEmpty(index: Int) = pixels[index] ushr 24 == 0
     val rows = (0 until height).filter { y -> (0 until width).any { x -> !isEmpty(y * width + x) } }

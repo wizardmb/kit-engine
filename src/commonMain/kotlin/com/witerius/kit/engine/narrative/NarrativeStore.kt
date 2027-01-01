@@ -1,5 +1,6 @@
 package com.witerius.kit.engine.narrative
 
+import com.witerius.kit.engine.world.WorldSettings
 import kotlin.random.Random
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -63,6 +64,7 @@ class NarrativeProject(
  * - `catalog.json`: characters, items and locations with paths of their pictures
  * - `events.json`: parts to build event ids from
  * - `relations.json`: what characters may feel for the main character
+ * - `world.json`: biomes and the map of the planet, only after the author has changed them
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
 class NarrativeStore(private val files: NarrativeFiles) {
@@ -387,6 +389,16 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun saveRelations(relations: NarrativeRelations) = write(RELATIONS, NarrativeRelations.serializer(), relations)
 
+    /** Returns null if the world was never set up. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadWorld(): WorldSettings? {
+        val world = read(WORLD, WorldSettings.serializer()) ?: return null
+        val problem = world.problem() ?: world.biomes.find { !isValidId(it.id) }?.let { "invalid biome id \"${it.id}\"" }
+        if (problem != null) throw NarrativeFormatException("$WORLD: $problem")
+        return world
+    }
+
+    fun saveWorld(world: WorldSettings) = write(WORLD, WorldSettings.serializer(), world)
+
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
     internal val pictures = PictureCopies(files)
@@ -490,6 +502,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val CARD = "card.json"
         private const val EVENTS = "events.json"
         private const val RELATIONS = "relations.json"
+        private const val WORLD = "world.json"
         private const val CATALOG = "catalog.json"
         private const val LANGUAGES = "languages.json"
         /** From a card to the one created next to it. */

@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +51,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +64,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 internal object EditorColors {
     val board = Color(0xFF15161C)
@@ -81,6 +92,51 @@ internal object EditorColors {
         NarrativeKind.LOCATION -> Color(0xFF2F7F88)
     }
 }
+
+/** Picks a whole number from 0 to [max]. [onStart] is called before the first [onChange] of every drag. */
+@Composable
+internal fun Slider(
+    label: String, value: Int, max: Int, onStart: () -> Unit, onChange: (Int) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true
+) {
+    val start by rememberUpdatedState(onStart)
+    val change by rememberUpdatedState(onChange)
+    Canvas(
+        modifier.height(28.dp).semantics {
+            contentDescription = label
+            progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..max.toFloat())
+            if (enabled) setProgress {
+                start()
+                change(it.roundToInt().coerceIn(0, max))
+                true
+            }
+        }.pointerInput(enabled, max) {
+            if (!enabled) return@pointerInput
+            val knob = KNOB.toPx()
+            fun set(x: Float) = change(((x - knob) / (size.width - 2 * knob) * max).roundToInt().coerceIn(0, max))
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                down.consume()
+                start()
+                set(down.position.x)
+                drag(down.id) {
+                    it.consume()
+                    set(it.position.x)
+                }
+            }
+        }
+    ) {
+        val knob = KNOB.toPx()
+        val from = Offset(knob, center.y)
+        val to = Offset(size.width - knob, center.y)
+        val at = from + (to - from) * (value.toFloat() / max).coerceIn(0f, 1f)
+        val color = if (enabled) EditorColors.accent else EditorColors.line
+        drawLine(EditorColors.line, from, to, 4.dp.toPx(), StrokeCap.Round)
+        drawLine(color, from, at, 4.dp.toPx(), StrokeCap.Round)
+        drawCircle(color, knob, at)
+    }
+}
+
+private val KNOB = 8.dp
 
 internal enum class Glyph { PLUS, MINUS, CLOSE, PENCIL, ARROW, CHECK, LEFT, RIGHT }
 
@@ -227,6 +283,16 @@ internal fun DrawScope.drawFitted(image: ImageBitmap, topLeft: Offset, area: Siz
         dstOffset = IntOffset((topLeft.x + (area.width - width) / 2).toInt(), (topLeft.y + (area.height - height) / 2).toInt()),
         dstSize = IntSize(width.toInt().coerceAtLeast(1), height.toInt().coerceAtLeast(1)),
         filterQuality = FilterQuality.Medium
+    )
+}
+
+/** Fills the whole area and cuts off what does not fit. */
+internal fun DrawScope.drawCovering(image: ImageBitmap) {
+    val scale = maxOf(size.width / image.width, size.height / image.height)
+    val part = IntSize((size.width / scale).toInt().coerceAtMost(image.width), (size.height / scale).toInt().coerceAtMost(image.height))
+    drawImage(
+        image, IntOffset((image.width - part.width) / 2, (image.height - part.height) / 2), part,
+        dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Medium
     )
 }
 
