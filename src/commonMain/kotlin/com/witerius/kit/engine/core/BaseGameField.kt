@@ -38,6 +38,8 @@ import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.rendering.characters.CharacterArt
 import com.witerius.kit.engine.rendering.characters.CharacterInt
 import com.witerius.kit.engine.rendering.characters.drawCharacter
+import com.witerius.kit.engine.rendering.scenery.Scenery
+import com.witerius.kit.engine.rendering.scenery.draw
 import com.witerius.kit.engine.rendering.terrain.TerrainCache
 import com.witerius.kit.engine.rendering.terrain.drawProjected
 import com.witerius.kit.engine.rendering.terrain.terrainResolution
@@ -84,6 +86,15 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     /** Characters to draw, in draw order. */
     protected abstract fun charactersIn(viewport: Viewport): List<CharacterInt>
+
+    /**
+     * Trees, stones and other still things, from far to near by Projection.depthOf. Characters must be in the same order:
+     * then those behind a tree are hidden by it, and those in front of it are not.
+     */
+    protected open fun sceneryIn(viewport: Viewport): List<Scenery> = emptyList()
+
+    /** Flying characters, for example. They are drawn over all [sceneryIn] and must be the last in [charactersIn]. */
+    protected open fun isAboveScenery(character: CharacterInt): Boolean = false
 
     protected abstract fun artOf(character: CharacterInt): CharacterArt
 
@@ -228,7 +239,16 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             cache.beginFrame()
             spriteBatch.begin(monitor.batchingEnabled)
             val simplifyBelowPx = simplifyBelow.toPx()
+            val scenery = sceneryIn(viewport)
+            var nextScenery = 0
             characters.forEach { character ->
+                val depth = if (isAboveScenery(character)) Float.POSITIVE_INFINITY else
+                    viewport.projection.depthOf(character.position.x, character.position.y)
+                while (nextScenery < scenery.size) {
+                    val position = scenery[nextScenery].position
+                    if (viewport.projection.depthOf(position.x, position.y) > depth) break
+                    spriteBatch.draw(this, scenery[nextScenery++], viewport)
+                }
                 val simplified = character.scale * viewport.cellSize < simplifyBelowPx && character !== world.player
                 drawCharacter(
                     character = character,
@@ -244,6 +264,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     groundOffset = groundOffsetOf(character)
                 )
             }
+            while (nextScenery < scenery.size) spriteBatch.draw(this, scenery[nextScenery++], viewport)
             spriteBatch.flush(this)
             monitor.spriteCalls = spriteBatch.calls
             monitor.visibleObjects = characters.size
