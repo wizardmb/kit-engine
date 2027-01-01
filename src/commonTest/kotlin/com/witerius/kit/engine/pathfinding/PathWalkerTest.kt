@@ -76,6 +76,23 @@ class PathWalkerTest {
         assertTrue(distance(walker.position, WorldPosition(2.5f, .5f)) < .06f)
     }
 
+    /** In a moving crowd the best way may change with every search, so the character walks there and back. It is not stuck. */
+    @Test
+    fun doesNotGiveUpWhenWayChanges() {
+        val walker = Walker()
+        var searches = 0
+        val way = PathWalker(walker) {
+            val isOpenBelow = ++searches % 2 == 0 || searches > 6
+            PathGround { x, y -> if (x == 1 && (if (isOpenBelow) y > -4 else y < 4)) PathGround.IMPASSABLE else 1f }
+        }
+        val target = WorldPosition(4.5f, .5f)
+        way.goTo(target)
+        var frames = 0
+        while (way.update(1f / 60f)) assertTrue(++frames < 60 * 20)
+        assertTrue(searches > 6)
+        assertTrue(distance(walker.position, target) < .06f)
+    }
+
     /** Keeps its course for 20 frames, like a character in a leap. */
     private class Leaper : Walker() {
         private var frame = 0

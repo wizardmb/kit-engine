@@ -29,12 +29,14 @@ class PathWalker(
     private var checkpoint = character.position
     private var untilCheck = 0f
 
+    /** From the [checkpoint]. */
+    private var farthest = 0f
+
     fun goTo(target: WorldPosition) {
         require(target.x.isFinite() && target.y.isFinite())
         this.target = target
         untilSearch = 0f
-        checkpoint = character.position
-        untilCheck = CHECK_PERIOD
+        startCheck()
     }
 
     /** The place to reach has moved, for example with the character that stands there. The next search takes it into account. */
@@ -98,12 +100,22 @@ class PathWalker(
         }
     }
 
+    /**
+     * The farthest point counts, not the last one: in a moving crowd the best way changes,
+     * and the character may walk back to where it was a second ago.
+     */
     private fun isHeld(): Boolean {
+        farthest = maxOf(farthest, checkpoint.to(character.position).getDistance())
         if (untilCheck > 0f) return false
-        val isHeld = checkpoint.to(character.position).getDistance() < MIN_PROGRESS
-        checkpoint = character.position
-        untilCheck = CHECK_PERIOD
+        val isHeld = farthest < MIN_PROGRESS
+        startCheck()
         return isHeld
+    }
+
+    private fun startCheck() {
+        checkpoint = character.position
+        farthest = 0f
+        untilCheck = CHECK_PERIOD
     }
 
     private fun WorldPosition.to(other: WorldPosition) = Offset(other.x - x, other.y - y)
