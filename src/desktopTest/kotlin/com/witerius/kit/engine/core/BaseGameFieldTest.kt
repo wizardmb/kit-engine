@@ -79,6 +79,10 @@ class BaseGameFieldTest {
             groundDraws++
             drawRect(Color.Green)
         }
+        override fun DrawScope.drawUnderCharacters(viewport: Viewport, characters: List<CharacterInt>) {
+            val player = viewport.worldToScreen(characters.first().position)
+            drawRect(Color.Yellow, player, Size(25f, 5f))
+        }
         override fun charactersIn(viewport: Viewport): List<CharacterInt> = listOf(world.player) + world.others
         override fun artOf(character: CharacterInt): CharacterArt {
             drawnDirection = character.directionWay
@@ -123,7 +127,8 @@ class BaseGameFieldTest {
             val run = Run(Field(cached))
             val image = run.frames(3)
             assertEquals(Color.Green.toArgb(), image.getColor(80, 80))
-            assertEquals(Color.Red.toArgb(), image.getColor(50, 50))
+            assertEquals(Color.Red.toArgb(), image.getColor(51, 51))
+            assertEquals(Color.Yellow.toArgb(), image.getColor(70, 52))
             assertEquals(Color.Blue.toArgb(), image.getColor(2, 2))
             run.scene.close()
         }

@@ -70,6 +70,12 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     /** Draws the tiles of [viewport]. With [cacheTerrain] this is a cache region, not the whole screen. */
     protected abstract fun DrawScope.drawGround(viewport: Viewport)
 
+    /**
+     * Draws on top of the terrain and under all [characters], for example ropes between them or marks on the ground.
+     * Called on every frame, unlike [drawGround].
+     */
+    protected open fun DrawScope.drawUnderCharacters(viewport: Viewport, characters: List<CharacterInt>) {}
+
     /** Characters to draw, in draw order. */
     protected abstract fun charactersIn(viewport: Viewport): List<CharacterInt>
 
@@ -193,6 +199,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
         val charactersDuration = measureTime {
             val characters = charactersIn(viewport)
             drawnCharacters = characters
+            drawUnderCharacters(viewport, characters)
             val cache = spriteCache
             cache.beginFrame()
             spriteBatch.begin(monitor.batchingEnabled)

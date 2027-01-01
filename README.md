@@ -291,7 +291,7 @@ runner.tasks                            // what the player has to do
 and drawing order. Subclass it, create it with `remember` and show it with `field.Content(onBack)`.
 
 - Required: the world, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- Optional: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
+- Optional: `drawUnderCharacters`, `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
 - A right click on a character leads the player to it and does the first of its `actionsFor`, for example a talk. By default there are none.
 - Give panels of `Hud` the modifier `blocksField()`, otherwise clicks on them go to the field.
 - A left click sends the player to that point. To make it walk around something, override `groundFor` in your world:
@@ -688,7 +688,7 @@ runner.tasks                            // what the player has to do
 и порядок отрисовки. Создайте наследника через `remember` и покажите его вызовом `field.Content(onBack)`.
 
 - Обязательно: мир, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
-- По желанию: `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
+- По желанию: `drawUnderCharacters`, `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
 - Правая кнопка мыши по персонажу подводит к нему героя и выполняет первое из его действий `actionsFor`, например разговор. По умолчанию действий нет.
 - Панелям в `Hud` добавьте модификатор `blocksField()`, иначе щелчки по ним попадут на поле.
 - Левая кнопка мыши отправляет героя в эту точку. Чтобы он что-то обходил, переопределите в своём мире `groundFor`:
