@@ -51,6 +51,10 @@ abstract class BaseCharacter(
         isMoving = true
     }
 
+    override fun push(dx: Float, dy: Float) {
+        position = WorldPosition(position.x + dx, position.y + dy)
+    }
+
     override fun stop() {
         isMoving = false
     }

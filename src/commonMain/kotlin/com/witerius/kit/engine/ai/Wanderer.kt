@@ -11,7 +11,8 @@ import kotlin.random.Random
  * Makes one character wander: it walks in a random direction and, after a random time,
  * picks a new one or pauses.
  *
- * Lets a character finish its leap first, see [CharacterInt.isBusy]. Ignores collisions and walkability.
+ * Lets a character finish its leap first, see [CharacterInt.isBusy]. Ignores obstacles:
+ * to part characters that walk into each other, use CollisionSystem after moving them all.
  */
 class Wanderer(
     private val character: CharacterInt,

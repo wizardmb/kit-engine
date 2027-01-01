@@ -8,5 +8,8 @@ enum class Mobility(
     FLYER(setOf(MovementType.FLY)),
     AMPHIBIAN(setOf(MovementType.WALK, MovementType.SWIM)),
     SWIMMER(setOf(MovementType.SWIM)),
-    DIGGER(setOf(MovementType.WALK, MovementType.BURROW))
+    DIGGER(setOf(MovementType.WALK, MovementType.BURROW));
+
+    /** How it moves most of the time, without jumping or burrowing. */
+    val usual: MovementType get() = types.first()
 }

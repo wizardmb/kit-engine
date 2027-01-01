@@ -16,8 +16,15 @@ class SpatialGrid<T : Any>(
         require(cellSize.isFinite() && cellSize > 0f)
     }
 
-    private data class Cell(val x: Int, val y: Int)
-    private class Entry<T>(val item: T, var point: WorldPosition, var cell: Cell, val order: Long)
+    internal data class Cell(val x: Int, val y: Int)
+
+    /** Place of one item in the index, see [entryOf]. */
+    class Entry<T> internal constructor(
+        val item: T,
+        internal var point: WorldPosition,
+        internal var cell: Cell,
+        internal val order: Long
+    )
 
     private val entries = mutableMapOf<T, Entry<T>>()
     private val buckets = mutableMapOf<Cell, MutableSet<Entry<T>>>()
@@ -30,22 +37,33 @@ class SpatialGrid<T : Any>(
 
     /** Returns true if the index changed, including movement within one cell. */
     fun upsert(item: T): Boolean {
+        entries[item]?.let { return update(it) }
         val point = positionOf(item)
         require(point.x.isFinite() && point.y.isFinite())
-        val old = entries[item]
-        if (old != null && old.point.x == point.x && old.point.y == point.y) return false
+        val cell = Cell(index(point.x), index(point.y))
+        val entry = Entry(item, point, cell, nextOrder++)
+        entries[item] = entry
+        buckets.getOrPut(cell) { mutableSetOf() }.add(entry)
+        return true
+    }
+
+    /** Valid until the item is removed. Keep it for items that move every frame, see [update]. */
+    fun entryOf(item: T): Entry<T>? = entries[item]
+
+    /** Same as [upsert] of an indexed item, but without looking it up. This matters for tens of thousands of items. */
+    fun update(entry: Entry<T>): Boolean {
+        val point = positionOf(entry.item)
+        require(point.x.isFinite() && point.y.isFinite())
+        val old = entry.point
+        if (old.x == point.x && old.y == point.y) return false
+        entry.point = point
         val x = index(point.x)
         val y = index(point.y)
-        if (old != null) {
-            old.point = point
-            // Most moves stay within one cell, so no Cell is created for them.
-            if (old.cell.x == x && old.cell.y == y) return true
-            detach(old)
-        }
-        val cell = Cell(x, y)
-        val entry = old?.also { it.cell = cell }
-            ?: Entry(item, point, cell, nextOrder++).also { entries[item] = it }
-        buckets.getOrPut(cell) { mutableSetOf() }.add(entry)
+        // Most moves stay within one cell, so no Cell is created for them.
+        if (entry.cell.x == x && entry.cell.y == y) return true
+        detach(entry)
+        entry.cell = Cell(x, y)
+        buckets.getOrPut(entry.cell) { mutableSetOf() }.add(entry)
         return true
     }
 

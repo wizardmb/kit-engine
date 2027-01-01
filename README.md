@@ -340,13 +340,14 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Skeleton with idle and walk for two-legged vector characters.
 - [x] Skeleton for four-legged vector characters with a smooth start and stop.
 - [x] Skeleton of segments for characters of any shape: walking, crawling, flying, jumping, rolling.
+- [x] Collisions: characters softly push each other apart, flyers pass over walkers.
 - [x] Narrative editor with tabs, linked cards and JSON files.
 - [x] Standalone Gradle build and a Desktop sample.
 
 ### Next tasks
 
 - [ ] A shared idle/walk animation controller.
-- [ ] Walkability and collision checks during movement.
+- [ ] Walkability of terrain and obstacles during movement.
 - [ ] Object selection, a command queue and tile pathfinding.
 
 ### Further development
@@ -355,7 +356,7 @@ Compare it with the library and carry over any newer changes before deleting the
 - [ ] Rendering profiling with 1, 10, 100 and 1000 characters.
 - [ ] Public API stabilization and versioned library releases.
 
-The roadmap is tentative. The empty CollisionSystem, CommandManager and PathFinder classes
+The roadmap is tentative. The empty CommandManager and PathFinder classes
 are kept from the original project as stubs.
 
 ## Terms of use and splash screen
@@ -724,13 +725,14 @@ git apply ../willbearer.patch
 - [x] Скелет с покоем и ходьбой для двуногих векторных персонажей.
 - [x] Скелет для четвероногих векторных персонажей с плавным началом и остановкой.
 - [x] Скелет из сегментов для персонажей любой формы: шаг, ползание, полёт, прыжок, качение.
+- [x] Столкновения: персонажи мягко расталкивают друг друга, летающие проходят над наземными.
 - [x] Редактор нарратива с вкладками, связанными карточками и файлами JSON.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
 ### Ближайшие задачи
 
 - [ ] Общий контроллер анимаций idle/walk.
-- [ ] Проверка проходимости и столкновений при движении.
+- [ ] Проходимость местности и препятствия при движении.
 - [ ] Выделение объектов, очередь команд и поиск пути по клеткам.
 
 ### Дальнейшее развитие
@@ -739,7 +741,7 @@ git apply ../willbearer.patch
 - [ ] Профилирование отрисовки при 1, 10, 100 и 1000 персонажах.
 - [ ] Стабилизация публичного API и версионная публикация библиотеки.
 
-Пункты плана предварительные. Пустые классы CollisionSystem, CommandManager и PathFinder
+Пункты плана предварительные. Пустые классы CommandManager и PathFinder
 оставлены из исходного проекта как заготовки.
 
 ## Условия использования и заставка

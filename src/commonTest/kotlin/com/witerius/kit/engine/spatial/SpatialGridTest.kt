@@ -68,4 +68,20 @@ class SpatialGridTest {
         assertFailsWith<IllegalArgumentException> { grid.query(2f, 0f, 1f, 0f) }
         assertFailsWith<IllegalArgumentException> { grid.queryRadius(WorldPosition(0f, 0f), -1f) }
     }
+
+    @Test
+    fun entryUpdatesItsItemWithoutLookup() {
+        val grid = SpatialGrid<Array<WorldPosition>>(8f) { it[0] }
+        val item = arrayOf(WorldPosition(1f, 1f))
+        assertEquals(null, grid.entryOf(item))
+        grid.upsert(item)
+        val entry = grid.entryOf(item)!!
+        assertEquals(false, grid.update(entry))
+        for (x in listOf(2f, 100f, -50f)) {
+            item[0] = WorldPosition(x, 1f)
+            assertEquals(true, grid.update(entry))
+            assertEquals(listOf(item), grid.queryRadius(item[0], .1f))
+        }
+        assertEquals(1, grid.size)
+    }
 }
