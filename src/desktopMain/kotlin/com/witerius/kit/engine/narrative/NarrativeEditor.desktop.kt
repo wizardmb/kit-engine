@@ -2,6 +2,7 @@ package com.witerius.kit.engine.narrative
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.witerius.kit.engine.controls.PlaySettings
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.KeyboardFocusManager
@@ -22,17 +23,18 @@ import java.util.Locale
  * [events] are what the game tells about its characters, see [NarrativeGameEvent].
  * With [world] the author can also set up biomes and the map of the planet, see [WorldTools].
  * With [hud] the author can also set up the interface of the game, see [HudTools].
+ * With [play], the standard rules of playing, the author can also choose modes of control and set up the fog of war.
  * With [progress] the author can reset cards that the player has passed, see [NarrativeProgress].
  */
 @Composable
 fun NarrativeEditor(
     folder: File, onBack: () -> Unit, language: String? = null, pictures: File = folder, arts: List<NarrativeArt> = emptyList(),
     events: List<NarrativeGameEvent> = emptyList(), world: WorldTools? = null, progress: NarrativeProgress? = null,
-    hud: HudTools? = null
+    hud: HudTools? = null, play: PlaySettings? = null
 ) {
     val files = remember(folder, pictures) { NarrativeFolder(folder, pictures) }
     val code = language ?: Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()
-    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world, progress, hud)
+    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world, progress, hud, play)
 }
 
 private fun pickPictureFile(title: String, folder: File): String? {

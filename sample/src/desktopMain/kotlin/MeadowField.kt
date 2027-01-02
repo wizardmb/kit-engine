@@ -18,8 +18,10 @@ import androidx.compose.ui.unit.sp
 import com.witerius.kit.engine.animation.AnimationController
 import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
+import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
+import com.witerius.kit.engine.fog.FogOfWar
 import com.witerius.kit.engine.hud.Hud
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.hud.HudSkin
@@ -53,8 +55,9 @@ internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: Ki
 }
 
 /** The cat on the land from the engine. [settings] come from the editor. */
-internal class Meadow(settings: WorldSettings, override val player: Kit = Kit()) : GameWorld, PlanetSource {
+internal class Meadow(settings: WorldSettings, val play: PlaySettings, override val player: Kit = Kit()) : GameWorld, PlanetSource {
     val land = MeadowLand(settings)
+    override val fog = if (play.fog.isEnabled) FogOfWar(land.side, play.fog.sight.toFloat()) else null
     override val camera = GameCamera(settings.view.projection).apply { follow(player, instant = true) }
     override val projection get() = camera.projection
     override val side get() = land.side
@@ -78,7 +81,7 @@ internal class Meadow(settings: WorldSettings, override val player: Kit = Kit())
 
 internal class MeadowField(world: Meadow, private val hud: HudSettings, private val onNarrative: () -> Unit) : BaseGameField<Meadow>(world) {
     private val animation = AnimationController()
-    private val parts = HudState(world, hud, demoSkins::themeOf).apply { strings = HudStrings.of(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
+    private val parts = HudState(world, hud, demoSkins::themeOf, isMapAllowed = { !controls.modes.isCameraFree }).apply { strings = HudStrings.of(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
 
     override val isPaused get() = parts.window != null
 
@@ -87,6 +90,10 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
         if (event.key != Key.M && (event.key != Key.Escape || parts.window == null)) return false
         if (event.type == KeyEventType.KeyUp) if (event.key == Key.M) parts.toggle(HudWindow.MAP) else parts.close()
         return true
+    }
+
+    init {
+        controls.modes = world.play.modes
     }
 
     override val cellSize = 76.dp
@@ -145,8 +152,8 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
 
     override fun groundOffsetOf(character: CharacterInt) = world.player.skin.groundOffset
 
-    /** The same cat in the same place, but in a world with other [settings] and [hud]. */
-    fun reopened(settings: WorldSettings, hud: HudSettings): MeadowField =
-        if (settings == world.land.settings && hud == this.hud) this
-        else MeadowField(Meadow(settings, Kit(world.player.position, world.player.skin)), hud, onNarrative)
+    /** The same cat in the same place, but in a world with other [settings], [hud] and [play]. */
+    fun reopened(settings: WorldSettings, hud: HudSettings, play: PlaySettings): MeadowField =
+        if (settings == world.land.settings && hud == this.hud && play == world.play) this
+        else MeadowField(Meadow(settings, play, Kit(world.player.position, world.player.skin)), hud, onNarrative)
 }

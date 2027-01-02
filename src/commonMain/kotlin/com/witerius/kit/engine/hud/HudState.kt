@@ -20,17 +20,17 @@ enum class HudWindow { MAP }
  * The interface of an open field. Create it together with the field and show it with [Hud].
  *
  * @param themeOf finds the theme of a skin by its id from the [settings]
+ * @param isMapAllowed false if the map of the planet must not open now. It is of no use when the player can move the camera anywhere, see [com.witerius.kit.engine.controls.ControlModes]
  */
-class HudState(val source: MapSource, val settings: HudSettings, val themeOf: (skin: String) -> HudTheme) {
+class HudState(
+    val source: MapSource, val settings: HudSettings, val themeOf: (skin: String) -> HudTheme, private val isMapAllowed: () -> Boolean = { true }
+) {
     /** Can be changed while the game runs. */
     var strings by mutableStateOf(HudStrings())
 
     /** Null if nothing is open. */
     var window by mutableStateOf<HudWindow?>(null)
         private set
-
-    /** A game where the player can move the camera over the planet may have no need for the map. */
-    var isMapAllowed by mutableStateOf(true)
 
     val minimap = MinimapState(source, settings.minimap)
 
@@ -40,7 +40,7 @@ class HudState(val source: MapSource, val settings: HudSettings, val themeOf: (s
     /** Opens the window instead of the one that is open now, or closes it. */
     fun toggle(window: HudWindow) {
         if (this.window == window) this.window = null
-        else if (window != HudWindow.MAP || map != null && isMapAllowed) {
+        else if (window != HudWindow.MAP || map != null && isMapAllowed()) {
             this.window = window
             if (window == HudWindow.MAP) map?.lookAtEverything()
         }

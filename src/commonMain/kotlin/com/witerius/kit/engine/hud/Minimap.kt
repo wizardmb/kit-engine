@@ -24,6 +24,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.entities.Positionable
+import com.witerius.kit.engine.fog.FogOfWar
+import com.witerius.kit.engine.fog.FogPainter
 import com.witerius.kit.engine.math.Projection
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
@@ -44,11 +46,8 @@ interface MapSource {
     /** Calls [visit] for every character in [viewport] except the player. It may also give those who are a little outside. */
     fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit)
 
-    /** Hides what the player has not explored yet. Drawn over the ground of a map and under the characters on every change, so it can read Compose state. */
-    fun DrawScope.drawCover(viewport: Viewport) {}
-
-    /** False if the player must not see who or what is there now. Only for characters and names, see [drawCover] for the ground. */
-    fun isVisible(place: WorldPosition): Boolean = true
+    /** Covers the ground that the player has not seen, and hides the characters that are not seen now. Null if there is no fog. */
+    val fog: FogOfWar? get() = null
 }
 
 /** The minimap of an open field. Create it together with the field, then the zoom stays when the interface is built again. */
@@ -88,6 +87,7 @@ class MinimapState(val source: MapSource, settings: MinimapSettings) {
 
     internal val terrain = TerrainCache(dispatcher = Dispatchers.Default)
     internal val groups = MarkerGroups()
+    internal val fogPainter = FogPainter()
 
     /** The player is always in the middle. */
     internal fun viewport(size: Size): Viewport {
@@ -108,8 +108,10 @@ internal fun Modifier.hudPadding(place: HudPlace): Modifier = padding(
     top = if (place.anchor.isTop) place.y.dp else 0.dp, bottom = if (place.anchor.isBottom) place.y.dp else 0.dp
 )
 
-internal inline fun MapSource.forEachVisibleIn(viewport: Viewport, crossinline visit: (WorldPosition) -> Unit) =
-    forEachCharacterIn(viewport) { if (isVisible(it)) visit(it) }
+internal inline fun MapSource.forEachVisibleIn(viewport: Viewport, crossinline visit: (WorldPosition) -> Unit) {
+    val fog = fog
+    forEachCharacterIn(viewport) { if (fog == null || fog.isVisible(it)) visit(it) }
+}
 
 /** Only the map itself: the ground, the characters and the player. Scrolling over it changes the zoom. */
 @Composable
@@ -133,7 +135,7 @@ fun MinimapView(map: MinimapState, colors: HudColors, modifier: Modifier = Modif
             map.terrain.draw(this, viewport, terrainResolution(viewport.cellSize).coerceIn(8, 64)) { part ->
                 with(map.source) { drawGround(part) }
             }
-            with(map.source) { drawCover(viewport) }
+            map.source.fog?.let { map.fogPainter.draw(this, it, viewport) }
             drawRect(colors.mapShade)
         }
         Canvas(Modifier.fillMaxSize()) {

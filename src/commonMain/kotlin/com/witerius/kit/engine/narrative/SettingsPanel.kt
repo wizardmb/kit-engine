@@ -30,7 +30,7 @@ import com.witerius.kit.engine.hud.PlanetSource
 import com.witerius.kit.engine.world.WorldBiome
 
 /** What can be set up. Each one is an item of the menu on the left. */
-private enum class SettingsPage { RELATIONS, WORLD, MINIMAP, WORLD_MAP }
+private enum class SettingsPage { RELATIONS, WORLD, PLAY, MINIMAP, WORLD_MAP }
 
 /** Settings of the narrative. Nothing changes until Save. */
 @Composable
@@ -43,14 +43,16 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
     var world by remember { mutableStateOf(savedWorld) }
     val savedHud = state.hud ?: state.hudTools?.standard
     var hud by remember { mutableStateOf(savedHud) }
+    val savedPlay = state.play ?: state.standardPlay
+    var play by remember { mutableStateOf(savedPlay) }
     var biomeId by remember { mutableStateOf(savedWorld?.biomes?.first()?.id.orEmpty()) }
     var deleting by remember { mutableStateOf<WorldBiome?>(null) }
     val isValid = relations.parameters.all { it.isValid }
     fun save(): Boolean = state.saveRelations(relations) && (world == savedWorld || world?.let(state::saveWorld) != false) &&
-        (hud == savedHud || hud?.let(state::saveHud) != false)
+        (hud == savedHud || hud?.let(state::saveHud) != false) && (play == savedPlay || play?.let(state::savePlay) != false)
 
     val shape = RoundedCornerShape(14.dp)
-    Modal({ if (relations == state.relations && world == savedWorld && hud == savedHud) onClose() }, refocus = deleting == null) {
+    Modal({ if (relations == state.relations && world == savedWorld && hud == savedHud && play == savedPlay) onClose() }, refocus = deleting == null) {
         Row(
             Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 1120.dp).fillMaxWidth().heightIn(max = 860.dp).fillMaxHeight()
                 .clip(shape).background(EditorColors.panel).border(1.dp, EditorColors.line, shape)
@@ -60,6 +62,7 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                 for (option in SettingsPage.entries) if (when (option) {
                         SettingsPage.RELATIONS -> true
                         SettingsPage.WORLD -> tools != null
+                        SettingsPage.PLAY -> state.standardPlay != null
                         SettingsPage.MINIMAP -> state.hudTools != null
                         SettingsPage.WORLD_MAP -> state.hudTools?.map is PlanetSource
                     }) {
@@ -68,6 +71,7 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                         when (option) {
                             SettingsPage.RELATIONS -> strings.relations
                             SettingsPage.WORLD -> strings.world
+                            SettingsPage.PLAY -> strings.play
                             SettingsPage.MINIMAP -> strings.minimap
                             SettingsPage.WORLD_MAP -> strings.worldMap
                         },
@@ -93,12 +97,15 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                                     onPlanet = { if (isValid && save()) onPlanet() }
                                 ) { world = it }
                             }
+                            SettingsPage.PLAY -> state.standardPlay?.let { standard ->
+                                play?.let { current -> PlayPage(standard, current, strings) { play = it } }
+                            }
                             SettingsPage.MINIMAP -> state.hudTools?.let { hudTools ->
                                 hud?.let { current -> MinimapPage(hudTools, current.minimap, strings) { hud = current.copy(minimap = it) } }
                             }
                             SettingsPage.WORLD_MAP -> state.hudTools?.let { hudTools ->
                                 val planet = hudTools.map as? PlanetSource
-                                hud?.let { current -> if (planet != null) WorldMapPage(hudTools, planet, current.map, strings) { hud = current.copy(map = it) } }
+                                hud?.let { current -> if (planet != null) WorldMapPage(hudTools, planet, current.map, play?.modes?.isCameraFree == true, strings) { hud = current.copy(map = it) } }
                             }
                         }
                     }

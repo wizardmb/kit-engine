@@ -98,7 +98,7 @@ open class HudTheme {
     open fun WorldMap(map: WorldMapState, strings: HudStrings, onClose: () -> Unit) = Window(strings.map, strings, onClose, Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f)) { WorldMapView(map, colors, Modifier.fillMaxSize()) }
-            val pointed = map.pointed?.takeIf(map.source::isVisible)?.let { map.source.nameOf(it, strings.code) }.orEmpty()
+            val pointed = map.pointed?.takeIf { map.source.fog?.isExplored(it) != false }?.let { map.source.nameOf(it, strings.code) }.orEmpty()
             val here = map.source.nameOf(map.player, strings.code)
             BasicText(
                 pointed.ifEmpty { if (here.isEmpty()) "" else strings.youAreHere(here) }, style = textStyle.copy(colors.muted),

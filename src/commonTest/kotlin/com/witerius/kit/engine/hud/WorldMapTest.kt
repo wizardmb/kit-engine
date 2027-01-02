@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 class WorldMapTest {
     private class TestPlanet : PlanetSource {
         override val side = 100
-        override val projection = Projection(turn = 1, squash = .5f)
+        override val projection = Projection.ISOMETRIC
         override val player = object : Positionable { override val position = WorldPosition(130f, -60f) }
         override fun DrawScope.drawGround(viewport: Viewport) {}
         override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit) {}
@@ -60,15 +60,15 @@ class WorldMapTest {
 
     @Test
     fun windowOpensOnlyWhenItIsAllowed() {
-        val hud = HudState(TestPlanet(), HudSettings()) { HudTheme() }
+        val hud = HudState(TestPlanet(), HudSettings(), { HudTheme() })
         hud.toggle(HudWindow.MAP)
         assertEquals(HudWindow.MAP, hud.window)
         assertTrue(hud.close())
         assertFalse(hud.close())
-        hud.isMapAllowed = false
-        hud.toggle(HudWindow.MAP)
-        assertNull(hud.window)
-        val turnedOff = HudState(TestPlanet(), HudSettings(map = WorldMapSettings(isVisible = false))) { HudTheme() }
+        val forbidden = HudState(TestPlanet(), HudSettings(), { HudTheme() }) { false }
+        forbidden.toggle(HudWindow.MAP)
+        assertNull(forbidden.window)
+        val turnedOff = HudState(TestPlanet(), HudSettings(map = WorldMapSettings(isVisible = false)), { HudTheme() })
         turnedOff.toggle(HudWindow.MAP)
         assertNull(turnedOff.window)
     }

@@ -17,8 +17,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import com.witerius.kit.engine.core.mapChunks
+import com.witerius.kit.engine.fog.FogPainter
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.rendering.freezeBitmap
@@ -60,6 +63,7 @@ class WorldMapState(val source: PlanetSource, settings: WorldMapSettings) {
         internal set
 
     internal val groups = MarkerGroups()
+    internal val fogPainter = FogPainter()
 
     /** Null until it is painted. Then it is kept while the field is open. */
     internal var ground by mutableStateOf<ImageBitmap?>(null)
@@ -187,7 +191,7 @@ fun WorldMapView(map: WorldMapState, colors: HudColors, modifier: Modifier = Mod
             if (size.minDimension <= 0f) return@Canvas
             val viewport = map.viewport(size)
             map.ground?.let { drawPlanet(it, map.source.side, viewport) }
-            with(map.source) { drawCover(viewport) }
+            map.source.fog?.let { fog -> clipPath(planetShape(map.source.side, viewport)) { map.fogPainter.draw(this, fog, viewport) } }
             val characters = map.settings.characters
             if (characters != MapCharacters.NONE) {
                 val visit: ((Offset) -> Unit) -> Unit = { mark ->
@@ -204,6 +208,16 @@ fun WorldMapView(map: WorldMapState, colors: HudColors, modifier: Modifier = Mod
             drawMapDot(viewport.worldToScreen(map.player), colors.player, colors.outline, 6f)
         }
     }
+}
+
+/** The fog repeats around the planet, and the map must not show that. */
+private fun planetShape(side: Int, viewport: Viewport) = Path().apply {
+    val half = side / 2f
+    for ([i, corner] in listOf(WorldPosition(-half, -half), WorldPosition(half, -half), WorldPosition(half, half), WorldPosition(-half, half)).withIndex()) {
+        val at = viewport.worldToScreen(corner)
+        if (i == 0) moveTo(at.x, at.y) else lineTo(at.x, at.y)
+    }
+    close()
 }
 
 private fun DrawScope.drawPlanet(ground: ImageBitmap, side: Int, viewport: Viewport) {

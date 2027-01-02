@@ -335,6 +335,11 @@ and drawing order. Subclass it, create it with `remember` and show it with `fiel
   `PathWalker` leads any other character the same way.
 - `field.keyBindings = KeyBindings(up = Key.DirectionUp)` changes the movement keys and the key of the free camera, also during the game.
   After a menu over the field closes, call `field.requestFocus()` so that it gets the keys again.
+- `field.controls.modes = ControlModes.CHARACTER` leaves only the character, and `STRATEGY` only the free camera. The key that switches them is then free for the game.
+- For a fog of war return `FogOfWar(side, sight)` from `fog` of your world, where `side` is the length of the closed world in tiles.
+  The field lifts it around `eyes()`, by default around the player, and hides characters out of sight. `toBytes()` and `restore()` are for saves.
+  `isVisible(position)` and `isExplored(position)` answer questions, and `FogPainter` draws the same fog over your own maps.
+- The author sets up both in the editor: pass `play = PlaySettings()` to `NarrativeEditor` and read them with `NarrativeStore.loadPlay()`.
 
 The look of the ground is a setting of the camera. The world itself stays a square grid, so the logic does not change:
 
@@ -790,6 +795,11 @@ val land = MeadowLand(settings)
   Любого другого персонажа так же ведёт `PathWalker`.
 - `field.keyBindings = KeyBindings(up = Key.DirectionUp)` меняет клавиши движения и свободной камеры, в том числе во время игры.
   Когда меню поверх поля закрылось, вызовите `field.requestFocus()`, чтобы клавиши снова доставались полю.
+- `field.controls.modes = ControlModes.CHARACTER` оставляет только героя, а `STRATEGY` только свободную камеру. Клавиша переключения тогда свободна для игры.
+- Для тумана войны верните `FogOfWar(side, sight)` из `fog` своего мира, где `side` это длина замкнутого мира в клетках.
+  Поле открывает туман вокруг `eyes()`, по умолчанию вокруг героя, и прячет персонажей, которых не видно. Для сохранений есть `toBytes()` и `restore()`.
+  На вопросы отвечают `isVisible(position)` и `isExplored(position)`, а `FogPainter` рисует тот же туман на ваших картах.
+- И то и другое автор настраивает в редакторе: передайте в `NarrativeEditor` параметр `play = PlaySettings()` и читайте настройки через `NarrativeStore.loadPlay()`.
 
 Вид земли настраивается в камере. Сам мир остаётся сеткой квадратов, поэтому логика не меняется:
 

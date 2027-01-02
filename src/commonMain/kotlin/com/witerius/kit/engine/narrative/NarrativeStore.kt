@@ -1,5 +1,6 @@
 package com.witerius.kit.engine.narrative
 
+import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.world.WorldSettings
@@ -68,6 +69,7 @@ class NarrativeProject(
  * - `relations.json`: what characters may feel for the main character
  * - `world.json`: biomes and the map of the planet, only after the author has changed them
  * - `hud.json`: how the interface of the game looks, only after the author has changed it
+ * - `play.json`: modes of control and the fog of war, only after the author has changed them
  * - `items.json`: kinds of items, their properties and who can use them, only after the author has changed something
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
@@ -412,6 +414,15 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun saveHud(hud: HudSettings) = write(HUD, HudSettings.serializer(), hud)
 
+    /** Returns null if the rules of playing were never set up. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadPlay(): PlaySettings? {
+        val play = read(PLAY, PlaySettings.serializer()) ?: return null
+        play.problem()?.let { throw NarrativeFormatException("$PLAY: $it") }
+        return play
+    }
+
+    fun savePlay(play: PlaySettings) = write(PLAY, PlaySettings.serializer(), play)
+
     /** Returns null if items were never set up. Throws [NarrativeFormatException] if the file is damaged. */
     fun loadItems(): ItemSettings? {
         val items = read(ITEMS, ItemSettings.serializer()) ?: return null
@@ -528,6 +539,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val RELATIONS = "relations.json"
         private const val WORLD = "world.json"
         private const val HUD = "hud.json"
+        private const val PLAY = "play.json"
         private const val ITEMS = "items.json"
         private const val CATALOG = "catalog.json"
         private const val LANGUAGES = "languages.json"

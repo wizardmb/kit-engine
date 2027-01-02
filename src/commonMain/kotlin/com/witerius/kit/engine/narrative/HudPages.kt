@@ -101,8 +101,9 @@ internal fun MinimapPage(tools: HudTools, minimap: MinimapSettings, strings: Nar
 
 /** The map of the planet, in the preview with everybody from the preview. */
 @Composable
-internal fun WorldMapPage(tools: HudTools, source: PlanetSource, settings: WorldMapSettings, strings: NarrativeStrings, onChange: (WorldMapSettings) -> Unit) {
+internal fun WorldMapPage(tools: HudTools, source: PlanetSource, settings: WorldMapSettings, isCameraFree: Boolean, strings: NarrativeStrings, onChange: (WorldMapSettings) -> Unit) {
     Label(strings.worldMapHint, color = EditorColors.muted, size = 13)
+    if (isCameraFree) Label(strings.worldMapNeedsCharacter, color = EditorColors.danger, size = 13)
     VisibilityRow(strings.canBeOpened, settings.isVisible, { onChange(settings.copy(isVisible = it)) }, strings, settings != tools.standard.map) { onChange(tools.standard.map) }
 
     val map = remember(source) { WorldMapState(source, settings) }.also { it.change(settings) }
