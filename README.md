@@ -385,13 +385,13 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Skeleton of segments for characters of any shape: walking, crawling, flying, jumping, rolling.
 - [x] Collisions: characters softly push each other apart, flyers pass over walkers.
 - [x] Tile pathfinding: the player walks to a left click around obstacles and other characters.
+- [x] Closed land: every biome and every thing on the map tells who can walk, swim, fly or dig through it.
 - [x] Narrative editor with tabs, linked cards and JSON files.
 - [x] Standalone Gradle build and a Desktop sample.
 
 ### Next tasks
 
 - [ ] A shared idle/walk animation controller.
-- [ ] Walkability of terrain and obstacles during movement.
 - [ ] Object selection and a command queue.
 
 ### Further development
@@ -814,13 +814,13 @@ git apply ../willbearer.patch
 - [x] Скелет из сегментов для персонажей любой формы: шаг, ползание, полёт, прыжок, качение.
 - [x] Столкновения: персонажи мягко расталкивают друг друга, летающие проходят над наземными.
 - [x] Поиск пути по клеткам: герой идёт к точке по левой кнопке мыши, обходя препятствия и персонажей.
+- [x] Закрытые места: у каждого биома и предмета на карте настраивается, кто может пройти, проплыть, пролететь или прокопать.
 - [x] Редактор нарратива с вкладками, связанными карточками и файлами JSON.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
 ### Ближайшие задачи
 
 - [ ] Общий контроллер анимаций idle/walk.
-- [ ] Проходимость местности и препятствия при движении.
 - [ ] Выделение объектов и очередь команд.
 
 ### Дальнейшее развитие

@@ -62,8 +62,8 @@ private const val MAX_DENSITY = 60
 /** Everything the biome shows, as the game draws it. While a new picture is being drawn, the last one stays. */
 @Composable
 internal fun biomePicture(tools: WorldTools, biome: WorldBiome, view: WorldView, size: IntSize, tileSize: Float, variant: Int = 0): ImageBitmap? {
-    // Names do not change the picture.
-    val look = biome.copy(names = emptyMap())
+    // Names and borders do not change the picture.
+    val look = biome.copy(names = emptyMap(), passableFor = ObstacleRules.WAYS)
     val image by produceState<ImageBitmap?>(null, tools, look, view, variant) {
         delay(DRAWING_PAUSE)
         value = withContext(Dispatchers.Default) { tools.preview.draw(look, view, variant, size, tileSize) }
@@ -191,6 +191,15 @@ private fun BiomeFields(
         val standard = tools.standard.biome(biome.id)
         if (standard != null) TextButton(strings.resetBiome, { onChange(standard) }, enabled = standard != biome)
         if (world.biomes.size > 1) TextButton(strings.deleteBiome, { onDelete(biome) }, color = EditorColors.danger)
+    }
+    Column(
+        Modifier.fillMaxWidth().background(EditorColors.board, RoundedCornerShape(8.dp)).padding(12.dp), Arrangement.spacedBy(8.dp)
+    ) {
+        Label(strings.biomeAccess, bold = true)
+        Label(strings.biomeAccessHint, color = EditorColors.muted, size = 12)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            WayBoxes(biome.passableFor, strings) { onChange(biome.copy(passableFor = it)) }
+        }
     }
     for (group in BiomeGroup.entries) key(group) { GroupFields(tools, biome, group, strings, onChange) }
 }
