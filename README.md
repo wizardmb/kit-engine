@@ -348,6 +348,83 @@ val land = MeadowLand(settings)
 - Biomes consist of water, sand, two kinds of grass, flowers, tall grass, bushes and stones. The last three are only in the editor until the author adds them.
 - To use pictures of your own, pass your own `WorldTools` to the editor.
 
+### Interface of the game
+
+The package [hud](src/commonMain/kotlin/com/witerius/kit/engine/hud) has a minimap, a map of the planet, an inventory, a journal of tasks and events, and a list of tasks that stays on the screen.
+They work in any game and look plain until a theme changes them.
+
+```kotlin
+class MyField(world: MyWorld, hud: HudSettings) : BaseGameField<MyWorld>(world) {
+    private val parts = HudState(world, hud, mySkins::themeOf, isMapAllowed = { !controls.modes.isCameraFree })
+
+    override val isPaused get() = parts.window != null
+
+    override fun onKey(event: KeyEvent): Boolean {
+        if (event.key != Key.I) return false
+        if (event.type == KeyEventType.KeyUp) parts.toggle(HudWindow.INVENTORY)
+        return true
+    }
+
+    @Composable
+    override fun BoxScope.Hud() = Hud(parts)
+}
+```
+
+- The maps need a world that implements `MapSource`, and the map of the planet needs its extension `PlanetSource` with `side`. Both hide what is in the fog of war.
+- The game puts items into `parts.inventory.items` and its tabs into `parts.inventory.sections`. `ItemSettings.inventoryItem(...)` and `inventorySections(codes)` make them from the editor of items.
+- `parts.journal` has `tasks`, `done` and `events`. The tasks are also the ones on the screen.
+- Texts are in `parts.strings`. `HudStrings.of(code)` knows English and Russian, and for other languages a game makes its own `HudStrings`.
+
+#### How to change the look
+
+Extend [HudTheme](src/commonMain/kotlin/com/witerius/kit/engine/hud/HudTheme.kt) and override only what has to look different. Everything else stays plain, in your colors.
+
+```kotlin
+object WoodenTheme : HudTheme() {
+    // Colors alone are often enough.
+    override val colors = HudColors(background = Color(0xFF3B2716), cell = Color(0xFF54391F), accent = Color(0xFFE8B04A))
+
+    // A frame of your own around every window.
+    override val windowPadding = 28.dp
+
+    @Composable
+    override fun Window(title: String, strings: HudStrings, onClose: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) =
+        Column(modifier.woodenFrame().padding(windowPadding), Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                BasicText(title, Modifier.weight(1f), titleStyle.copy(colors.title))
+                CloseButton(strings, onClose)
+            }
+            content()
+        }
+}
+```
+
+| Override | What changes |
+| --- | --- |
+| `colors`, `titleStyle`, `textStyle` | colors and fonts everywhere |
+| `Window`, `windowPadding`, `CloseButton` | the frame of the map, the inventory and the journal |
+| `Tabs`, `Tab` | tabs of the inventory and the journal, buttons of an item |
+| `Cell`, `ItemDetails` | a cell of the inventory and what is written about the selected item |
+| `Entry`, `TaskList` | a record of the journal and the tasks on the screen |
+| `Minimap`, `WorldMap`, `Inventory`, `Journal` | the whole part. `MinimapView`, `WorldMapView` and `InventoryGrid` are ready pieces for it |
+
+`Window` gets its full size in `modifier`. For the inventory the size comes from the cells and `windowPadding`, so put exactly this padding inside. Buttons of your own need `Modifier.focusProperties { canFocus = false }`, otherwise the field stops getting keys after a click.
+
+#### Skins and the editor
+
+A skin is a theme with an id and a name. Pass all skins to the narrative editor, and its settings get pages for every part of the interface: the skin, the place, the sizes, the number of cells, the sections of the inventory and the pages of the journal.
+
+```kotlin
+val mySkins = listOf(HudSkin("wood", "Wooden", WoodenTheme), HudSkin(HudSkin.PLAIN, "Plain", HudTheme()))
+
+NarrativeEditor(folder, onBack, hud = HudTools(standard = HudSettings(), skins = mySkins, map = previewWorld))
+
+val hud = NarrativeStore(files).loadHud() ?: HudSettings()
+```
+
+- The choice is saved to `hud.json` by the id of the skin, so do not change ids. If there is no such skin any more, the first one of the list is used.
+- Every part has a skin of its own, so a wooden inventory can go with a plain minimap.
+
 ### Your own game field
 
 [BaseGameField](src/commonMain/kotlin/com/witerius/kit/engine/core/BaseGameField.kt) owns the game loop, input, camera
@@ -834,6 +911,83 @@ val land = MeadowLand(settings)
 - Камера получает `settings.view.projection`.
 - Биомы состоят из воды, песка, двух видов травы, цветов, высокой травы, кустов и камней. Последние три есть только в редакторе, пока автор их не добавит.
 - Чтобы использовать свои рисунки, передайте редактору свой `WorldTools`.
+
+### Интерфейс игры
+
+В пакете [hud](src/commonMain/kotlin/com/witerius/kit/engine/hud) есть миникарта, карта планеты, инвентарь, журнал заданий и событий и список заданий, который всегда на экране.
+Они работают в любой игре и выглядят просто, пока их не изменит тема.
+
+```kotlin
+class MyField(world: MyWorld, hud: HudSettings) : BaseGameField<MyWorld>(world) {
+    private val parts = HudState(world, hud, mySkins::themeOf, isMapAllowed = { !controls.modes.isCameraFree })
+
+    override val isPaused get() = parts.window != null
+
+    override fun onKey(event: KeyEvent): Boolean {
+        if (event.key != Key.I) return false
+        if (event.type == KeyEventType.KeyUp) parts.toggle(HudWindow.INVENTORY)
+        return true
+    }
+
+    @Composable
+    override fun BoxScope.Hud() = Hud(parts)
+}
+```
+
+- Картам нужен мир с интерфейсом `MapSource`, а карте планеты его расширение `PlanetSource` со стороной планеты `side`. Обе скрывают то, что в тумане войны.
+- Предметы игра кладёт в `parts.inventory.items`, вкладки в `parts.inventory.sections`. Из редактора предметов их делают `ItemSettings.inventoryItem(...)` и `inventorySections(codes)`.
+- В `parts.journal` есть `tasks`, `done` и `events`. Задания на экране берутся из тех же `tasks`.
+- Тексты лежат в `parts.strings`. `HudStrings.of(code)` знает английский и русский, для других языков игра создаёт свой `HudStrings`.
+
+#### Как изменить внешний вид
+
+Унаследуйте [HudTheme](src/commonMain/kotlin/com/witerius/kit/engine/hud/HudTheme.kt) и переопределите только то, что должно выглядеть иначе. Остальное останется простым, но в ваших цветах.
+
+```kotlin
+object WoodenTheme : HudTheme() {
+    // Часто хватает одних цветов.
+    override val colors = HudColors(background = Color(0xFF3B2716), cell = Color(0xFF54391F), accent = Color(0xFFE8B04A))
+
+    // Своя рамка вокруг всех окон.
+    override val windowPadding = 28.dp
+
+    @Composable
+    override fun Window(title: String, strings: HudStrings, onClose: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) =
+        Column(modifier.woodenFrame().padding(windowPadding), Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                BasicText(title, Modifier.weight(1f), titleStyle.copy(colors.title))
+                CloseButton(strings, onClose)
+            }
+            content()
+        }
+}
+```
+
+| Что переопределить | Что изменится |
+| --- | --- |
+| `colors`, `titleStyle`, `textStyle` | цвета и шрифты везде |
+| `Window`, `windowPadding`, `CloseButton` | рамка карты, инвентаря и журнала |
+| `Tabs`, `Tab` | вкладки инвентаря и журнала, кнопки предмета |
+| `Cell`, `ItemDetails` | ячейка инвентаря и рассказ о выбранном предмете |
+| `Entry`, `TaskList` | запись журнала и задания на экране |
+| `Minimap`, `WorldMap`, `Inventory`, `Journal` | вся часть целиком. Для неё есть готовые `MinimapView`, `WorldMapView` и `InventoryGrid` |
+
+`Window` получает полный размер в `modifier`. Размер инвентаря складывается из ячеек и `windowPadding`, поэтому отступ внутри должен быть ровно таким. Своим кнопкам нужен `Modifier.focusProperties { canFocus = false }`, иначе после щелчка поле перестанет получать клавиши.
+
+#### Скины и редактор
+
+Скин это тема с id и названием. Передайте все скины в редактор нарратива, и в его настройках появятся страницы для каждой части интерфейса: скин, место, размеры, количество ячеек, разделы инвентаря и страницы журнала.
+
+```kotlin
+val mySkins = listOf(HudSkin("wood", "Дерево", WoodenTheme), HudSkin(HudSkin.PLAIN, "Без оформления", HudTheme()))
+
+NarrativeEditor(folder, onBack, hud = HudTools(standard = HudSettings(), skins = mySkins, map = previewWorld))
+
+val hud = NarrativeStore(files).loadHud() ?: HudSettings()
+```
+
+- Выбор хранится в `hud.json` по id скина, поэтому id не меняйте. Если такого скина больше нет, берётся первый из списка.
+- У каждой части свой скин: деревянный инвентарь может быть рядом с простой миникартой.
 
 ### Своё игровое поле
 
