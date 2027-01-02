@@ -2,6 +2,9 @@ package com.witerius.kit.engine.fog
 
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.math.WorldPosition
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -39,6 +42,40 @@ class FogOfWarTest {
         assertFalse(fog.isVisible(at(15f, 15f)))
         fog.look(emptyList())
         assertFalse(fog.isVisible(at(0f, 0f)))
+    }
+
+    private class Revealer(override var revealsAs: FogRevealer.Kind?) : FogRevealer {
+        override val position = WorldPosition(0f, 0f)
+    }
+
+    @Test
+    fun settingsChooseWhoLiftsFog() {
+        fun liftedBy(allies: Boolean, buildings: Boolean) = FogOfWar(100, FogSettings(allies = allies, buildings = buildings)).let { fog ->
+            (FogRevealer.Kind.entries + null).filter { fog.isLiftedBy(Revealer(it)) }
+        }
+        assertEquals(FogRevealer.Kind.entries, liftedBy(allies = true, buildings = true).toList())
+        assertEquals(listOf<FogRevealer.Kind?>(FogRevealer.Kind.HERO, FogRevealer.Kind.ALLY), liftedBy(allies = true, buildings = false))
+        assertEquals(listOf<FogRevealer.Kind?>(FogRevealer.Kind.HERO, FogRevealer.Kind.BUILDING), liftedBy(allies = false, buildings = true))
+    }
+
+    /** The eyes are looked up by cells, and the answer must be the same as from a check of every eye, also at the edge of the world. */
+    @Test
+    fun manyEyesSeeTheSameAsEachOfThem() {
+        val random = Random(1)
+        for (side in listOf(5, 20, 30, 100)) {
+            val fog = FogOfWar(side, 8f)
+            val eyes = List(6) { at(random.nextFloat() * 300 - 150, random.nextFloat() * 300 - 150) }
+            fog.look(eyes)
+            // Somebody moves, and somebody disappears.
+            fog.look(eyes.drop(1).mapIndexed { i, eye -> if (i == 0) at(-.001f, 0f) else eye })
+            val left = listOf(at(-.001f, 0f)) + eyes.drop(2)
+            fun way(way: Float) = way.mod(side.toFloat()).let { minOf(it, side - it) }
+            repeat(3000) {
+                val place = at(random.nextFloat() * 300 - 150, random.nextFloat() * 300 - 150)
+                val distance = left.minOf { hypot(way(place.x - it.x), way(place.y - it.y)) }
+                if (abs(distance - 8f) > .01f) assertEquals(distance < 8f, fog.isVisible(place), "$side, $place")
+            }
+        }
     }
 
     /** The world is closed, so the same place has many coordinates, and the sight goes over the edge. */

@@ -108,8 +108,15 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     /** Flying characters, for example. They are drawn over all [sceneryIn] and must be the last in [charactersIn]. */
     protected open fun isAboveScenery(character: CharacterInt): Boolean = false
 
-    /** From where the fog of the world is lifted: the player and, for example, its soldiers. The camera itself sees nothing. */
-    protected open fun eyes(): List<WorldPosition> = listOf(world.player.position)
+    /** Lifts the fog of the world around the player and the revealers of the world. The camera itself sees nothing. */
+    private fun lookAround() {
+        val fog = world.fog ?: return
+        val revealers = world.revealers
+        val eyes = ArrayList<WorldPosition>(revealers.size + 1)
+        eyes += world.player.position
+        for (revealer in revealers) if (revealer !== world.player && fog.isLiftedBy(revealer)) eyes += revealer.position
+        fog.look(eyes)
+    }
 
     protected abstract fun artOf(character: CharacterInt): CharacterArt
 
@@ -205,7 +212,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     fun Content(onBack: () -> Unit, modifier: Modifier = Modifier) = key(this) {
         val currentOnBack by rememberUpdatedState(onBack)
         // The first picture is drawn before the first step.
-        remember { world.fog?.look(eyes()) }
+        remember { lookAround() }
 
         Box(modifier.fillMaxSize()) {
             Canvas(
@@ -235,7 +242,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                 controls.update(deltaTime)
                 update(deltaTime)
             }
-            world.fog?.look(eyes())
+            lookAround()
             world.camera.update(deltaTime)
         }
 
