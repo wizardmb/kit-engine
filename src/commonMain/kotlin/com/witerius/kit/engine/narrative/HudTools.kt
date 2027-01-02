@@ -11,7 +11,7 @@ import com.witerius.kit.engine.hud.MapSource
  *
  * @param standard the interface until the author changes it
  * @param skins what the author can choose from. The first one replaces a skin that the game no longer has
- * @param map shown in previews of maps, usually a piece of the standard world
+ * @param map shown in previews, usually the standard world. The page of the global map is there only for a [com.witerius.kit.engine.hud.PlanetSource]
  */
 class HudTools(val standard: HudSettings, val skins: List<HudSkin>, val map: MapSource) {
     init {

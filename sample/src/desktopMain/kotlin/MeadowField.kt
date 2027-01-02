@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,12 +20,14 @@ import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
-import com.witerius.kit.engine.hud.HudMinimap
+import com.witerius.kit.engine.hud.Hud
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.hud.HudSkin
 import com.witerius.kit.engine.hud.HudTheme
-import com.witerius.kit.engine.hud.MapSource
-import com.witerius.kit.engine.hud.MinimapState
+import com.witerius.kit.engine.hud.HudState
+import com.witerius.kit.engine.hud.HudStrings
+import com.witerius.kit.engine.hud.HudWindow
+import com.witerius.kit.engine.hud.PlanetSource
 import com.witerius.kit.engine.math.*
 import com.witerius.kit.engine.movement.MovementType
 import com.witerius.kit.engine.narrative.themeOf
@@ -34,6 +37,7 @@ import com.witerius.kit.engine.world.GameWorld
 import com.witerius.kit.engine.world.WorldSettings
 import com.witerius.kit.engine.world.meadow.MeadowLand
 import com.witerius.kit.engine.world.meadow.drawMeadow
+import java.util.Locale
 
 /** The demo has only the plain look of the engine. */
 internal val demoSkins = listOf(HudSkin(HudSkin.PLAIN, "KiT", HudTheme()))
@@ -49,10 +53,11 @@ internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: Ki
 }
 
 /** The cat on the land from the engine. [settings] come from the editor. */
-internal class Meadow(settings: WorldSettings, override val player: Kit = Kit()) : GameWorld, MapSource {
+internal class Meadow(settings: WorldSettings, override val player: Kit = Kit()) : GameWorld, PlanetSource {
     val land = MeadowLand(settings)
     override val camera = GameCamera(settings.view.projection).apply { follow(player, instant = true) }
     override val projection get() = camera.projection
+    override val side get() = land.side
 
     /** Where the cat was after the last step. */
     private var stood = player.position
@@ -73,7 +78,16 @@ internal class Meadow(settings: WorldSettings, override val player: Kit = Kit())
 
 internal class MeadowField(world: Meadow, private val hud: HudSettings, private val onNarrative: () -> Unit) : BaseGameField<Meadow>(world) {
     private val animation = AnimationController()
-    private val minimap = MinimapState(world, hud.minimap)
+    private val parts = HudState(world, hud, demoSkins::themeOf).apply { strings = HudStrings.of(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
+
+    override val isPaused get() = parts.window != null
+
+    /** M opens and closes the map, Esc closes it too. */
+    override fun onKey(event: KeyEvent): Boolean {
+        if (event.key != Key.M && (event.key != Key.Escape || parts.window == null)) return false
+        if (event.type == KeyEventType.KeyUp) if (event.key == Key.M) parts.toggle(HudWindow.MAP) else parts.close()
+        return true
+    }
 
     override val cellSize = 76.dp
 
@@ -103,12 +117,11 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
 
     @Composable
     override fun BoxScope.Hud() {
-        HudMinimap(minimap, demoSkins.themeOf(hud.minimap.skin))
         val tilePx = with(androidx.compose.ui.platform.LocalDensity.current) { cellSize.toPx() } * world.camera.zoom
         val lod = terrainResolution(tilePx)
         Column(Modifier.align(Alignment.TopStart)) {
             BasicText(
-                "${controls.mode}   |   WASD · Click · Q · Scroll · Esc   |   Terrain ${lod} px/tile",
+                "${controls.mode}   |   WASD · Click · Q · M · Scroll · Esc   |   Terrain ${lod} px/tile",
                 Modifier
                     .blocksField()
                     .background(Color(0xB3100F25))
@@ -121,6 +134,7 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
             CatButton(world.player.skin, { world.player.skin = it })
             DemoButton("Narrative editor", onNarrative)
         }
+        Hud(parts)
     }
 
     override fun DrawScope.drawGround(viewport: Viewport) = drawMeadow(world.land, viewport)

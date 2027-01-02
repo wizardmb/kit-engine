@@ -47,10 +47,15 @@ import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.hud.HudAnchor
 import com.witerius.kit.engine.hud.HudMinimap
 import com.witerius.kit.engine.hud.HudPlace
+import com.witerius.kit.engine.hud.HudStrings
+import com.witerius.kit.engine.hud.HudWorldMap
 import com.witerius.kit.engine.hud.MapSource
-import com.witerius.kit.engine.hud.MinimapCharacters
+import com.witerius.kit.engine.hud.MapCharacters
 import com.witerius.kit.engine.hud.MinimapSettings
 import com.witerius.kit.engine.hud.MinimapState
+import com.witerius.kit.engine.hud.PlanetSource
+import com.witerius.kit.engine.hud.WorldMapSettings
+import com.witerius.kit.engine.hud.WorldMapState
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.rendering.terrain.TerrainCache
 import com.witerius.kit.engine.rendering.terrain.terrainResolution
@@ -67,10 +72,7 @@ private const val SCREEN_HEIGHT = 1080f
 @Composable
 internal fun MinimapPage(tools: HudTools, minimap: MinimapSettings, strings: NarrativeStrings, onChange: (MinimapSettings) -> Unit) {
     Label(strings.minimapHint, color = EditorColors.muted, size = 13)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Checkbox(strings.isShown, minimap.isVisible) { onChange(minimap.copy(isVisible = it)) }
-        TextButton(strings.standardSettings, { onChange(tools.standard.minimap) }, enabled = minimap != tools.standard.minimap)
-    }
+    VisibilityRow(strings.isShown, minimap.isVisible, { onChange(minimap.copy(isVisible = it)) }, strings, minimap != tools.standard.minimap) { onChange(tools.standard.minimap) }
 
     val map = remember(tools) { MinimapState(tools.map, minimap) }.also { it.change(minimap) }
     HudPreview(tools.map, minimap.place, Size(minimap.size.toFloat(), minimap.size.toFloat()), { onChange(minimap.copy(place = it)) }) { HudMinimap(map, tools.skins.themeOf(minimap.skin)) }
@@ -94,15 +96,29 @@ internal fun MinimapPage(tools: HudTools, minimap: MinimapSettings, strings: Nar
     FieldGroup(strings.firstZoom) {
         SegmentSwitch(minimap.zooms.indices.toList(), minimap.startZoom, { "${minimap.zooms[it]}" }, { selectedColor }, { onChange(minimap.copy(startZoom = it)) }, Modifier.fillMaxWidth())
     }
-    FieldGroup(strings.charactersOnMap) {
-        SegmentSwitch(MinimapCharacters.entries, minimap.characters, {
-            when (it) {
-                MinimapCharacters.NONE -> strings.charactersNone
-                MinimapCharacters.GROUPS -> strings.charactersGroups
-                MinimapCharacters.EVERYONE -> strings.charactersEveryone
-            }
-        }, { selectedColor }, { onChange(minimap.copy(characters = it)) }, Modifier.fillMaxWidth())
-    }
+    CharactersPicker(minimap.characters, strings) { onChange(minimap.copy(characters = it)) }
+}
+
+/** The map of the planet, in the preview with everybody from the preview. */
+@Composable
+internal fun WorldMapPage(tools: HudTools, source: PlanetSource, settings: WorldMapSettings, strings: NarrativeStrings, onChange: (WorldMapSettings) -> Unit) {
+    Label(strings.worldMapHint, color = EditorColors.muted, size = 13)
+    VisibilityRow(strings.canBeOpened, settings.isVisible, { onChange(settings.copy(isVisible = it)) }, strings, settings != tools.standard.map) { onChange(tools.standard.map) }
+
+    val map = remember(source) { WorldMapState(source, settings) }.also { it.change(settings) }
+    HudPreview(source) { if (settings.isVisible) HudWorldMap(map, tools.skins.themeOf(settings.skin), HudStrings.of(strings.code)) {} }
+
+    SkinPicker(tools, settings.skin, strings) { onChange(settings.copy(skin = it)) }
+    NumberSlider(strings.sizeOfWindow, settings.size, WorldMapSettings.SIZES) { onChange(settings.copy(size = it)) }
+    CharactersPicker(settings.characters, strings) { onChange(settings.copy(characters = it)) }
+}
+
+@Composable
+internal fun VisibilityRow(
+    name: String, isVisible: Boolean, onVisible: (Boolean) -> Unit, strings: NarrativeStrings, isChanged: Boolean, onReset: () -> Unit
+) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Checkbox(name, isVisible, onChange = onVisible)
+    TextButton(strings.standardSettings, onReset, enabled = isChanged)
 }
 
 private val selectedColor = EditorColors.of(NarrativeCardType.DIALOGUE)
@@ -111,6 +127,17 @@ private val selectedColor = EditorColors.of(NarrativeCardType.DIALOGUE)
 internal fun FieldGroup(title: String, content: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Label(title, color = EditorColors.muted, size = 12)
     content()
+}
+
+@Composable
+internal fun CharactersPicker(selected: MapCharacters, strings: NarrativeStrings, onChange: (MapCharacters) -> Unit) = FieldGroup(strings.charactersOnMap) {
+    SegmentSwitch(MapCharacters.entries, selected, {
+        when (it) {
+            MapCharacters.NONE -> strings.charactersNone
+            MapCharacters.GROUPS -> strings.charactersGroups
+            MapCharacters.EVERYONE -> strings.charactersEveryone
+        }
+    }, { selectedColor }, onChange, Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -159,10 +186,13 @@ internal fun NumberSlider(name: String, value: Int, range: IntRange, enabled: Bo
  * A screen of the game made smaller, with [content] on it exactly as the game shows it.
  * A drag moves the content, and it stays at the nearest edge or corner of the screen.
  *
+ * @param place null if the content cannot be moved
  * @param contentSize in dp
  */
 @Composable
-internal fun HudPreview(source: MapSource, place: HudPlace, contentSize: Size, onMove: (HudPlace) -> Unit, content: @Composable BoxScope.() -> Unit) {
+internal fun HudPreview(
+    source: MapSource, place: HudPlace? = null, contentSize: Size = Size.Zero, onMove: (HudPlace) -> Unit = {}, content: @Composable BoxScope.() -> Unit
+) {
     val terrain = remember(source) { TerrainCache(dispatcher = Dispatchers.Default) }
     var width by remember { mutableIntStateOf(0) }
     /** How far the content has been dragged, in pixels. */
@@ -189,10 +219,10 @@ internal fun HudPreview(source: MapSource, place: HudPlace, contentSize: Size, o
             CompositionLocalProvider(LocalDensity provides Density(scale)) { content() }
         }
         // Over the content, because its own buttons would do nothing useful here.
-        Box(Modifier.fillMaxSize().pointerInput(Unit) {
+        Box(if (place == null) Modifier.fillMaxSize().pointerInput(Unit) { } else Modifier.fillMaxSize().pointerInput(Unit) {
             detectDragGestures(
                 onDragEnd = {
-                    move(currentPlace.movedBy(drag * (SCREEN_WIDTH / size.width), currentSize))
+                    currentPlace?.let { move(it.movedBy(drag * (SCREEN_WIDTH / size.width), currentSize)) }
                     drag = Offset.Zero
                 },
                 onDragCancel = { drag = Offset.Zero }

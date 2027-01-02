@@ -43,6 +43,12 @@ interface MapSource {
 
     /** Calls [visit] for every character in [viewport] except the player. It may also give those who are a little outside. */
     fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit)
+
+    /** Hides what the player has not explored yet. Drawn over the ground of a map and under the characters on every change, so it can read Compose state. */
+    fun DrawScope.drawCover(viewport: Viewport) {}
+
+    /** False if the player must not see who or what is there now. Only for characters and names, see [drawCover] for the ground. */
+    fun isVisible(place: WorldPosition): Boolean = true
 }
 
 /** The minimap of an open field. Create it together with the field, then the zoom stays when the interface is built again. */
@@ -102,6 +108,9 @@ internal fun Modifier.hudPadding(place: HudPlace): Modifier = padding(
     top = if (place.anchor.isTop) place.y.dp else 0.dp, bottom = if (place.anchor.isBottom) place.y.dp else 0.dp
 )
 
+internal inline fun MapSource.forEachVisibleIn(viewport: Viewport, crossinline visit: (WorldPosition) -> Unit) =
+    forEachCharacterIn(viewport) { if (isVisible(it)) visit(it) }
+
 /** Only the map itself: the ground, the characters and the player. Scrolling over it changes the zoom. */
 @Composable
 fun MinimapView(map: MinimapState, colors: HudColors, modifier: Modifier = Modifier) {
@@ -124,15 +133,18 @@ fun MinimapView(map: MinimapState, colors: HudColors, modifier: Modifier = Modif
             map.terrain.draw(this, viewport, terrainResolution(viewport.cellSize).coerceIn(8, 64)) { part ->
                 with(map.source) { drawGround(part) }
             }
+            with(map.source) { drawCover(viewport) }
             drawRect(colors.mapShade)
         }
         Canvas(Modifier.fillMaxSize()) {
             if (size.minDimension <= 0f) return@Canvas
             val viewport = map.viewport(size)
             when (map.characters) {
-                MinimapCharacters.NONE -> Unit
-                MinimapCharacters.GROUPS -> map.groups.draw(this, map.source, viewport, colors)
-                MinimapCharacters.EVERYONE -> map.source.forEachCharacterIn(viewport) { drawMapDot(viewport.worldToScreen(it), colors.character, colors.outline, 3f) }
+                MapCharacters.NONE -> Unit
+                MapCharacters.GROUPS -> map.groups.draw(this, colors) { mark ->
+                    map.source.forEachVisibleIn(viewport) { mark(viewport.worldToScreen(it)) }
+                }
+                MapCharacters.EVERYONE -> map.source.forEachVisibleIn(viewport) { drawMapDot(viewport.worldToScreen(it), colors.character, colors.outline, 3f) }
             }
             drawMapDot(viewport.worldToScreen(map.source.player.position), colors.player, colors.outline, 4f)
         }
@@ -145,24 +157,32 @@ internal fun DrawScope.drawMapDot(at: Offset, color: Color, outline: Color, radi
     drawCircle(color, radius.dp.toPx(), at)
 }
 
-/** One dot in the average position of the characters of every cell of the screen. */
+/** The screen is divided into cells, and characters of one cell become one dot in the middle between them. */
 internal class MarkerGroups {
-    private val counts = IntArray(SIDE * SIDE)
-    private val xs = FloatArray(counts.size)
-    private val ys = FloatArray(counts.size)
-    private val points = ArrayList<Offset>(counts.size)
+    private var columns = 0
+    private var counts = IntArray(0)
+    private var xs = FloatArray(0)
+    private var ys = FloatArray(0)
+    private val points = ArrayList<Offset>()
 
-    fun draw(scope: DrawScope, source: MapSource, viewport: Viewport, colors: HudColors) = with(scope) {
-        counts.fill(0)
-        xs.fill(0f)
-        ys.fill(0f)
+    /** @param characters passes the places of all characters on the screen. Those outside of it are skipped */
+    fun draw(scope: DrawScope, colors: HudColors, characters: (mark: (Offset) -> Unit) -> Unit) = with(scope) {
+        val cell = CELL.dp.toPx()
+        columns = (size.width / cell).toInt() + 1
+        val count = columns * ((size.height / cell).toInt() + 1)
+        if (counts.size != count) {
+            counts = IntArray(count)
+            xs = FloatArray(count)
+            ys = FloatArray(count)
+        } else {
+            counts.fill(0)
+            xs.fill(0f)
+            ys.fill(0f)
+        }
         points.clear()
-        source.forEachCharacterIn(viewport) { position ->
-            val at = viewport.worldToScreen(position)
+        characters { at ->
             if (at.x >= 0f && at.y >= 0f && at.x < size.width && at.y < size.height) {
-                val column = (at.x / size.width * SIDE).toInt().coerceAtMost(SIDE - 1)
-                val row = (at.y / size.height * SIDE).toInt().coerceAtMost(SIDE - 1)
-                val index = row * SIDE + column
+                val index = (at.y / cell).toInt() * columns + (at.x / cell).toInt()
                 counts[index]++
                 xs[index] += at.x
                 ys[index] += at.y
@@ -176,6 +196,7 @@ internal class MarkerGroups {
     }
 
     private companion object {
-        const val SIDE = 24
+        /** In dp, a little more than a dot. */
+        const val CELL = 8
     }
 }

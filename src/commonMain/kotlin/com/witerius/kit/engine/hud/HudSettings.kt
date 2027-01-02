@@ -31,9 +31,9 @@ data class HudPlace(val anchor: HudAnchor, val x: Int = 0, val y: Int = 0) {
     }
 }
 
-/** How the minimap shows characters other than the player. */
+/** How maps show characters other than the player. */
 @Serializable
-enum class MinimapCharacters {
+enum class MapCharacters {
     NONE,
     /** One dot for those who are close to each other. It is fast even for a huge crowd. */
     GROUPS,
@@ -54,7 +54,7 @@ data class MinimapSettings(
     val skin: String = HudSkin.PLAIN,
     val zooms: List<Int> = listOf(96, 48, 24),
     val startZoom: Int = 1,
-    val characters: MinimapCharacters = MinimapCharacters.GROUPS
+    val characters: MapCharacters = MapCharacters.GROUPS
 ) {
     internal fun problem(): String? = place.problem() ?: when {
         size !in SIZES -> "has a size that is not from ${SIZES.first} to ${SIZES.last}"
@@ -70,9 +70,30 @@ data class MinimapSettings(
     }
 }
 
+/**
+ * The map of the whole planet.
+ *
+ * @param isVisible the player can open it
+ * @param size how much of the screen it takes, in percent
+ * @param skin id of a [HudSkin], the same as in [MinimapSettings]
+ */
+@Serializable
+data class WorldMapSettings(
+    val isVisible: Boolean = true,
+    val size: Int = 85,
+    val skin: String = HudSkin.PLAIN,
+    val characters: MapCharacters = MapCharacters.GROUPS
+) {
+    internal fun problem(): String? = if (size in SIZES) null else "has a size that is not from ${SIZES.first} to ${SIZES.last}"
+
+    companion object {
+        val SIZES = 40..100
+    }
+}
+
 /** How the interface of the game looks, `hud.json` of the narrative folder. The author sets it up in the editor. */
 @Serializable
-data class HudSettings(val minimap: MinimapSettings = MinimapSettings()) {
+data class HudSettings(val minimap: MinimapSettings = MinimapSettings(), val map: WorldMapSettings = WorldMapSettings()) {
     /** What is wrong with the settings, or null. */
-    fun problem(): String? = minimap.problem()?.let { "the minimap $it" }
+    fun problem(): String? = minimap.problem()?.let { "the minimap $it" } ?: map.problem()?.let { "the map $it" }
 }

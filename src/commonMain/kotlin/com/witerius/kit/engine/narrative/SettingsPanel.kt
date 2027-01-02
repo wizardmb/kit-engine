@@ -26,10 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.witerius.kit.engine.hud.PlanetSource
 import com.witerius.kit.engine.world.WorldBiome
 
 /** What can be set up. Each one is an item of the menu on the left. */
-private enum class SettingsPage { RELATIONS, WORLD, MINIMAP }
+private enum class SettingsPage { RELATIONS, WORLD, MINIMAP, WORLD_MAP }
 
 /** Settings of the narrative. Nothing changes until Save. */
 @Composable
@@ -60,6 +61,7 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                         SettingsPage.RELATIONS -> true
                         SettingsPage.WORLD -> tools != null
                         SettingsPage.MINIMAP -> state.hudTools != null
+                        SettingsPage.WORLD_MAP -> state.hudTools?.map is PlanetSource
                     }) {
                     val isSelected = option == page
                     Label(
@@ -67,6 +69,7 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                             SettingsPage.RELATIONS -> strings.relations
                             SettingsPage.WORLD -> strings.world
                             SettingsPage.MINIMAP -> strings.minimap
+                            SettingsPage.WORLD_MAP -> strings.worldMap
                         },
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (isSelected) EditorColors.accent else Color.Transparent)
                             .clickable { page = option }.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -76,8 +79,8 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(Modifier.weight(1f)) {
-                    // Nothing on the page of the minimap has names.
-                    if (page != SettingsPage.MINIMAP) LanguageList(
+                    // Nothing on the other pages has names.
+                    if (page == SettingsPage.RELATIONS || page == SettingsPage.WORLD) LanguageList(
                         state.languages, language.code, { language = it },
                         Modifier.width(160.dp).fillMaxHeight().border(1.dp, EditorColors.board).padding(8.dp)
                     )
@@ -92,6 +95,10 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                             }
                             SettingsPage.MINIMAP -> state.hudTools?.let { hudTools ->
                                 hud?.let { current -> MinimapPage(hudTools, current.minimap, strings) { hud = current.copy(minimap = it) } }
+                            }
+                            SettingsPage.WORLD_MAP -> state.hudTools?.let { hudTools ->
+                                val planet = hudTools.map as? PlanetSource
+                                hud?.let { current -> if (planet != null) WorldMapPage(hudTools, planet, current.map, strings) { hud = current.copy(map = it) } }
                             }
                         }
                     }
