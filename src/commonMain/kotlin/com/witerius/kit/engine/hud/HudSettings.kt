@@ -183,6 +183,33 @@ data class TaskListSettings(
     }
 }
 
+/**
+ * Short messages that go away by themselves, see [NoticesState].
+ *
+ * @param width of one message in dp
+ * @param seconds how long it stays
+ * @param skin id of a [HudSkin], the same as in [MinimapSettings]
+ */
+@Serializable
+data class NoticeSettings(
+    val isVisible: Boolean = true,
+    val place: HudPlace = HudPlace(HudAnchor.TOP, y = 16),
+    val width: Int = 300,
+    val seconds: Int = 6,
+    val skin: String = HudSkin.PLAIN
+) {
+    internal fun problem(): String? = place.problem() ?: when {
+        width !in WIDTHS -> "have a width that is not from ${WIDTHS.first} to ${WIDTHS.last}"
+        seconds !in SECONDS -> "stay for a time that is not from ${SECONDS.first} to ${SECONDS.last} seconds"
+        else -> null
+    }
+
+    companion object {
+        val WIDTHS = 160..640
+        val SECONDS = 1..30
+    }
+}
+
 /** How the interface of the game looks, `hud.json` of the narrative folder. The author sets it up in the editor. */
 @Serializable
 data class HudSettings(
@@ -190,7 +217,8 @@ data class HudSettings(
     val map: WorldMapSettings = WorldMapSettings(),
     val inventory: InventorySettings = InventorySettings(),
     val journal: JournalSettings = JournalSettings(),
-    val tasks: TaskListSettings = TaskListSettings()
+    val tasks: TaskListSettings = TaskListSettings(),
+    val notices: NoticeSettings = NoticeSettings()
 ) {
     /** What is wrong with the settings, or null. */
     fun problem(): String? = minimap.problem()?.let { "the minimap $it" }
@@ -198,4 +226,5 @@ data class HudSettings(
         ?: inventory.problem()?.let { "the inventory $it" }
         ?: journal.problem()?.let { "the journal $it" }
         ?: tasks.problem()?.let { "the list of tasks $it" }
+        ?: notices.problem()?.let { "the notices $it" }
 }

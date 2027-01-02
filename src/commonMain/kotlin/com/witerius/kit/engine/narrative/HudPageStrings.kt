@@ -23,6 +23,11 @@ internal class HudPageStrings(
     val taskListHint: String = "The nearest tasks are always seen on the field, until there are none. Drag the list to move it.",
     val oneSkin: String = "The game has only this skin. Others appear here when the developer adds them to the code, see \"How to change the look\" in the README of KiT.",
     val taskCount: String = "How many tasks are seen",
+    val notices: String = "Notices",
+    val noticesHint: String = "They appear for a few seconds, for example when the attitude of a character to the main character has changed. Drag the notice to move it.",
+    val seconds: String = "Seconds on the screen",
+    val sampleCharacter: String = "Lumberjack",
+    val sampleChanges: List<String> = listOf("Trust", "Respect"),
     val sampleTasks: List<String> = listOf("Find the missing gear", "Talk to the lumberjack", "Look around"),
     val sampleText: String = "What the card of the story says."
 ) {
@@ -50,6 +55,11 @@ internal class HudPageStrings(
             taskListHint = "Ближайшие задания всегда видны на поле, пока они есть. Список можно перетащить.",
             oneSkin = "В игре только этот скин. Другие появятся здесь, когда разработчик добавит их в код, см. «Как изменить внешний вид» в README движка.",
             taskCount = "Сколько заданий видно",
+            notices = "Уведомления",
+            noticesHint = "Появляются на несколько секунд, например когда изменилось отношение персонажа к герою. Уведомление можно перетащить.",
+            seconds = "Сколько секунд видно",
+            sampleCharacter = "Лесоруб",
+            sampleChanges = listOf("Доверие", "Уважение"),
             sampleTasks = listOf("Найти пропавшую шестерню", "Поговорить с Лесорубом", "Осмотреться"),
             sampleText = "Что написано в карточке сюжета."
         )
