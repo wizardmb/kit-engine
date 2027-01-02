@@ -43,15 +43,24 @@ interface MapSource {
     /** Called in the background on several threads at once, so it must not read Compose state. The viewport looks straight from above. */
     fun DrawScope.drawGround(viewport: Viewport)
 
-    /** Calls [visit] for every character in [viewport] except the player. It may also give those who are a little outside. */
-    fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit)
+    /**
+     * Calls [visit] for every character in [viewport] except the player. It may also give those who are a little outside.
+     * Those who are unique have a color of their own and never become a part of a group.
+     */
+    fun forEachCharacterIn(viewport: Viewport, visit: (place: WorldPosition, isUnique: Boolean) -> Unit)
 
     /** Covers the ground that the player has not seen, and hides the characters that are not seen now. Null if there is no fog. */
     val fog: FogOfWar? get() = null
 }
 
-/** The minimap of an open field. Create it together with the field, then the zoom stays when the interface is built again. */
-class MinimapState(val source: MapSource, settings: MinimapSettings) {
+/**
+ * The minimap of an open field. Create it together with the field, then the zoom stays when the interface is built again.
+ *
+ * @param uniqueColor see [HudSettings.uniqueColor]
+ */
+class MinimapState(val source: MapSource, settings: MinimapSettings, uniqueColor: String? = null) {
+    internal var uniqueColor by mutableStateOf(uniqueColor)
+
     var settings by mutableStateOf(settings)
         private set
 
@@ -86,7 +95,7 @@ class MinimapState(val source: MapSource, settings: MinimapSettings) {
     }
 
     internal val terrain = TerrainCache(dispatcher = Dispatchers.Default)
-    internal val groups = MarkerGroups()
+    internal val characterDots = CharacterDots()
     internal val fogPainter = FogPainter()
 
     /** The player is always in the middle. */
@@ -108,9 +117,9 @@ internal fun Modifier.hudPadding(place: HudPlace): Modifier = padding(
     top = if (place.anchor.isTop) place.y.dp else 0.dp, bottom = if (place.anchor.isBottom) place.y.dp else 0.dp
 )
 
-internal inline fun MapSource.forEachVisibleIn(viewport: Viewport, crossinline visit: (WorldPosition) -> Unit) {
+internal inline fun MapSource.forEachVisibleIn(viewport: Viewport, crossinline visit: (place: WorldPosition, isUnique: Boolean) -> Unit) {
     val fog = fog
-    forEachCharacterIn(viewport) { if (fog == null || fog.isVisible(it)) visit(it) }
+    forEachCharacterIn(viewport) { place, isUnique -> if (fog == null || fog.isVisible(place)) visit(place, isUnique) }
 }
 
 /** Only the map itself: the ground, the characters and the player. Scrolling over it changes the zoom. */
@@ -141,12 +150,8 @@ fun MinimapView(map: MinimapState, colors: HudColors, modifier: Modifier = Modif
         Canvas(Modifier.fillMaxSize()) {
             if (size.minDimension <= 0f) return@Canvas
             val viewport = map.viewport(size)
-            when (map.characters) {
-                MapCharacters.NONE -> Unit
-                MapCharacters.GROUPS -> map.groups.draw(this, colors) { mark ->
-                    map.source.forEachVisibleIn(viewport) { mark(viewport.worldToScreen(it)) }
-                }
-                MapCharacters.EVERYONE -> map.source.forEachVisibleIn(viewport) { drawMapDot(viewport.worldToScreen(it), colors.character, colors.outline, 3f) }
+            map.characterDots.draw(this, map.characters, colors, map.uniqueColor) { mark ->
+                map.source.forEachVisibleIn(viewport) { place, isUnique -> mark(viewport.worldToScreen(place), isUnique) }
             }
             drawMapDot(viewport.worldToScreen(map.source.player.position), colors.player, colors.outline, 4f)
         }
@@ -157,6 +162,25 @@ fun MinimapView(map: MinimapState, colors: HudColors, modifier: Modifier = Modif
 internal fun DrawScope.drawMapDot(at: Offset, color: Color, outline: Color, radius: Float) {
     drawCircle(outline, (radius + 1).dp.toPx(), at)
     drawCircle(color, radius.dp.toPx(), at)
+}
+
+/** Draws characters as [MapCharacters] says. Unique ones are above the others. */
+internal class CharacterDots {
+    private val groups = MarkerGroups()
+    private val unique = ArrayList<Offset>()
+
+    /**
+     * @param uniqueColor from the settings, null for the color of the theme
+     * @param characters passes the places of all characters on the screen
+     */
+    fun draw(scope: DrawScope, kind: MapCharacters, colors: HudColors, uniqueColor: String?, characters: (mark: (Offset, isUnique: Boolean) -> Unit) -> Unit) = with(scope) {
+        if (kind == MapCharacters.NONE) return@with
+        unique.clear()
+        if (kind == MapCharacters.GROUPS) groups.draw(this, colors) { mark -> characters { at, isUnique -> if (isUnique) unique += at else mark(at) } }
+        else characters { at, isUnique -> if (isUnique) unique += at else drawMapDot(at, colors.character, colors.outline, 3f) }
+        val color = uniqueColor?.let(::hudColorOf) ?: colors.unique
+        for (at in unique) drawMapDot(at, color, colors.outline, 4f)
+    }
 }
 
 /** The screen is divided into cells, and characters of one cell become one dot in the middle between them. */

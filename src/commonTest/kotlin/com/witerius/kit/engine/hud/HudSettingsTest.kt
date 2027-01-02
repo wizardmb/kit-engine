@@ -23,6 +23,8 @@ class HudSettingsTest {
         assertNotNull(problemOf(minimap.copy(startZoom = 3)))
         assertNull(HudSettings(notices = NoticeSettings(seconds = 30)).problem())
         assertNotNull(HudSettings(notices = NoticeSettings(seconds = 0)).problem())
+        assertNull(HudSettings(uniqueColor = "#FF4fd8").problem())
+        assertNotNull(HudSettings(uniqueColor = "pink").problem())
     }
 
     @Test

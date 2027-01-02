@@ -19,7 +19,7 @@ class WorldMapTest {
         override val projection = Projection.ISOMETRIC
         override val player = object : Positionable { override val position = WorldPosition(130f, -60f) }
         override fun DrawScope.drawGround(viewport: Viewport) {}
-        override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit) {}
+        override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition, Boolean) -> Unit) {}
     }
 
     private val size = Size(1000f, 500f)

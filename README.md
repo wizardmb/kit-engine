@@ -373,7 +373,7 @@ class MyField(world: MyWorld, hud: HudSettings) : BaseGameField<MyWorld>(world) 
 }
 ```
 
-- The maps need a world that implements `MapSource`, and the map of the planet needs its extension `PlanetSource` with `side`. Both hide what is in the fog of war.
+- The maps need a world that implements `MapSource`, and the map of the planet needs its extension `PlanetSource` with `side`. Both hide what is in the fog of war. `forEachCharacterIn` says who is unique: such characters get a color of their own on both maps and stay visible inside a group. The color comes from `HudColors.unique`, and the author can choose another one in the editor, it is `uniqueColor` in `hud.json`.
 - The game puts items into `parts.inventory.items` and its tabs into `parts.inventory.sections`. `ItemSettings.inventoryItem(...)` and `inventorySections(codes)` make them from the editor of items.
 - `parts.journal` has `tasks`, `done` and `events`. The tasks are also the ones on the screen.
 - `parts.notices.show(HudNotice("Lumberjack", changes = listOf(HudChange("Trust", 10))))` shows a message for a few seconds. Several ones stand one under another.
@@ -958,7 +958,7 @@ class MyField(world: MyWorld, hud: HudSettings) : BaseGameField<MyWorld>(world) 
 }
 ```
 
-- Картам нужен мир с интерфейсом `MapSource`, а карте планеты его расширение `PlanetSource` со стороной планеты `side`. Обе скрывают то, что в тумане войны.
+- Картам нужен мир с интерфейсом `MapSource`, а карте планеты его расширение `PlanetSource` со стороной планеты `side`. Обе скрывают то, что в тумане войны. `forEachCharacterIn` сообщает, кто из персонажей уникальный: у таких на обеих картах свой цвет, и внутри группы они не теряются. Цвет берётся из `HudColors.unique`, а автор может выбрать другой в редакторе, в `hud.json` это `uniqueColor`.
 - Предметы игра кладёт в `parts.inventory.items`, вкладки в `parts.inventory.sections`. Из редактора предметов их делают `ItemSettings.inventoryItem(...)` и `inventorySections(codes)`.
 - В `parts.journal` есть `tasks`, `done` и `events`. Задания на экране берутся из тех же `tasks`.
 - `parts.notices.show(HudNotice("Лесоруб", changes = listOf(HudChange("Доверие", 10))))` показывает уведомление на несколько секунд. Несколько уведомлений встают друг под другом.

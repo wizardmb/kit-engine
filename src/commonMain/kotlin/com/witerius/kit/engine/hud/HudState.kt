@@ -32,10 +32,10 @@ class HudState(
     var window by mutableStateOf<HudWindow?>(null)
         private set
 
-    val minimap = MinimapState(source, settings.minimap)
+    val minimap = MinimapState(source, settings.minimap, settings.uniqueColor)
 
     /** Null if the world has no edges or the author has turned the map off. */
-    val map: WorldMapState? = (source as? PlanetSource)?.takeIf { settings.map.isVisible }?.let { WorldMapState(it, settings.map) }
+    val map: WorldMapState? = (source as? PlanetSource)?.takeIf { settings.map.isVisible }?.let { WorldMapState(it, settings.map, settings.uniqueColor) }
 
     val inventory = InventoryState(settings.inventory)
 
