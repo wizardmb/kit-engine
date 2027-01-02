@@ -2,7 +2,6 @@ package com.witerius.kit.engine.rendering
 
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.IntOffset
@@ -15,13 +14,9 @@ import androidx.compose.ui.unit.IntSize
 internal class SpritePage(val side: Int = SIDE) {
     val image = ImageBitmap(side, side)
     val bytes get() = bytesOf(side)
-    private val canvas = Canvas(image)
-    private val copyPaint = Paint().apply { blendMode = BlendMode.Src }
-    private val clearPaint = Paint().apply { blendMode = BlendMode.Clear }
 
     // Free blocks by order: the side of a block is MIN_BLOCK shl order.
     private val free = List(orderOf(side) + 1) { LinkedHashSet<IntOffset>() }
-    private var changed = false
 
     init {
         free.last() += IntOffset.Zero
@@ -68,26 +63,28 @@ internal class SpritePage(val side: Int = SIDE) {
         free[order] += origin
     }
 
-    /**
-     * Replaces the pixels of the block at [position] with a cell of [sheet].
-     * If the page is drawn in this frame, the GPU receives it whole, even before [commit]. So write everything at once.
-     */
-    fun write(sheet: ImageBitmap, source: IntOffset, cell: Int, position: IntOffset, block: Int) {
-        if (cell != block) {
-            val x = position.x.toFloat()
-            val y = position.y.toFloat()
-            canvas.drawRect(Rect(x, y, x + block, y + block), clearPaint)
+    /** Starts a series of [Writer.write] calls. They may run in the background if nothing draws these blocks yet. */
+    fun writer() = Writer(this)
+
+    class Writer(private val page: SpritePage) {
+        private val canvas = page.image.pixelCanvas()
+        private val copyPaint = Paint().apply { blendMode = BlendMode.Src }
+        private val clearPaint = Paint().apply { blendMode = BlendMode.Clear }
+
+        /** Replaces the pixels of the block at [position] with a cell of [sheet]. */
+        fun write(sheet: ImageBitmap, source: IntOffset, cell: Int, position: IntOffset, block: Int) {
+            if (cell != block) {
+                val x = position.x.toFloat()
+                val y = position.y.toFloat()
+                canvas.drawRect(Rect(x, y, x + block, y + block), clearPaint)
+            }
+            val size = IntSize(cell, cell)
+            canvas.drawImageRect(sheet, source, size, position, size, copyPaint)
         }
-        val size = IntSize(cell, cell)
-        canvas.drawImageRect(sheet, source, size, position, size, copyPaint)
-        changed = true
     }
 
-    /** Call after a series of [write] calls. */
-    fun commit() {
-        if (changed) image.notifyPixelsChanged()
-        changed = false
-    }
+    /** Sends the page to the GPU the next time it is drawn. Until then the GPU keeps the old pixels. */
+    fun commit() = image.notifyPixelsChanged()
 
     companion object {
         /** The smallest page. A multiple of it by a power of two works too. */

@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
  * The limit covers pixels in RAM. The GPU keeps its own copy of the visible part, and Skia allows 256 MB for all
  * textures by default. With a higher limit also raise the skiko.gpu.resourceCacheLimit system property before the
  * window opens, otherwise textures are uploaded again on every frame.
- * Up to four sheets being loaded are not counted.
+ * Up to four sheets being loaded, or eight with a [store], are not counted.
  *
  * A changed page is uploaded to the GPU whole, so uploads are rare and carry several clips at once.
  * From about 220 MB the pages are 4096 pixels wide instead of 2048, so up to about 1.1 GB fits into the 16 pages
@@ -68,6 +68,12 @@ class SpriteCache(
             field = value
             clear()
         }
+
+    /**
+     * Where drawn sheets are kept between launches, for example FileSheetStore on desktop. Reading one is several times
+     * faster than drawing, so sharp frames appear sooner. Only art with a name is kept, see [AtlasArt.named].
+     */
+    var store: SheetStore? = null
 
     /** Pixels currently held, in bytes. */
     val usedBytes: Long get() = pages.sumOf { it.bytes } + frameBytes
@@ -105,7 +111,7 @@ class SpriteCache(
         /** Where the cells go. */
         var cells = emptyList<Pair<SpritePage, IntOffset>>()
 
-        /** Pages that have not received their cells yet. */
+        /** Pages with cells of this sheet that were not uploaded yet. */
         val unsent = HashSet<SpritePage>()
     }
 
@@ -130,8 +136,13 @@ class SpriteCache(
     private val requested = LinkedHashSet<Level>()
     private val waiting = ArrayList<Loaded>()
 
-    // Sheets that have a place in the pages, but are not there yet.
+    // Sheets being copied into the pages in the background.
+    private val copying = ArrayList<Loaded>()
+    private val copied = Channel<Loaded>(Channel.UNLIMITED)
+
+    // Sheets that are in the pages, but not on the GPU yet.
     private val placed = ArrayList<Loaded>()
+    private var placedSince = 0L
     private var lastUpload = -1000L
     private val residents = LinkedHashSet<Level>()
     private val pages = ArrayList<SpritePage>()
@@ -175,6 +186,7 @@ class SpriteCache(
         visible.clear()
         requested.clear()
         waiting.clear()
+        copying.clear()
         placed.clear()
         lastUpload = -1000
         residents.clear()
@@ -344,21 +356,36 @@ class SpriteCache(
             } else {
                 loaded.cells = allocate(level.block, level.rows.count() * level.clip.frameCount) ?: continue
                 loaded.cells.mapTo(loaded.unsent) { it.first }
-                placed += loaded
+                copying += loaded
+                scope.launch {
+                    loaded.copyToPages()
+                    copied.trySend(loaded)
+                    redraw = Unit
+                }
             }
             inFlight--
             iterator.remove()
+        }
+        while (true) {
+            val loaded = copied.tryReceive().getOrNull() ?: break
+            if (loaded.generation != generation) continue
+            copying -= loaded
+            if (placed.isEmpty()) placedSince = frame
+            placed += loaded
         }
         if (waiting.isNotEmpty() || placed.isNotEmpty()) redraw = Unit
     }
 
     /**
      * Any change uploads the whole page, as a new texture. Many of them in a row cause hitches and may even hang
-     * the graphics driver, so a page receives several sheets at once, and pages are changed at intervals.
+     * the graphics driver, so an upload brings several sheets at once, and uploads have pauses between them.
      */
     private fun uploadPage() {
         val rest = pageBytes / UPLOAD_PER_FRAME
         if (frame - lastUpload < rest) return
+        // The next upload is not soon, so the first sheet of a new scene waits a little for the others.
+        val more = inFlight > 0 || copying.isNotEmpty() || requested.any { !it.loaded && !it.loading }
+        if (more && frame - placedSince < GATHER_FRAMES) return
         val ready = HashMap<SpritePage, Long>()
         for (loaded in placed) for (page in loaded.unsent) ready[page] = (ready[page] ?: 0L) + loaded.level.bytes
         val [page, bytes] = ready.maxByOrNull { it.value } ?: return
@@ -370,7 +397,6 @@ class SpriteCache(
         while (iterator.hasNext()) {
             val loaded = iterator.next()
             if (!loaded.unsent.remove(page)) continue
-            loaded.copyTo(page)
             if (loaded.unsent.isNotEmpty()) continue
             iterator.remove()
             val level = loaded.level
@@ -383,19 +409,20 @@ class SpriteCache(
         page.commit()
     }
 
-    private fun Loaded.copyTo(target: SpritePage) {
+    private fun Loaded.copyToPages() {
         val pixels = sheet.getOrThrow()
         val columns = level.clip.frameCount
+        val writers = HashMap<SpritePage, SpritePage.Writer>()
         cells.forEachIndexed { i, [page, position] ->
-            if (page !== target) return@forEachIndexed
             val source = IntOffset(i % columns, i / columns) * level.cellSize.toFloat()
-            page.write(pixels, source, level.cellSize, position, level.block)
+            writers.getOrPut(page) { page.writer() }.write(pixels, source, level.cellSize, position, level.block)
         }
     }
 
     private fun allocate(block: Int, count: Int): List<Pair<SpritePage, IntOffset>>? {
         val cells = ArrayList<Pair<SpritePage, IntOffset>>(count)
         val dirty = HashSet<SpritePage>()
+        for (loaded in copying) dirty += loaded.unsent
         for (loaded in placed) dirty += loaded.unsent
         // Every changed page is uploaded whole, so a clip should touch as few of them as possible:
         // the fullest page with room for all cells, then a new page, then what is left after evictions.
@@ -440,14 +467,16 @@ class SpriteCache(
                 else -> 2
             }
         }
+        // A finished load gives its place to another only in the next frame, and reading takes less than a frame.
+        val limit = if (store == null) MAX_LOADS else MAX_LOADS * 2
         for (level in queue) {
-            if (inFlight >= MAX_LOADS) break
+            if (inFlight >= limit) break
             level.loading = true
             inFlight++
             val startedIn = generation
             val squash = groundSquash
             scope.launch {
-                val sheet = runCatching { level.clip.loadSheet(level.cellSize, squash, level.rows) }
+                val sheet = runCatching { level.clip.loadSheet(level.cellSize, squash, level.rows, store) }
                 results.trySend(Loaded(level, startedIn, sheet))
                 redraw = Unit
             }
@@ -464,6 +493,7 @@ class SpriteCache(
 
         private const val MAX_LOADS = 4
         private const val GRACE_FRAMES = 3
+        private const val GATHER_FRAMES = 10
         private const val ROOMY_FRAMES = 60
         private const val NEVER_DROPPED = Long.MAX_VALUE
 

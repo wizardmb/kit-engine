@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.rendering.KitDrawScope
+import com.witerius.kit.engine.rendering.SheetStore
 import com.witerius.kit.engine.rendering.SpriteBatch
 import com.witerius.kit.engine.rendering.SpriteCache
 import com.witerius.kit.engine.rendering.asKitDrawScope
@@ -50,6 +51,9 @@ class AtlasClip(
 
     /** The art the sheet is drawn with, if it is not a file. */
     internal var source: CharacterArt? = null
+
+    /** Identifies the sheets in a [SheetStore]. Null means that they are not kept there. */
+    internal var name: String? = null
 
     /** One small idle frame of all views, if the art is not a file. See [SpriteCache.keepStills]. */
     internal var still: AtlasClip? = null
@@ -98,8 +102,24 @@ class AtlasClip(
 
     internal fun isMirrored(direction: DirectionWay) = views[direction.ordinal].mirrored
 
-    /** [part] must be one of [parts] or all rows. */
-    internal suspend fun loadSheet(size: Int, groundSquash: Float = 1f, part: IntRange = rows.indices): ImageBitmap {
+    /** [part] must be one of [parts] or all rows. Only drawn sheets go to the [store]: files are on disk already. */
+    internal suspend fun loadSheet(
+        size: Int, groundSquash: Float = 1f, part: IntRange = rows.indices, store: SheetStore? = null
+    ): ImageBitmap {
+        val name = name
+        if (store == null || name == null || drawSheet == null) return makeSheet(size, groundSquash, part)
+        val views = part.joinToString("+") { rows[it].name }
+        val key = "$name/$views/$frameCount/$size/$groundSquash"
+        store.read(key)?.let { saved ->
+            if (saved.width == size * frameCount && saved.height == size * part.count()) {
+                saved.freezeBitmap()
+                return saved
+            }
+        }
+        return makeSheet(size, groundSquash, part).also { store.write(key, it) }
+    }
+
+    private suspend fun makeSheet(size: Int, groundSquash: Float, part: IntRange): ImageBitmap {
         var sheet = drawSheet?.invoke(size, groundSquash, part) ?: load(size)
         var cell = sheet.width / frameCount
         checkSheet(sheet, if (cell == size) size else cellSize, part.count())
@@ -209,6 +229,15 @@ class AtlasArt(
     internal val idle = requireNotNull(clips[CharacterAnimation.IDLE]) { "The IDLE clip is required" }
 
     internal val still: AtlasClip? get() = idle.still
+
+    /**
+     * Allows [SpriteCache.store] to keep the sheets of this art. The [name] must be unique in the game:
+     * arts with the same name would show each other's pictures.
+     */
+    fun named(name: String): AtlasArt = apply {
+        for ([animation, clip] in clips) clip.name = "$name/${animation.name}"
+        still?.name = "$name/still"
+    }
 
     /** Phase from 0 to 1 after [seconds] of [animation], for BaseGameField.animationProgressOf. */
     fun progressAt(animation: CharacterAnimation, seconds: Float): Float {

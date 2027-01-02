@@ -376,6 +376,21 @@ class SpriteCacheTest {
         check()
     }
 
+    /** Otherwise the GPU would receive the whole page after every cell. */
+    @Test
+    fun pageChangesOnlyOnCommit() {
+        val page = SpritePage()
+        val sheet = ImageBitmap(64, 64)
+        Canvas(sheet).drawRect(0f, 0f, 64f, 64f, Paint().apply { color = Color.Red })
+        fun generation() = page.image.asSkiaBitmap().generationId
+        val before = generation()
+        repeat(3) { page.writer().write(sheet, IntOffset.Zero, 64, IntOffset(it * 64, 0), 64) }
+        assertEquals(before, generation())
+        page.commit()
+        assertTrue(generation() != before)
+        assertEquals(Color.Red, page.image.toPixelMap()[130, 10])
+    }
+
     /** Every upload is a whole page, so they must not follow one another on every frame. */
     @Test
     fun uploadsAreSpreadOverFrames() {

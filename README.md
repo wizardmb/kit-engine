@@ -188,6 +188,9 @@ within a limit, 256 MB by default. Change it before the field opens: `SpriteCach
   sometimes failed while sprites were loading, at 512 MB it did not.
 - New frames take a moment to prepare. Override `preparedArts` in your field to keep a small still picture of each
   listed character in memory, 320 KB each, and show it meanwhile. Otherwise a new character is invisible at first.
+- On desktop drawn frames can stay on disk between launches: `SpriteCache.shared.store = FileSheetStore(folder)`.
+  Then they are ready several times sooner. Give every art a unique name with `named("wasp")`, others are not saved.
+  The folder takes up to 512 MB. After any change of the code all frames are drawn again.
 - The limit covers RAM. The GPU keeps its own copy of what is drawn, up to about the same size.
 - With a limit above 256 MB also give the GPU more room before the window opens, or the frame rate will collapse:
   `System.setProperty("skiko.gpu.resourceCacheLimit", "1G")`. Set it to about twice the limit.
@@ -617,6 +620,10 @@ val beetle = BeetleArt().toAtlas(speed = 2f, scale = 2.2f)
   во время загрузки рисунков, при 512 МБ нет.
 - Новые кадры готовятся не сразу. Переопределите в своём поле `preparedArts`: маленький неподвижный рисунок каждого
   персонажа из списка останется в памяти, по 320 КБ, и будет виден в это время. Иначе новый персонаж сначала невидим.
+- На десктопе нарисованные кадры могут оставаться на диске между запусками:
+  `SpriteCache.shared.store = FileSheetStore(folder)`. Тогда они готовы в несколько раз быстрее. Дайте каждому рисунку
+  своё имя через `named("wasp")`, остальные не сохраняются. Папка занимает до 512 МБ.
+  После любого изменения кода все кадры рисуются заново.
 - Лимит считает оперативную память. Видеокарта держит свою копию нарисованного, примерно до того же объёма.
 - При лимите больше 256 МБ дайте место и видеокарте до открытия окна, иначе частота кадров рухнет:
   `System.setProperty("skiko.gpu.resourceCacheLimit", "1G")`. Ставьте примерно вдвое больше лимита.
