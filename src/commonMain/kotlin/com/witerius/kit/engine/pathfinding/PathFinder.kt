@@ -2,6 +2,7 @@ package com.witerius.kit.engine.pathfinding
 
 import com.witerius.kit.engine.math.WorldPosition
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.sign
 import kotlin.math.sqrt
@@ -33,24 +34,46 @@ class PathFinder(private val maxTiles: Int = 5_000) {
     /**
      * Points to walk through in straight lines, without [from]. The last one is [to], or the reachable tile
      * closest to it if there is no way or it is too far for one search. Empty if it is impossible to get any closer.
+     * If [to] itself is closed, the way leads to the first open tile in front of it.
      */
     fun find(from: WorldPosition, to: WorldPosition, ground: PathGround = PathGround.Open): List<WorldPosition> {
         require(from.x.isFinite() && from.y.isFinite() && to.x.isFinite() && to.y.isFinite())
         if (isStraightWayFree(from, to, ground)) return listOf(to)
 
-        val goalX = tile(to.x)
-        val goalY = tile(to.y)
+        val goal = openTowards(to, from, ground)
+        // The walker already stands in front of the closed place.
+        if (goal !== to && tile(goal.x) == tile(from.x) && tile(goal.y) == tile(from.y)) return emptyList()
+        val goalX = tile(goal.x)
+        val goalY = tile(goal.y)
         val end = search(tile(from.x), tile(from.y), goalX, goalY, ground)
         val points = ArrayList<WorldPosition>()
         var at = end
         // The start is the only tile without a parent. The walker is already there.
         while (parent[at] >= 0) {
             val isGoal = tileX[at] == goalX && tileY[at] == goalY
-            points.add(if (isGoal) to else WorldPosition(tileX[at] + .5f, tileY[at] + .5f))
+            points.add(if (isGoal) goal else WorldPosition(tileX[at] + .5f, tileY[at] + .5f))
             at = parent[at]
         }
         points.reverse()
         return straighten(from, points, ground)
+    }
+
+    /**
+     * [to], or the center of the first open tile on the line from it back to [from]. Without this, a search for a point
+     * in a large closed land would look through everything around it.
+     */
+    private fun openTowards(to: WorldPosition, from: WorldPosition, ground: PathGround): WorldPosition {
+        if (ground.costAt(tile(to.x), tile(to.y)) != PathGround.IMPASSABLE) return to
+        val dx = from.x - to.x
+        val dy = from.y - to.y
+        val steps = ceil(maxOf(abs(dx), abs(dy))).toInt()
+        for (step in 1..<steps) {
+            val x = tile(to.x + dx * step / steps)
+            val y = tile(to.y + dy * step / steps)
+            if (ground.costAt(x, y) != PathGround.IMPASSABLE) return WorldPosition(x + .5f, y + .5f)
+        }
+        // Its own tile does not count: the walker may stand at the very border.
+        return WorldPosition(tile(from.x) + .5f, tile(from.y) + .5f)
     }
 
     /** Returns the goal, or the examined tile closest to it. */

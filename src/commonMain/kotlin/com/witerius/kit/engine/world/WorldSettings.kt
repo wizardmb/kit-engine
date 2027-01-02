@@ -39,8 +39,13 @@ data class WorldBiome(
     val nature: Map<String, Int> = emptyMap(),
     val decor: Map<String, Int> = emptyMap(),
     val natureDensity: Int = 15,
-    val decorDensity: Int = 3
+    val decorDensity: Int = 3,
+    /** Who can enter, some of [ObstacleRules.WAYS]. A character passes if it can move in at least one of them. */
+    val passableFor: Set<MovementType> = ObstacleRules.WAYS
 ) {
+    /** Everybody can enter. */
+    val isOpen: Boolean get() = passableFor.containsAll(ObstacleRules.WAYS)
+
     fun parts(group: BiomeGroup): Map<String, Int> = when (group) {
         BiomeGroup.GROUND -> ground
         BiomeGroup.NATURE -> nature
