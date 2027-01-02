@@ -1,5 +1,7 @@
 package com.witerius.kit.engine.narrative
 
+import com.witerius.kit.engine.fog.FogSettings
+
 /** Texts of the editor. [code] is the language they are in. */
 class NarrativeStrings(
     val code: String = "en",
@@ -44,6 +46,7 @@ class NarrativeStrings(
     val alliesLiftFog: String = "Allied units lift the fog",
     val buildingsLiftFog: String = "Allied buildings lift the fog",
     val sight: String = "How far the hero and allies see, tiles",
+    val wrongSight: String = "Controls and fog: the distance of sight must be from ${FogSettings.SIGHTS.first} to ${FogSettings.SIGHTS.last} tiles.",
     val minimap: String = "Minimap",
     val minimapHint: String = "The game reads these settings when the field opens. If it is open, go to the menu and back. Drag the map in the picture to move it.",
     val worldMap: String = "Global map",
@@ -316,6 +319,7 @@ class NarrativeStrings(
             alliesLiftFog = "Союзные юниты открывают туман",
             buildingsLiftFog = "Союзные постройки открывают туман",
             sight = "Как далеко видят герой и союзники, в клетках",
+            wrongSight = "Управление и туман: дальность обзора должна быть от ${FogSettings.SIGHTS.first} до ${FogSettings.SIGHTS.last} клеток.",
             minimap = "Миникарта",
             minimapHint = "Игра читает эти настройки, когда открывается поле. Если оно уже открыто, выйдите в меню и вернитесь. Карту на картинке можно перетащить.",
             worldMap = "Глобальная карта",

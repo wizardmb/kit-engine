@@ -48,7 +48,8 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
     var play by remember { mutableStateOf(savedPlay) }
     var biomeId by remember { mutableStateOf(savedWorld?.biomes?.first()?.id.orEmpty()) }
     var deleting by remember { mutableStateOf<WorldBiome?>(null) }
-    val isValid = relations.parameters.all { it.isValid }
+    val isPlayValid = play?.problem() == null
+    val isValid = relations.parameters.all { it.isValid } && isPlayValid
     fun save(): Boolean = state.saveRelations(relations) && (world == savedWorld || world?.let(state::saveWorld) != false) &&
         (seed == state.seed || seed?.let(state::saveSeed) != false) &&
         (hud == savedHud || hud?.let(state::saveHud) != false) && (play == savedPlay || play?.let(state::savePlay) != false)
@@ -124,6 +125,8 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                         }
                     }
                 }
+                // On every page, because it is the reason why Save does not work.
+                if (!isPlayValid) Label(strings.wrongSight, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), EditorColors.danger)
                 state.errorText(strings)?.let { Label(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), EditorColors.danger) }
                 Row(
                     Modifier.fillMaxWidth().background(EditorColors.board).padding(horizontal = 20.dp, vertical = 12.dp),

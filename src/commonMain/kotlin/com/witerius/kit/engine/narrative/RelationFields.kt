@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 /** Null stands for an empty field. */
 @Composable
 internal fun NumberField(
-    label: String, value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modifier, focused: Boolean = false, placeholder: String = ""
+    label: String, value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modifier, focused: Boolean = false, placeholder: String = "", enabled: Boolean = true
 ) {
     var text by remember { mutableStateOf(value?.toString().orEmpty()) }
     val typed = text.toIntOrNull()
@@ -29,7 +29,7 @@ internal fun NumberField(
         val digits = input.filter { it in '0'..'9' }.take(4)
         text = if (input.trimStart().startsWith('-')) "-$digits" else digits
         onChange(text.toIntOrNull())
-    }, modifier, focused = focused, placeholder = placeholder)
+    }, modifier, focused = focused, enabled = enabled, placeholder = placeholder)
 }
 
 /** Limits for the relation of the character. Hidden when relations are off. */
