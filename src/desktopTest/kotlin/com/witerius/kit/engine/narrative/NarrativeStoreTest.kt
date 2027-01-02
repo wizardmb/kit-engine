@@ -1,6 +1,12 @@
 package com.witerius.kit.engine.narrative
 
 import androidx.compose.ui.geometry.Offset
+import com.witerius.kit.engine.items.ItemCategory
+import com.witerius.kit.engine.items.ItemDetails
+import com.witerius.kit.engine.items.ItemProperty
+import com.witerius.kit.engine.items.ItemSettings
+import com.witerius.kit.engine.items.ItemText
+import com.witerius.kit.engine.items.ItemUsers
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -33,6 +39,21 @@ class NarrativeStoreTest {
         val state = open()
         assertEquals(1, state.board.cards.size)
         assertEquals(state.board.startId, assertNotNull(store.load()).graph.tabs.single().start)
+    }
+
+    @Test
+    fun itemsSurviveReopening() {
+        open()
+        assertNull(store.loadItems())
+        val items = ItemSettings.Standard.with(ItemCategory("potion", mapOf("ru" to ItemText("Зелья")), "consumable")).with(ItemProperty("heal"))
+            .with("tea", ItemDetails("potion", true, mapOf("heal" to "5"), setOf("hot"), ItemUsers(setOf("npc_rhino")), ItemUsers(groups = setOf("device"))))
+        store.saveItems(items)
+        assertEquals(items, store.loadItems())
+
+        store.saveItems(items.with("tea", ItemDetails("nowhere")))
+        assertFailsWith<NarrativeFormatException> { store.loadItems() }
+        store.saveItems(items.with("the tea", ItemDetails()))
+        assertFailsWith<NarrativeFormatException> { store.loadItems() }
     }
 
     @Test

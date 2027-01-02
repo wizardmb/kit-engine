@@ -1,6 +1,7 @@
 package com.witerius.kit.engine.narrative
 
 import com.witerius.kit.engine.hud.HudSettings
+import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.world.WorldSettings
 import kotlin.random.Random
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -67,6 +68,7 @@ class NarrativeProject(
  * - `relations.json`: what characters may feel for the main character
  * - `world.json`: biomes and the map of the planet, only after the author has changed them
  * - `hud.json`: how the interface of the game looks, only after the author has changed it
+ * - `items.json`: kinds of items, their properties and who can use them, only after the author has changed something
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
 class NarrativeStore(private val files: NarrativeFiles) {
@@ -410,6 +412,17 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun saveHud(hud: HudSettings) = write(HUD, HudSettings.serializer(), hud)
 
+    /** Returns null if items were never set up. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadItems(): ItemSettings? {
+        val items = read(ITEMS, ItemSettings.serializer()) ?: return null
+        val ids = items.categories.map { it.id } + items.groups.map { it.id } + items.properties.map { it.id } + items.items.keys
+        val problem = items.problem() ?: ids.find { !isValidId(it) }?.let { "invalid id \"$it\"" }
+        if (problem != null) throw NarrativeFormatException("$ITEMS: $problem")
+        return items
+    }
+
+    fun saveItems(items: ItemSettings) = write(ITEMS, ItemSettings.serializer(), items)
+
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
     internal val pictures = PictureCopies(files)
@@ -515,6 +528,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val RELATIONS = "relations.json"
         private const val WORLD = "world.json"
         private const val HUD = "hud.json"
+        private const val ITEMS = "items.json"
         private const val CATALOG = "catalog.json"
         private const val LANGUAGES = "languages.json"
         /** From a card to the one created next to it. */
