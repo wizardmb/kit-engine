@@ -314,6 +314,8 @@ and drawing order. Subclass it, create it with `remember` and show it with `fiel
 - A left click sends the player to that point. To make it walk around something, override `groundFor` in your world:
   it returns the cost of every tile, and `PathGround.IMPASSABLE` closes one. Only paths follow it, the WASD keys do not.
   `PathWalker` leads any other character the same way.
+- `field.keyBindings = KeyBindings(up = Key.DirectionUp)` changes the movement keys and the key of the free camera, also during the game.
+  After a menu over the field closes, call `field.requestFocus()` so that it gets the keys again.
 
 The look of the ground is a setting of the camera. The world itself stays a square grid, so the logic does not change:
 
@@ -747,6 +749,8 @@ runner.tasks                            // what the player has to do
 - Левая кнопка мыши отправляет героя в эту точку. Чтобы он что-то обходил, переопределите в своём мире `groundFor`:
   функция возвращает цену каждой клетки, а `PathGround.IMPASSABLE` закрывает клетку. Это действует только на путь, но не на WASD.
   Любого другого персонажа так же ведёт `PathWalker`.
+- `field.keyBindings = KeyBindings(up = Key.DirectionUp)` меняет клавиши движения и свободной камеры, в том числе во время игры.
+  Когда меню поверх поля закрылось, вызовите `field.requestFocus()`, чтобы клавиши снова доставались полю.
 
 Вид земли настраивается в камере. Сам мир остаётся сеткой квадратов, поэтому логика не меняется:
 
