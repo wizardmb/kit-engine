@@ -204,6 +204,14 @@ internal class NarrativeEditorState(
         return gameEvents.filter { it.fits() }.sortedBy { it.characterId != first }
     }
 
+    /** Tabs with [query] in the name, by the alphabet. The files keep the order in which the tabs were added. */
+    fun tabsByName(query: String = ""): List<NarrativeBoard> {
+        // Otherwise the Russian letter would come after all the others.
+        fun String.key() = lowercase().replace('ё', 'е')
+        val text = query.trim().key()
+        return boards.filter { text in it.name.key() }.sortedBy { it.name.key() }
+    }
+
     private fun translatedCatalog() = catalogIn(language.code)
 
     fun addCard(position: Offset): CardNode? {
@@ -368,9 +376,9 @@ internal class NarrativeEditorState(
     /** The last tab stays. */
     fun deleteTab(removed: NarrativeBoard) {
         if (boards.size == 1) return
-        val index = boards.indexOf(removed)
+        val index = tabsByName().indexOf(removed)
         boards = boards - removed
-        if (board === removed) select(boards[index.coerceAtMost(boards.lastIndex)])
+        if (board === removed) select(tabsByName()[index.coerceAtMost(boards.lastIndex)])
         changed()
         write {
             store.saveTabs(boards.map { it.name })

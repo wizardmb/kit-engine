@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -38,7 +37,7 @@ import androidx.compose.ui.window.PopupProperties
 /** With more tabs than this they are in a list that drops down. */
 internal const val MAX_TABS_IN_ROW = 6
 
-/** All tabs in a row, or the button with the list of them and the open tab next to it. */
+/** All tabs in a row by the alphabet, or the button with the list of them and the open tab next to it. */
 @Composable
 internal fun TabBar(
     state: NarrativeEditorState, strings: NarrativeStrings,
@@ -51,7 +50,7 @@ internal fun TabBar(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (isList) TabMenu(state, strings)
-        for (board in if (isList) listOf(state.board) else state.boards) {
+        for (board in if (isList) listOf(state.board) else state.tabsByName()) {
             val isOpen = board === state.board
             Row(
                 Modifier.clip(RoundedCornerShape(8.dp))
@@ -81,20 +80,28 @@ private fun TabMenu(state: NarrativeEditorState, strings: NarrativeStrings) {
         if (isOpen) Popup(BelowOrAbove, onDismissRequest = { isOpen = false }, properties = PopupProperties(focusable = true)) {
             val shape = RoundedCornerShape(8.dp)
             Column(
-                Modifier.widthIn(min = 180.dp, max = 360.dp).width(IntrinsicSize.Max).heightIn(max = 480.dp)
-                    .clip(shape).background(EditorColors.card).border(1.dp, EditorColors.line, shape)
-                    .padding(4.dp).verticalScroll(rememberScrollState())
+                // The width does not depend on the names, or it would jump during the search.
+                Modifier.width(320.dp).heightIn(max = 480.dp)
+                    .clip(shape).background(EditorColors.card).border(1.dp, EditorColors.line, shape).padding(4.dp)
             ) {
-                for (board in state.boards) Label(
-                    board.name,
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
-                        .background(if (board === state.board) EditorColors.line else Color.Transparent)
-                        .clickable {
-                            isOpen = false
-                            state.select(board)
-                        }.padding(horizontal = 12.dp, vertical = 9.dp),
-                    bold = board === state.board, maxLines = 1
+                var query by remember { mutableStateOf("") }
+                val found = state.tabsByName(query)
+                InputField("", query, { query = it }, Modifier.padding(4.dp), focused = true, placeholder = strings.searchTabs)
+                if (found.isEmpty()) Label(
+                    strings.nothingFound, Modifier.padding(horizontal = 12.dp, vertical = 9.dp), EditorColors.muted
                 )
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    for (board in found) Label(
+                        board.name,
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                            .background(if (board === state.board) EditorColors.line else Color.Transparent)
+                            .clickable {
+                                isOpen = false
+                                state.select(board)
+                            }.padding(horizontal = 12.dp, vertical = 9.dp),
+                        bold = board === state.board, maxLines = 1
+                    )
+                }
             }
         }
     }

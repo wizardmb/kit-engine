@@ -204,6 +204,47 @@ class EditorLabelsTest {
         assertFalse("Tab 1" in labels(), "the list has closed")
     }
 
+    private fun openNamed(vararg names: String) {
+        val ids = names.indices.map { "card$it" }
+        store.saveAll(NarrativeProject(
+            NarrativeGraph(ids.mapIndexed { i, id -> NarrativeTab(names[i], id, listOf(NarrativePlacement(id, 0, 0))) }),
+            ids.associateWith { NarrativeCardData("Card") }, NarrativeCatalogData(), listOf(NarrativeLanguage("ru", "Русский"))
+        ))
+        show()
+    }
+
+    @Test
+    fun tabsInListAreSortedAndFound() {
+        val names = listOf("Яма", "ёлка", "Дом", "Жук", "арка", "Мост", "Едок")
+        openNamed(*names.toTypedArray())
+        assertFalse(strings.searchTabs in labels(), "the field is only in the open list")
+        click(strings.tabs)
+        val list = labels()
+        assertTrue(strings.searchTabs in list)
+        assertEquals(listOf("арка", "Дом", "Едок", "ёлка", "Жук", "Мост", "Яма"), names.sortedBy { list.getValue(it).positionInWindow.y })
+
+        type("ЕЛ", into = strings.tabs)
+        // The open tab is always next to the button.
+        assertEquals(listOf("ёлка"), (names - "Яма").filter { it in labels() })
+        type("нет такой", into = strings.tabs)
+        assertTrue(strings.nothingFound in labels())
+        type("мос", into = strings.tabs)
+        click("Мост")
+        assertTrue("Мост" in labels())
+        assertFalse("Дом" in labels(), "the list has closed")
+        click(strings.tabs)
+        assertTrue(names.all { it in labels() }, "the next search starts from scratch")
+    }
+
+    @Test
+    fun tabsInRowAreSorted() {
+        val names = listOf("Сюжет", "развитие", "Быт")
+        openNamed(*names.toTypedArray())
+        val row = labels()
+        assertEquals(listOf("Быт", "развитие", "Сюжет"), names.sortedBy { row.getValue(it).positionInWindow.x })
+        assertEquals(names, store.load()!!.graph.tabs.map { it.name }, "the files keep their order")
+    }
+
     @Test
     fun fewTabsAreInRow() {
         open(tabs = MAX_TABS_IN_ROW)
