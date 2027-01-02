@@ -219,6 +219,7 @@ catalog.json                        characters, items and locations
 languages.json                      languages of the game
 events.json                         buttons for event ids
 relations.json                      what characters may feel for the main character
+items.json                          categories, properties, groups of users and rules of items
 tabs/<tab name>/tab.json            places of the cards and links
 tabs/<tab name>/cards/<title>_<id>/
     card.json                       everything common to all languages
@@ -282,6 +283,32 @@ Events that the code sends about its characters can be picked too, so nobody has
 
 ```kotlin
 NarrativeEditor(folder, onBack, events = listOf(NarrativeGameEvent("event:player:meet:rhino", characterId = "rhino", name = "The player came up")))
+```
+
+The button **Items** opens the editor of items. An item has a category, a description, any properties, and rules who can use it:
+
+- Categories are a tree of any depth. Consumables, parts and quest items are there from the start, and they can be renamed or deleted.
+  Deleting a category deletes its variants, and its items move one level up.
+- Properties are added with the plus: first what it is, such as weight, then the value of the item. An item is single-use or reusable.
+- Rules take certain characters, objects and buildings, or groups of them. If nobody is allowed by name or group, everybody is.
+  A ban is stronger than a permission, and a rule about a certain character is stronger than a rule about a group.
+- A group is everybody and everything with all of its flags. The flags come from the code, from the interface
+  [Flagged](src/commonMain/kotlin/com/witerius/kit/engine/entities/Flagged.kt). Characters, items, buildings, devices and objects can all implement it.
+
+Pass everybody in the game to the editor, and it shows who is in a group and who can use an item:
+
+```kotlin
+class Bee : BaseCharacter(...), Flagged {
+    override val entityId = "npc-bee"
+    override val flags = setOf(Flags.NPC, Flags.CREATURE, "flying")
+}
+
+NarrativeEditor(folder, onBack, items = ItemTools(targets = listOf(ItemTarget("npc-bee", "Bee", setOf(Flags.NPC, Flags.CREATURE, "flying")))))
+
+val items = NarrativeStore(files).loadItems() ?: ItemSettings.Standard
+items.canUse("tea", bee)
+items.details("tea").number("weight")
+items.isIn("tea", "consumable")         // in this category or in any of its variants
 ```
 
 [NarrativeRunner](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) plays the cards in the game:
@@ -674,6 +701,7 @@ catalog.json                            персонажи, предметы и 
 languages.json                          языки локализации игры
 events.json                             кнопки для id событий
 relations.json                          отношение персонажей к главному герою
+items.json                              категории, свойства, группы и ограничения предметов
 tabs/<название вкладки>/tab.json        места карточек и связи
 tabs/<название вкладки>/cards/<название>_<id>/
     card.json                           всё общее для всех языков
@@ -737,6 +765,32 @@ NarrativeEditor(
 
 ```kotlin
 NarrativeEditor(folder, onBack, events = listOf(NarrativeGameEvent("event:player:meet:rhino", characterId = "rhino", name = "Герой подошёл")))
+```
+
+Кнопка **Предметы** открывает редактор предметов. У предмета есть категория, описание, любые свойства и ограничения, кто может его использовать:
+
+- Категории образуют дерево любой глубины. Расходники, детали и квестовые есть сразу, их можно переименовать или удалить.
+  Вместе с категорией удаляются её варианты, а предметы переходят на уровень выше.
+- Свойства добавляются плюсом: сначала само свойство, например вес, потом значение у предмета. Предмет одноразовый или многоразовый.
+- В ограничениях выбирают конкретных персонажей, объекты и строения или их группы. Если никто не разрешён ни сам, ни через группу, использовать могут все.
+  Запрет сильнее разрешения, а правило про конкретного персонажа важнее правила про группу.
+- Группа это все, у кого есть каждый из её флагов. Флаги приходят из кода, из интерфейса
+  [Flagged](src/commonMain/kotlin/com/witerius/kit/engine/entities/Flagged.kt). Его могут реализовать и персонажи, и предметы, и строения, и устройства, и объекты.
+
+Передайте редактору всех, кто есть в игре, и он покажет, кто попал в группу и кто может использовать предмет:
+
+```kotlin
+class Bee : BaseCharacter(...), Flagged {
+    override val entityId = "npc-bee"
+    override val flags = setOf(Flags.NPC, Flags.CREATURE, "flying")
+}
+
+NarrativeEditor(folder, onBack, items = ItemTools(targets = listOf(ItemTarget("npc-bee", "Пчела", setOf(Flags.NPC, Flags.CREATURE, "flying")))))
+
+val items = NarrativeStore(files).loadItems() ?: ItemSettings.Standard
+items.canUse("tea", bee)
+items.details("tea").number("weight")
+items.isIn("tea", "consumable")         // in this category or in any of its variants
 ```
 
 [NarrativeRunner](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) проходит карточки в игре:

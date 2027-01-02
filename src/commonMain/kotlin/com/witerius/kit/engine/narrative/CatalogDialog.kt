@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
+import com.witerius.kit.engine.items.ItemDetails
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -102,19 +103,23 @@ internal fun CatalogDialog(
 }
 
 /** The open form. It creates an entry if [entry] is null. */
-private class Editing(val entry: NarrativeEntryData?)
+internal class Editing(val entry: NarrativeEntryData?)
 
-/** Edits a copy of the entry in all languages. Creates a new one if [original] is null. */
+/** Edits a copy of the entry in all languages. Creates a new one if [original] is null, an item goes to [category] then. */
 @Composable
-private fun EntryForm(
+internal fun EntryForm(
     state: NarrativeEditorState, kind: NarrativeKind, original: NarrativeEntryData?, initialLanguage: String, strings: NarrativeStrings,
-    pickPicture: suspend () -> String?, onClose: () -> Unit
+    pickPicture: suspend () -> String?, category: String? = null, onClose: () -> Unit
 ) {
     val initial = remember {
         val type = if (kind == NarrativeKind.LOCATION) NarrativePictureType.SCREENSHOT else NarrativePictureType.SPRITE
         original ?: NarrativeEntryData("", pictureType = type)
     }
     var draft by remember { mutableStateOf(initial) }
+    val initialDetails = remember { if (original == null) ItemDetails(category) else state.items.details(original.id) }
+    var details by remember { mutableStateOf(initialDetails) }
+    /** Windows of the fields of an item open over the form. */
+    var picker by remember { mutableStateOf<ItemPicker?>(null) }
     var language by remember { mutableStateOf(initialLanguage) }
     val text = draft.texts[language] ?: NarrativeEntryText()
     // Texts of another language show what is to be translated.
@@ -130,7 +135,7 @@ private fun EntryForm(
     // Windows does not tell upper case from lower case in names of files, so ids do not differ only by it.
     val isTaken = isNew && state.catalog.entries(kind).any { it.id.equals(draft.id, ignoreCase = true) }
 
-    Modal(onDismiss = { if (draft == initial) onClose() }, refocus = isPickingArt) {
+    Modal(onDismiss = { if (draft == initial && details == initialDetails) onClose() }, refocus = isPickingArt to picker) {
         Window(width = 680.dp) {
             Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LanguageList(state.languages, language, { language = it.code }, Modifier.width(170.dp))
@@ -152,6 +157,7 @@ private fun EntryForm(
                             strings.description, text.description, { onText(text.copy(description = it)) }, lines = 3, placeholder = hint.description
                         )
                     }
+                    if (kind == NarrativeKind.ITEM) ItemFields(state, draft.id, details, language, strings, { picker = it }) { details = it }
                     if (kind == NarrativeKind.LOCATION) {
                         SegmentSwitch(
                             NarrativePictureType.entries, draft.pictureType, strings::pictureType, { EditorColors.of(kind) },
@@ -169,13 +175,14 @@ private fun EntryForm(
             state.errorText(strings)?.let { Label(it, color = EditorColors.danger) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextButton(
-                    strings.save, { if (state.saveEntry(kind, draft)) onClose() },
+                    strings.save, { if (if (kind == NarrativeKind.ITEM) state.saveItem(draft, details) else state.saveEntry(kind, draft)) onClose() },
                     primary = true, enabled = NarrativeStore.isValidId(draft.id) && !isTaken
                 )
                 TextButton(strings.cancel, onClose)
             }
         }
     }
+    picker?.let { ItemPickerDialog(state, it, draft.id, details, language, strings, onClose = { picker = null }) { details = it } }
     if (isPickingArt) ArtDialog(state, hint.picture, strings, onClose = { isPickingArt = false }) {
         isPickingArt = false
         onPicture(it.picture)

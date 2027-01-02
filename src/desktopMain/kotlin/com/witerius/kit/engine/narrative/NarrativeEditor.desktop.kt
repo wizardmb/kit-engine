@@ -22,15 +22,17 @@ import java.util.Locale
  * [events] are what the game tells about its characters, see [NarrativeGameEvent].
  * With [world] the author can also set up biomes and the map of the planet, see [WorldTools].
  * With [progress] the author can reset cards that the player has passed, see [NarrativeProgress].
+ * [items] tell what items begin with and who can use them, see [ItemTools].
  */
 @Composable
 fun NarrativeEditor(
     folder: File, onBack: () -> Unit, language: String? = null, pictures: File = folder, arts: List<NarrativeArt> = emptyList(),
-    events: List<NarrativeGameEvent> = emptyList(), world: WorldTools? = null, progress: NarrativeProgress? = null
+    events: List<NarrativeGameEvent> = emptyList(), world: WorldTools? = null, progress: NarrativeProgress? = null,
+    items: ItemTools = remember { ItemTools() }
 ) {
     val files = remember(folder, pictures) { NarrativeFolder(folder, pictures) }
     val code = language ?: Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()
-    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world, progress)
+    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world, progress, items)
 }
 
 private fun pickPictureFile(title: String, folder: File): String? {

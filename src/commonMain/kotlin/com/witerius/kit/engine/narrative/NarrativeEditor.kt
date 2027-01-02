@@ -68,6 +68,7 @@ private sealed interface Popup {
     data object LastLanguage : Popup
     data object Settings : Popup
     data object Planet : Popup
+    data object Items : Popup
 }
 
 /** Stays collapsed when the editor is opened again, until the program is closed. */
@@ -90,6 +91,7 @@ private val TOAST_TIME = 4.seconds
  * [events] are what the game tells about its characters. The author picks an id of an event from them.
  * With [world] the author can also set up biomes and the map of the planet.
  * With [progress] the author can reset cards that the player has passed.
+ * [items] tell what items begin with and who can use them, see [ItemTools].
  */
 @Composable
 fun NarrativeEditor(
@@ -100,7 +102,8 @@ fun NarrativeEditor(
     arts: List<NarrativeArt> = emptyList(),
     events: List<NarrativeGameEvent> = emptyList(),
     world: WorldTools? = null,
-    progress: NarrativeProgress? = null
+    progress: NarrativeProgress? = null,
+    items: ItemTools = remember { ItemTools() }
 ) {
     val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
@@ -132,6 +135,7 @@ fun NarrativeEditor(
                     current.state.gameEvents = events
                     current.state.worldTools = world
                     current.state.progress = progress
+                    current.state.itemTools = items
                 }
                 Editor(current.state, strings, pickPicture, onBack)
             }
@@ -255,6 +259,7 @@ private fun Editor(
             }
             Popup.LastLanguage -> MessageDialog(strings.lastLanguage, strings, close)
             Popup.Settings -> SettingsPanel(state, strings, onPlanet = { popup = Popup.Planet }, close)
+            Popup.Items -> ItemsPanel(state, strings, pickPicture, close)
             Popup.Planet -> state.worldTools?.let { PlanetEditor(state, it, strings, close) }
         }
     }
@@ -276,6 +281,7 @@ private fun BoxScope.TopBar(
             state, strings, onNew = { onPopup(Popup.TabName(null)) }, onRename = { onPopup(Popup.TabName(it)) },
             onDelete = { onPopup(Popup.DeleteTab(it)) }, Modifier.weight(1f)
         )
+        TextButton(strings.items, { onPopup(Popup.Items) })
         TextButton(strings.settings, { onPopup(Popup.Settings) })
         TextButton(strings.toStart, {
             state.board.lookAtStart()
