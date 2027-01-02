@@ -22,6 +22,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private sealed interface Loading {
@@ -87,6 +89,7 @@ private val TOAST_TIME = 4.seconds
  * [arts] are pictures that the game draws with code. They can be chosen instead of files.
  * [events] are what the game tells about its characters. The author picks an id of an event from them.
  * With [world] the author can also set up biomes and the map of the planet.
+ * With [progress] the author can reset cards that the player has passed.
  */
 @Composable
 fun NarrativeEditor(
@@ -96,7 +99,8 @@ fun NarrativeEditor(
     language: String = "en",
     arts: List<NarrativeArt> = emptyList(),
     events: List<NarrativeGameEvent> = emptyList(),
-    world: WorldTools? = null
+    world: WorldTools? = null,
+    progress: NarrativeProgress? = null
 ) {
     val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
@@ -127,6 +131,7 @@ fun NarrativeEditor(
                     current.state.arts = arts
                     current.state.gameEvents = events
                     current.state.worldTools = world
+                    current.state.progress = progress
                 }
                 Editor(current.state, strings, pickPicture, onBack)
             }
@@ -151,6 +156,25 @@ private fun Editor(
     fun paste(at: Offset?) {
         val pasted = state.paste(at) ?: return
         toast = Toast(strings.pasted(pasted.size, pasted.startsWithoutEvent))
+    }
+
+    val scope = rememberCoroutineScope()
+    var isResetting by remember { mutableStateOf(false) }
+    /** Works with the progress of the player, one action at a time. */
+    fun withProgress(action: suspend () -> Unit) {
+        if (isResetting) return
+        isResetting = true
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                toast = Toast("${strings.progressFailed}: ${e.message ?: e}")
+            } finally {
+                isResetting = false
+            }
+        }
     }
 
     Box(
@@ -188,7 +212,18 @@ private fun Editor(
             onAdd = { popup = Popup.AddLanguage },
             Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp)
         )
-        BottomPanel(state, strings)
+        BottomPanel(state, strings, onUndoReset = {
+            withProgress {
+                state.undoReset()
+                toast = Toast(strings.resetUndone)
+            }
+        })
+        (state.mode as? BoardMode.Resetting)?.let { mode ->
+            ResetPanel(
+                state, mode.reset, strings, onReset = { withProgress { state.reset(mode.reset) } }, onCancel = { state.mode = BoardMode.Browse },
+                Modifier.align(Alignment.TopStart).padding(top = 64.dp, start = 12.dp, bottom = 16.dp)
+            )
+        }
         toast?.let {
             val shape = RoundedCornerShape(10.dp)
             Label(
@@ -199,7 +234,9 @@ private fun Editor(
 
         when (val open = popup) {
             null -> Unit
-            is Popup.Menu -> CardMenu(state, open, strings, close, { paste(open.point) }) { popup = it }
+            is Popup.Menu -> CardMenu(state, open, strings, close, { paste(open.point) }, onReset = { node ->
+                withProgress { if (!state.planReset(node.id)) toast = Toast(strings.resetNothing) }
+            }) { popup = it }
             is Popup.Edit -> CardForm(state, open.node, strings, pickPicture, close)
             is Popup.DeleteCard -> ConfirmDialog(strings.deleteCard(open.node.shown.title.ifBlank { strings.untitled }), strings, close) {
                 state.deleteCard(open.node)
@@ -248,7 +285,7 @@ private fun BoxScope.TopBar(
 }
 
 @Composable
-private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: NarrativeStrings) {
+private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: NarrativeStrings, onUndoReset: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(Modifier.align(Alignment.BottomStart).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         state.errorText(strings)?.let {
@@ -269,7 +306,19 @@ private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: Narrative
             Label(strings.recreated(state.recreated), Modifier.widthIn(max = 560.dp))
             TextButton(strings.close, { state.recreated = 0 })
         }
-        Row(
+        state.lastReset?.let {
+            Row(
+                Modifier.background(EditorColors.panel, shape).border(1.dp, EditorColors.start, shape)
+                    .pointerInput(Unit) { }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Label(strings.resetDone(it.cards.size), Modifier.widthIn(max = 560.dp))
+                TextButton(strings.undo, onUndoReset)
+                TextButton(strings.close, { state.lastReset = null })
+            }
+        }
+        // The panel of the reset has its own buttons.
+        if (state.mode !is BoardMode.Resetting) Row(
             Modifier.background(EditorColors.panel, shape).border(1.dp, EditorColors.line, shape)
                 .pointerInput(Unit) { }.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -279,7 +328,7 @@ private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: Narrative
                 TextButton(strings.copyCards, { state.mode = BoardMode.Copying })
             } else TextButton(strings.cancel, { state.mode = BoardMode.Browse })
             val hint = when (state.mode) {
-                BoardMode.Browse -> strings.hintIdle
+                BoardMode.Browse, is BoardMode.Resetting -> strings.hintIdle
                 BoardMode.Placing -> strings.hintPlacing
                 BoardMode.Copying -> strings.hintCopying
                 is BoardMode.Linking -> strings.hintLinking
@@ -295,7 +344,7 @@ private fun BoxScope.BottomPanel(state: NarrativeEditorState, strings: Narrative
 @Composable
 private fun CardMenu(
     state: NarrativeEditorState, menu: Popup.Menu, strings: NarrativeStrings, onClose: () -> Unit, onPaste: () -> Unit,
-    onPopup: (Popup) -> Unit
+    onReset: (CardNode) -> Unit, onPopup: (Popup) -> Unit
 ) {
     val shape = RoundedCornerShape(10.dp)
     Box(
@@ -326,6 +375,10 @@ private fun CardMenu(
         if (state.copied != null) item(strings.paste, EditorColors.text) {
             onClose()
             onPaste()
+        }
+        if (node != null && state.progress != null) item(strings.resetCard, EditorColors.text) {
+            onClose()
+            onReset(node)
         }
         // A tab always has the card it starts with.
         if (node != null && node.id != state.board.startId) item(strings.delete, EditorColors.danger) { onPopup(Popup.DeleteCard(node)) }

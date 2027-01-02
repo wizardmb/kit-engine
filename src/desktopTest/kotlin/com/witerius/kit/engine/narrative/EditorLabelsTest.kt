@@ -46,6 +46,7 @@ class EditorLabelsTest {
     private val strings = NarrativeStrings.of("ru")
     private var gameEvents = emptyList<NarrativeGameEvent>()
     private var worldTools: WorldTools? = null
+    private var progress: NarrativeProgress? = null
     private var time = 0L
     private var scene: ImageComposeScene? = null
 
@@ -74,7 +75,9 @@ class EditorLabelsTest {
     }
 
     private fun show() {
-        scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) { NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools) }
+        scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) {
+            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress)
+        }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
     }
@@ -128,6 +131,57 @@ class EditorLabelsTest {
             .minBy { (it.positionInWindow - label).getDistance() }
         field.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
         frames()
+    }
+
+    private fun waitFor(label: String) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (label !in labels()) {
+            check(System.currentTimeMillis() < deadline) { "No label: $label" }
+            Thread.sleep(10)
+        }
+    }
+
+    /** The author sees what is reset before it happens, and can take it back. */
+    @Test
+    fun progressIsResetAndReturned() {
+        var saved = listOf<NarrativeRecord>(NarrativeEventCount("meet", 2), NarrativeStep("Tab", "card1"), NarrativeStep("Tab", "card2"), NarrativeStep("Tab", "other"))
+        val all = saved
+        progress = object : NarrativeProgress {
+            override suspend fun load() = saved
+            override suspend fun save(history: List<NarrativeRecord>) {
+                saved = history
+            }
+        }
+        val places = listOf("card1" to 0, "card2" to 360, "card3" to 720, "other" to -360).map { [id, x] -> NarrativePlacement(id, x, 0) }
+        val cards = mapOf(
+            "card1" to NarrativeCardData("First", eventId = "meet"), "card2" to NarrativeCardData("Second"), "card3" to NarrativeCardData("Third"),
+            "other" to NarrativeCardData("Other", separateStart = true, eventId = "talk")
+        )
+        store.saveAll(NarrativeProject(
+            NarrativeGraph(listOf(NarrativeTab("Tab", "card1", places, listOf(NarrativeLink("card1", "card2"), NarrativeLink("card2", "card3"))))),
+            cards, NarrativeCatalogData(), listOf(NarrativeLanguage("ru", "Русский"))
+        ))
+        show()
+        fun openReset() {
+            click(Offset(700f, 650f), PointerButton.Secondary)
+            click(strings.resetCard)
+        }
+        openReset()
+        waitFor(strings.resetCards(2))
+        assertTrue(strings.resetWaits in labels())
+        click(strings.cancel)
+        assertEquals(all, saved)
+
+        openReset()
+        waitFor(strings.reset)
+        click("Second")
+        assertTrue(strings.reset in labels(), "the card is only shown")
+        click(strings.reset)
+        waitFor(strings.resetDone(2))
+        assertEquals(listOf<NarrativeRecord>(NarrativeStep("Tab", "other")), saved)
+        click(strings.undo)
+        waitFor(strings.resetUndone)
+        assertEquals(all, saved)
     }
 
     /** The camera shows the start card in the middle. */
