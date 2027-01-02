@@ -37,6 +37,7 @@ import com.witerius.kit.engine.hud.HudAnchor
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.hud.HudSkin
 import com.witerius.kit.engine.hud.HudTheme
+import com.witerius.kit.engine.hud.JournalPage
 import com.witerius.kit.engine.hud.MapSource
 import com.witerius.kit.engine.math.Projection
 import com.witerius.kit.engine.math.Viewport
@@ -460,6 +461,35 @@ class EditorLabelsTest {
 
         File(folder, "hud.json").writeText("{\"minimap\": {\"size\": 5}}")
         assertFailsWith<NarrativeFormatException> { store.loadHud() }
+    }
+
+    @Test
+    fun inventoryAndJournalAreSetUp() {
+        val texts = HudPageStrings.of("ru")
+        hudTools = HudTools(HudSettings(), listOf(HudSkin(HudSkin.PLAIN, "Plain", HudTheme()), HudSkin("other", "Other", HudTheme())), EmptyMap)
+        open(tabs = 1)
+        click(strings.settings)
+        click(texts.inventory)
+        click("Other")
+        fun toTheEnd() = repeat(3) {
+            scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 50f), timeMillis = time)
+            frames()
+        }
+        toTheEnd()
+        described(texts.columns).config[SemanticsActions.SetProgress].action!!(2f)
+        frames()
+        click(texts.allItems)
+        click(texts.journal)
+        toTheEnd()
+        // The preview above has the same word, but the page is scrolled and the check box is the lower one.
+        clickAbove(strings.save, texts.done)
+        click(strings.save)
+        val hud = store.loadHud()!!
+        assertEquals("other", hud.inventory.skin)
+        assertEquals(5, hud.inventory.columns)
+        assertFalse(hud.inventory.hasAll)
+        assertEquals(listOf(JournalPage.TASKS, JournalPage.EVENTS), hud.journal.pages)
+        assertEquals(HudSettings().tasks, hud.tasks)
     }
 
     @Test

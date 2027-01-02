@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.items.ItemSettings
@@ -129,9 +130,11 @@ fun InventoryGrid(inventory: InventoryState, modifier: Modifier = Modifier, cell
     val items = inventory.visibleItems
     // Whole rows, so that the last one has no hole at the end.
     val count = maxOf(settings.rows, (items.size + settings.columns - 1) / settings.columns) * settings.columns
+    // Cells and gaps are whole pixels, and on a small preview that makes them noticeably larger together.
+    val height = with(LocalDensity.current) { (settings.cellSize.dp.roundToPx() * settings.rows + CELL_GAP.roundToPx() * (settings.rows - 1)).toDp() }
     LazyVerticalGrid(
         GridCells.Fixed(settings.columns),
-        modifier.width(settings.gridWidth).height((settings.cellSize * settings.rows).dp + CELL_GAP * (settings.rows - 1)),
+        modifier.width(settings.gridWidth).height(height),
         horizontalArrangement = Arrangement.spacedBy(CELL_GAP), verticalArrangement = Arrangement.spacedBy(CELL_GAP)
     ) {
         items(count, key = { items.getOrNull(it)?.id ?: it }) { cell(items.getOrNull(it)) }
