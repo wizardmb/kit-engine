@@ -17,5 +17,6 @@ class ItemTarget(override val entityId: String, val name: String, override val f
  *
  * @param standard items until the author changes them. Its categories can be brought back later
  * @param targets everybody and everything that items may be limited to
+ * @param hasMap the game shows items on its map, see [com.witerius.kit.engine.items.MapItems]. Then the author can put them there
  */
-class ItemTools(val standard: ItemSettings = ItemSettings.Standard, val targets: List<ItemTarget> = emptyList())
+class ItemTools(val standard: ItemSettings = ItemSettings.Standard, val targets: List<ItemTarget> = emptyList(), val hasMap: Boolean = false)

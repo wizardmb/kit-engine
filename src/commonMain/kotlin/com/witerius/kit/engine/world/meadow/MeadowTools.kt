@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import com.witerius.kit.engine.hud.paintPlanet
 import com.witerius.kit.engine.math.Viewport
+import com.witerius.kit.engine.narrative.NarrativeArt
 import com.witerius.kit.engine.narrative.WorldPart
 import com.witerius.kit.engine.narrative.WorldTools
 import com.witerius.kit.engine.rendering.SpriteBatch
@@ -39,23 +40,27 @@ fun meadowWorldTools(language: String = "en"): WorldTools {
                 MeadowGround.LUSH_GRASS -> if (isRussian) "Сочная трава" else "Lush grass"
             }
             WorldPart(ground.name, BiomeGroup.GROUND, name) { MeadowArt.picture(ground) }
-        } + MeadowThing.entries.map { thing ->
-            val name = when (thing) {
-                MeadowThing.FLOWERS -> if (isRussian) "Цветы" else "Flowers"
-                MeadowThing.TALL_GRASS -> if (isRussian) "Высокая трава" else "Tall grass"
-                MeadowThing.BUSH -> if (isRussian) "Куст" else "Bush"
-                MeadowThing.STONE -> if (isRussian) "Камень" else "Stone"
-                MeadowThing.STUMP -> if (isRussian) "Пень" else "Stump"
-                MeadowThing.LOG -> if (isRussian) "Бревно" else "Log"
-                MeadowThing.FENCE -> if (isRussian) "Забор" else "Fence"
-                MeadowThing.SIGNPOST -> if (isRussian) "Указатель" else "Signpost"
-                MeadowThing.YARN_BALL -> if (isRussian) "Клубок" else "Ball of yarn"
-            }
-            WorldPart(thing.name, thing.group, name) { MeadowArt.picture(thing) }
-        },
+        } + MeadowThing.entries.map { thing -> WorldPart(thing.name, thing.group, thing.nameIn(isRussian)) { MeadowArt.picture(thing) } },
         { world -> MeadowLand(world).let { land -> paintPlanet(land.side) { drawMeadow(land, it) } } },
         ::drawMeadowPreview
     )
+}
+
+private fun MeadowThing.nameIn(isRussian: Boolean) = when (this) {
+    MeadowThing.FLOWERS -> if (isRussian) "Цветы" else "Flowers"
+    MeadowThing.TALL_GRASS -> if (isRussian) "Высокая трава" else "Tall grass"
+    MeadowThing.BUSH -> if (isRussian) "Куст" else "Bush"
+    MeadowThing.STONE -> if (isRussian) "Камень" else "Stone"
+    MeadowThing.STUMP -> if (isRussian) "Пень" else "Stump"
+    MeadowThing.LOG -> if (isRussian) "Бревно" else "Log"
+    MeadowThing.FENCE -> if (isRussian) "Забор" else "Fence"
+    MeadowThing.SIGNPOST -> if (isRussian) "Указатель" else "Signpost"
+    MeadowThing.YARN_BALL -> if (isRussian) "Клубок" else "Ball of yarn"
+}
+
+/** The things of the meadow as pictures for items and locations of the narrative. Their ids are the names of [MeadowThing]. */
+fun meadowArts(language: String = "en"): List<NarrativeArt> = MeadowThing.entries.map { thing ->
+    NarrativeArt(thing.name, thing.nameIn(language.substringBefore('-') == "ru")) { with(MeadowArt) { drawLarge(thing) } }
 }
 
 /** A piece of a planet that has no other biomes. */

@@ -22,7 +22,7 @@ import kotlin.math.sin
  */
 
 /** No limbs at all: one segment that rolls. */
-internal class BallKitArt : SegmentedKitArt(
+internal class BallKitArt(override val fur: Color = VIOLET, override val earColors: List<Color> = listOf(BLUE, AMBER)) : SegmentedKitArt(
     BodySkeleton(BodySegment(BodyPoint(up = RADIUS))),
     Locomotion.Roll(RADIUS),
     shadowWidth = 80f
@@ -125,6 +125,10 @@ internal abstract class SegmentedKitArt(
 ) : BodyArt(skeleton, locomotion) {
 
     protected open val headRadius get() = 58f
+    protected open val fur: Color get() = VIOLET
+
+    /** One for each side of the head. */
+    protected open val earColors: List<Color> get() = listOf(BLUE, AMBER)
 
     override fun KitDrawScope.drawGround(pose: BodyPose) =
         shadow(pose.ground, shadowWidth * (1f - pose.altitude / 400f))
@@ -177,11 +181,11 @@ internal abstract class SegmentedKitArt(
         fun at(point: BodyPoint) = pose.offset(point).let { center + Offset(it.x / pose.stretch, it.y * pose.stretch) * radius }
         val ears = listOf(1f, -1f).map { BodyPoint(-.05f, .8f, .5f * it) }.sortedBy(pose::nearness)
         fun drawEars(near: Boolean) = ears.filter { (pose.nearness(it) > 0f) == near }.forEach {
-            val color = if (it.out > 0f) BLUE else AMBER
+            val color = if (it.out > 0f) earColors[0] else earColors[1]
             ear(at(BodyPoint(it.forward, .6f, it.out)), at(BodyPoint(it.forward, 1.45f, it.out * 1.6f)), radius * .36f, color)
         }
         drawEars(near = false)
-        ball(center, radius, VIOLET, pose.stretch)
+        ball(center, radius, fur, pose.stretch)
         drawEars(near = true)
         for (side in listOf(1f, -1f)) {
             val eye = BodyPoint(.86f, .06f, .48f * side)

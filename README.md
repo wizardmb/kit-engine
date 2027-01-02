@@ -23,9 +23,14 @@ Control KiT the robot cat on a meadow with sandy shores and water.
 - **Q** — switch between the cat and the free camera. Press again to return the camera to KiT.
 - **Left click** — walk to that point.
 - **Mouse wheel** — zoom from 0.5× to 2×. **Esc** — exit.
-- **The button in the top-right corner** — switch between KiT's bodies: the classic one and the humanoid one.
+- **Right click on a cat** — walk up and talk.
+- **The button in the bottom-right corner** — switch between KiT's bodies: the classic one and the humanoid one.
 - **Narrative editor** — opens the [editor](#narrative-editor). The demo keeps its cards in `sample/narrative`, which is not in Git. **Back** returns to the meadow.
   **Settings → World** changes its [biomes](#ready-biomes), and the meadow shows the changes right after **Back**.
+- At the first start the demo makes an example story in `sample/narrative`: Kolobok the round cat has lost his ball of yarn, and KiT has to bring it.
+  It is ordinary data of the editor, so open the tab, change the cards or delete them. A deleted story does not come back.
+  The progress is not saved: every start of the demo begins the story anew.
+- If `sample/narrative` already has cards, they stay as they are and there is no example. To see it, run the demo with an empty folder, relative to the root of the repository: `.\gradlew.bat :sample:run -Pnarrative=build/example`
 - The demo runs full screen. The top-left corner shows the control mode, keys and FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) draws the cat with curves and gradients.
@@ -220,6 +225,7 @@ languages.json                      languages of the game
 events.json                         buttons for event ids
 relations.json                      what characters may feel for the main character
 items.json                          categories, properties, groups of users and rules of items
+map-items.json                      items that lie on the map
 tabs/<tab name>/tab.json            places of the cards and links
 tabs/<tab name>/cards/<title>_<id>/
     card.json                       everything common to all languages
@@ -332,6 +338,24 @@ runner.tasks                            // what the player has to do
 - The saved steps are enough to restore everything. In BaseGameField, override `isPaused` to stop the world behind a dialogue and `onKey` for its keys.
 - `runner.relation("npc-unical_sharokid", "trust")` reads the attitude of a character, `runner.changeRelation(...)` changes it from the code. Changes are saved as records, in one order with the steps.
 
+[MapItems](src/commonMain/kotlin/com/witerius/kit/engine/items/MapItems.kt) are items that lie on the map until the player takes them.
+With `hasMap` the form of an item in the editor gets its places: coordinates, an amount and whether it is hidden, for example in a heap.
+
+```kotlin
+NarrativeEditor(folder, onBack, items = ItemTools(hasMap = true))
+
+val lying = MapItems(NarrativeStore(files).loadMapItems(), runner)
+lying.takeNear(player.position)                                         // call it every frame
+lying.near(player.position, 1.5f, isHidden = true).forEach(lying::take) // the player searches a heap
+lying.sceneryIn(viewport) { id -> sprites[id] }            // make them once with itemSprite(picture)
+```
+
+- Every item is taken once. The runner reports it as an ordinary `NarrativeItemChange`, so the game saves it along with the rest, and then sends `event:player:find:<item id>`.
+- A card that waits for this event opens at once if the player has found the item before and still has it.
+- A reset of such a card in the editor puts the item back on the map.
+
+`NarrativeStore.startWith { NarrativeExample(...) }` gives a new author a ready story. It writes only to a folder without a narrative, so call it at every start. See [StoryExample.kt](sample/src/desktopMain/kotlin/StoryExample.kt).
+
 ### Ready biomes
 
 The package [world.meadow](src/commonMain/kotlin/com/witerius/kit/engine/world/meadow) has the land where KiT walks: a meadow, a lake, a sandy shore and lush grass.
@@ -350,6 +374,7 @@ val land = MeadowLand(settings)
 - Biomes consist of water, sand, two kinds of grass, flowers, tall grass, bushes and stones. The last three are only in the editor until the author adds them.
 - At the first start `openWorld` makes a seed from the current time and saves it to `seed.json` next to the narrative. What grows where and how borders wind depends on it, so later the world is the same. A button in **Settings → World** makes a new one. Put `seed.json` into the built game along with the narrative: a game that cannot write the file and does not have it uses 0.
 - To use pictures of your own, pass your own `WorldTools` to the editor.
+- `meadowArts("en")` gives the things of the meadow as pictures for items and locations.
 
 ### Interface of the game
 
@@ -607,9 +632,14 @@ The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The d
 - **Левая кнопка мыши** — идти в эту точку.
 - **Q** — переключение между котом и свободной камерой. Повторное нажатие возвращает камеру к KiT.
 - **Колесо** — масштаб от 0,5× до 2×. **Esc** — выход.
-- **Кнопка в правом верхнем углу** — смена тела KiT: обычное или гуманоидное.
+- **Правая кнопка мыши по коту** — подойти и поговорить.
+- **Кнопка в правом нижнем углу** — смена тела KiT: обычное или гуманоидное.
 - **Narrative editor** — открывает [редактор нарратива](#редактор-нарратива). Карточки демо лежат в `sample/narrative` и не попадают в Git. Кнопка «Назад» возвращает на луг.
   В **Настройки → Мир** меняются [биомы](#готовые-биомы), и луг показывает изменения сразу после «Назад».
+- При первом запуске демо создаёт в `sample/narrative` пример истории: круглый кот Колобок потерял клубок, и KiT должен его принести.
+  Это обычные данные редактора: откройте вкладку, меняйте карточки или удаляйте их. Удалённая история не возвращается.
+  Прохождение не сохраняется: с каждым запуском демо история начинается заново.
+- Если в `sample/narrative` уже есть карточки, они остаются как были, а пример не создаётся. Чтобы его увидеть, запустите демо с пустой папкой, путь считается от корня репозитория: `.\gradlew.bat :sample:run -Pnarrative=build/example`
 - Демо открывается на весь экран. В левом верхнем углу видны режим управления, клавиши и FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) рисует кота кривыми и градиентами.
@@ -805,6 +835,7 @@ languages.json                          языки локализации игр
 events.json                             кнопки для id событий
 relations.json                          отношение персонажей к главному герою
 items.json                              категории, свойства, группы и ограничения предметов
+map-items.json                          предметы, которые лежат на карте
 tabs/<название вкладки>/tab.json        места карточек и связи
 tabs/<название вкладки>/cards/<название>_<id>/
     card.json                           всё общее для всех языков
@@ -917,6 +948,24 @@ runner.tasks                            // what the player has to do
 - Чтобы всё восстановить, достаточно сохранённых шагов. В BaseGameField `isPaused` останавливает мир на время диалога, а `onKey` получает клавиши для него.
 - `runner.relation("npc-unical_sharokid", "trust")` читает отношение персонажа, `runner.changeRelation(...)` меняет его из кода. Изменения сохраняются записями, в одном порядке с шагами.
 
+[MapItems](src/commonMain/kotlin/com/witerius/kit/engine/items/MapItems.kt) — предметы, которые лежат на карте, пока герой их не поднимет.
+С `hasMap` в форме предмета появляются его места: координаты, количество и отметка, что он спрятан, например в куче.
+
+```kotlin
+NarrativeEditor(folder, onBack, items = ItemTools(hasMap = true))
+
+val lying = MapItems(NarrativeStore(files).loadMapItems(), runner)
+lying.takeNear(player.position)                                         // call it every frame
+lying.near(player.position, 1.5f, isHidden = true).forEach(lying::take) // the player searches a heap
+lying.sceneryIn(viewport) { id -> sprites[id] }            // make them once with itemSprite(picture)
+```
+
+- Каждый предмет поднимают один раз. Движок сообщает об этом обычной записью `NarrativeItemChange`, поэтому игра сохраняет её вместе с остальными, а затем отправляет `event:player:find:<id предмета>`.
+- Карточка, которая ждёт этого события, открывается сразу, если герой нашёл предмет раньше и он ещё при нём.
+- Сброс такой карточки в редакторе возвращает предмет на карту.
+
+`NarrativeStore.startWith { NarrativeExample(...) }` даёт новому автору готовую историю. Он пишет только в папку без нарратива, поэтому вызывайте его при каждом запуске. Пример — [StoryExample.kt](sample/src/desktopMain/kotlin/StoryExample.kt).
+
 ### Готовые биомы
 
 В пакете [world.meadow](src/commonMain/kotlin/com/witerius/kit/engine/world/meadow) лежит земля, по которой ходит KiT: луг, озеро, песчаный берег и густая трава.
@@ -935,6 +984,7 @@ val land = MeadowLand(settings)
 - Биомы состоят из воды, песка, двух видов травы, цветов, высокой травы, кустов и камней. Последние три есть только в редакторе, пока автор их не добавит.
 - При первом запуске `openWorld` создаёт сид из текущего времени и сохраняет его в `seed.json` рядом с нарративом. От него зависят предметы и края биомов, поэтому потом мир остаётся тем же. Кнопка в **Настройки → Мир** создаёт новый. Кладите `seed.json` в собранную игру вместе с нарративом: если файла нет и записать его нельзя, сид равен 0.
 - Чтобы использовать свои рисунки, передайте редактору свой `WorldTools`.
+- `meadowArts("ru")` даёт предметы луга как картинки для предметов и локаций.
 
 ### Интерфейс игры
 

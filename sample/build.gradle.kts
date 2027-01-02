@@ -7,6 +7,7 @@ plugins {
 kotlin {
     jvm("desktop")
     sourceSets {
+        named("desktopTest") { dependencies { implementation(kotlin("test")) } }
         named("desktopMain") {
             dependencies {
                 implementation(project(":"))
@@ -24,6 +25,8 @@ compose.desktop {
 }
 
 // The narrative editor of the demo keeps its cards here, whatever the working directory is.
+// Another folder for one run: gradlew :sample:run -Pnarrative=build/example
+val narrative = providers.gradleProperty("narrative").orNull?.let { rootProject.file(it) } ?: layout.projectDirectory.dir("narrative").asFile
 tasks.withType<JavaExec>().configureEach {
-    systemProperty("kit.narrative", layout.projectDirectory.dir("narrative").asFile.path)
+    systemProperty("kit.narrative", narrative.path)
 }

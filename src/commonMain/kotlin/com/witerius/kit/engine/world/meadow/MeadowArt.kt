@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -61,6 +62,9 @@ internal object MeadowArt {
 
     /** A single thing for the editor. */
     fun picture(kind: MeadowThing): ImageBitmap = image(IntSize(CELL, CELL)) { translate(FOOT.x, FOOT.y) { drawThing(kind) } }
+
+    /** The thing alone, as large as fits into the whole area. */
+    fun DrawScope.drawLarge(kind: MeadowThing) = scale(size.width / CELL, Offset.Zero) { translate(FOOT.x, FOOT.y) { drawThing(kind) } }
 
     /** A few tiles of ground for the editor. */
     fun picture(ground: MeadowGround): ImageBitmap = image(IntSize(128, 128)) {

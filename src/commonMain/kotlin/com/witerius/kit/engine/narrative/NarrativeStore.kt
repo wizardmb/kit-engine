@@ -60,6 +60,9 @@ class NarrativeProject(
     internal val oldCards: List<String> = emptyList()
 )
 
+/** A narrative for the first start, see [NarrativeStore.startWith]. Null [items] leave the standard settings of items. */
+class NarrativeExample(val project: NarrativeProject, val items: ItemSettings? = null, val mapItems: List<MapItem> = emptyList())
+
 /**
  * Reads and writes the narrative as JSON:
  * - `graph.json`: names of the tabs in their order
@@ -94,6 +97,26 @@ class NarrativeStore(private val files: NarrativeFiles) {
      * throws [NarrativeFormatException], because the next save would lose its content for good.
      */
     fun load(): NarrativeProject? = Loader().load()
+
+    /**
+     * Saves the [example] if the folder has no narrative yet, so that a new user has something to open and to change. Call it at every
+     * start: what the author has changed or deleted afterwards stays as it is. Does nothing if the folder cannot be written.
+     *
+     * @return true if the example was saved
+     */
+    fun startWith(example: () -> NarrativeExample): Boolean {
+        if (listOf(GRAPH, CATALOG).any { files.read(it) != null } || files.list(TABS).isNotEmpty()) return false
+        val made = example()
+        return try {
+            if (made.items != null && files.read(ITEMS) == null) saveItems(made.items)
+            if (made.mapItems.isNotEmpty()) saveMapItems(made.mapItems)
+            // Goes last. Until the first of these files is there, the next start tries again.
+            saveAll(made.project)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private inner class Loader {
         private val cards = LinkedHashMap<String, NarrativeCardData>()
