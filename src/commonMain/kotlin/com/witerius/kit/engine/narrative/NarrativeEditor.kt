@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
+import com.witerius.kit.engine.controls.PlaySettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -90,6 +91,7 @@ private val TOAST_TIME = 4.seconds
  * [events] are what the game tells about its characters. The author picks an id of an event from them.
  * With [world] the author can also set up biomes and the map of the planet.
  * With [hud] the author can also set up the interface of the game, see [HudTools].
+ * With [play], the standard rules of playing, the author can also choose modes of control and set up the fog of war.
  * With [progress] the author can reset cards that the player has passed.
  */
 @Composable
@@ -102,7 +104,8 @@ fun NarrativeEditor(
     events: List<NarrativeGameEvent> = emptyList(),
     world: WorldTools? = null,
     progress: NarrativeProgress? = null,
-    hud: HudTools? = null
+    hud: HudTools? = null,
+    play: PlaySettings? = null
 ) {
     val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
@@ -134,6 +137,7 @@ fun NarrativeEditor(
                     current.state.gameEvents = events
                     current.state.worldTools = world
                     current.state.hudTools = hud
+                    current.state.standardPlay = play
                     current.state.progress = progress
                 }
                 Editor(current.state, strings, pickPicture, onBack)

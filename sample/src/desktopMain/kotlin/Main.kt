@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
+import com.witerius.kit.engine.fog.FogSettings
+import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.branding.KitStartup
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.narrative.HudTools
@@ -45,11 +47,21 @@ private fun loadHud(): HudSettings = try {
     null
 } ?: HudSettings()
 
+/** The demo shows the whole meadow until the author turns the fog on. */
+private val standardPlay = PlaySettings(fog = FogSettings(isEnabled = false))
+
+private fun loadPlay(): PlaySettings = try {
+    NarrativeStore(NarrativeFolder(narrativeFolder)).loadPlay()
+} catch (e: NarrativeFormatException) {
+    System.err.println("The demo has its standard controls: ${e.message}")
+    null
+} ?: standardPlay
+
 fun main() = application {
     var isEditing by remember { mutableStateOf(false) }
-    var field by remember { mutableStateOf(MeadowField(Meadow(loadWorld()), loadHud(), onNarrative = { isEditing = true })) }
+    var field by remember { mutableStateOf(MeadowField(Meadow(loadWorld(), loadPlay()), loadHud(), onNarrative = { isEditing = true })) }
     val worldTools = remember { meadowWorldTools(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
-    val hudTools = remember { HudTools(HudSettings(), demoSkins, Meadow(MeadowWorld.standard)) }
+    val hudTools = remember { HudTools(HudSettings(), demoSkins, Meadow(MeadowWorld.standard, standardPlay)) }
     val screen = remember {
         GraphicsEnvironment.getLocalGraphicsEnvironment()
             .defaultScreenDevice.defaultConfiguration.bounds
@@ -70,12 +82,13 @@ fun main() = application {
             if (isEditing) NarrativeEditor(
                 narrativeFolder,
                 onBack = {
-                    field = field.reopened(loadWorld(), loadHud())
+                    field = field.reopened(loadWorld(), loadHud(), loadPlay())
                     isEditing = false
                 },
                 arts = catArts,
                 world = worldTools,
-                hud = hudTools
+                hud = hudTools,
+                play = standardPlay
             )
             else field.Content(onBack = ::exitApplication)
         }

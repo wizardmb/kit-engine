@@ -28,8 +28,10 @@ import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.controls.CharacterAction
 import com.witerius.kit.engine.controls.ControlMode
+import com.witerius.kit.engine.controls.ControlModes
 import com.witerius.kit.engine.controls.KeyBindings
 import com.witerius.kit.engine.controls.blocksField
+import com.witerius.kit.engine.fog.FogOfWar
 import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.math.Projection
 import com.witerius.kit.engine.math.Viewport
@@ -58,6 +60,7 @@ class BaseGameFieldTest {
 
     private class World(projection: Projection) : GameWorld {
         override val player = Robot(WorldPosition(0f, 0f), 4f)
+        override var fog: FogOfWar? = null
         val others = mutableListOf<Robot>()
         override val camera = GameCamera(projection).apply { follow(player, instant = true) }
     }
@@ -188,6 +191,70 @@ class BaseGameFieldTest {
         for (type in listOf(KeyEventType.KeyDown, KeyEventType.KeyUp)) run.key(Key.Tab, type)
         assertEquals(ControlMode.STRATEGY, run.field.controls.mode)
         run.scene.close()
+    }
+
+    /** With only one mode the key does nothing and is left to the game. */
+    @Test
+    fun modesAreLimited() {
+        val run = Run(Field(cacheTerrain = true))
+        val controls = run.field.controls
+        fun press(key: Key) = listOf(KeyEventType.KeyDown, KeyEventType.KeyUp).map { run.key(key, it) }
+        run.frames(3)
+        controls.modes = ControlModes.CHARACTER
+        assertEquals(listOf(false, false), press(Key.Q))
+        controls.enableStrategy()
+        assertEquals(ControlMode.CHARACTER, controls.mode)
+
+        controls.modes = ControlModes.STRATEGY
+        assertEquals(ControlMode.STRATEGY, controls.mode)
+        press(Key.Q)
+        assertEquals(ControlMode.STRATEGY, controls.mode)
+        run.key(Key.D, KeyEventType.KeyDown)
+        run.frames(20)
+        assertEquals(0f, run.field.world.player.position.x)
+        assertTrue(run.field.world.camera.position.x > 1f)
+        run.key(Key.D, KeyEventType.KeyUp)
+        controls.modes = ControlModes.BOTH
+        press(Key.Q)
+        assertEquals(ControlMode.CHARACTER, controls.mode)
+        run.scene.close()
+    }
+
+    /** The field shows 5 x 5 tiles, and the player sees only one and a half around. */
+    @Test
+    fun fogHidesGroundAndCharacters() {
+        for (projection in listOf(Projection.TOP_DOWN, Projection.ISOMETRIC)) {
+            val field = Field(cacheTerrain = true, projection)
+            val fog = FogOfWar(50, 1.5f)
+            field.world.fog = fog
+            val near = Robot(WorldPosition(0f, -1f), 0f)
+            val far = Robot(WorldPosition(-1.5f, 1.5f), 0f)
+            field.world.others += listOf(near, far)
+            val pressed = mutableListOf<CharacterInt>()
+            for (character in listOf(near, far)) field.actions[character] = CharacterAction("act", 5f) { pressed += character }
+            val run = Run(field)
+            val image = run.frames(1)
+            fun darkness(at: Offset) = image.getColor(at.x.toInt(), at.y.toInt()).let { maxOf(it shr 16 and 255, it shr 8 and 255) }
+            assertTrue(darkness(Offset(51f, 52f)) > 230, "already the first picture is open around the player")
+            val corner = if (projection.isTopDown) Offset(97f, 97f) else Offset(50f, 97f)
+            assertTrue(darkness(corner) < 10, "${darkness(corner)}")
+            assertEquals(2, field.art.animations.size, "the player and the near one")
+
+            val viewport = field.world.camera.createViewport(Size(100f, 100f), 20f)
+            run.rightClick(viewport.worldToScreen(far.position))
+            run.frames(2)
+            assertEquals(emptyList(), pressed)
+            run.rightClick(viewport.worldToScreen(near.position))
+            run.frames(2)
+            assertEquals(listOf<CharacterInt>(near), pressed)
+
+            // The camera sees nothing by itself.
+            field.controls.enableStrategy()
+            field.world.camera.moveTo(Offset(20f, 20f))
+            run.frames(3)
+            assertEquals(false, fog.isExplored(WorldPosition(20f, 20f)))
+            run.scene.close()
+        }
     }
 
     /** The field is 100 px, a tile is 20 px and the camera starts at the player, so the click is two tiles to the right. */

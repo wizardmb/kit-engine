@@ -20,6 +20,13 @@ class ControlManager(
     var mode by mutableStateOf(ControlMode.CHARACTER)
         private set
 
+    /** Modes that the player may use. If the current one is no longer among them, the other one starts. */
+    var modes: ControlModes = ControlModes.BOTH
+        set(value) {
+            field = value
+            if (mode !in value) enable(value.first)
+        }
+
     private var wasMoving = false
 
     private val playerPath = PathWalker(world.player) { world.groundFor(world.player) }
@@ -90,21 +97,26 @@ class ControlManager(
         playerPath.stop()
     }
 
-    fun toggle() {
-        when (mode) {
-            ControlMode.CHARACTER -> enableStrategy()
-            ControlMode.STRATEGY -> enableCharacter()
-        }
+    /** Does nothing if [modes] has only one of them. */
+    fun toggle() = enable(if (mode == ControlMode.CHARACTER) ControlMode.STRATEGY else ControlMode.CHARACTER)
+
+    private fun enable(mode: ControlMode) = when (mode) {
+        ControlMode.CHARACTER -> enableCharacter()
+        ControlMode.STRATEGY -> enableStrategy()
     }
 
+    /** Does nothing if it is not one of [modes]. */
     fun enableCharacter() {
+        if (ControlMode.CHARACTER !in modes) return
         stopMovement()
 
         mode = ControlMode.CHARACTER
         world.camera.follow(world.player)
     }
 
+    /** Does nothing if it is not one of [modes]. */
     fun enableStrategy() {
+        if (ControlMode.STRATEGY !in modes) return
         stopMovement()
 
         mode = ControlMode.STRATEGY

@@ -22,6 +22,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import com.witerius.kit.engine.movement.MovementType
 import com.witerius.kit.engine.entities.Positionable
+import com.witerius.kit.engine.controls.ControlModes
+import com.witerius.kit.engine.controls.PlaySettings
+import com.witerius.kit.engine.fog.FogSettings
 import com.witerius.kit.engine.hud.HudAnchor
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.hud.HudSkin
@@ -57,6 +60,7 @@ class EditorLabelsTest {
     private var gameEvents = emptyList<NarrativeGameEvent>()
     private var worldTools: WorldTools? = null
     private var hudTools: HudTools? = null
+    private var standardPlay: PlaySettings? = null
     private var progress: NarrativeProgress? = null
     private var time = 0L
     private var scene: ImageComposeScene? = null
@@ -87,7 +91,7 @@ class EditorLabelsTest {
 
     private fun show() {
         scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) {
-            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress, hud = hudTools)
+            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress, hud = hudTools, play = standardPlay)
         }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
@@ -355,6 +359,31 @@ class EditorLabelsTest {
 
         File(folder, "hud.json").writeText("{\"minimap\": {\"size\": 5}}")
         assertFailsWith<NarrativeFormatException> { store.loadHud() }
+    }
+
+    @Test
+    fun modesAndFogAreSetUp() {
+        open(tabs = 1)
+        click(strings.settings)
+        assertFalse(strings.play in labels(), "the game does not let the author choose")
+        scene!!.close()
+
+        standardPlay = PlaySettings()
+        open(tabs = 1)
+        click(strings.settings)
+        click(strings.play)
+        assertTrue(strings.modesBothHint in labels())
+        click(strings.modesCharacter)
+        assertTrue(strings.modesCharacterHint in labels())
+        described(strings.sight).config[SemanticsActions.SetProgress].action!!(14f)
+        frames()
+        click(strings.fogOfWar)
+        assertEquals(null, store.loadPlay(), "nothing is written until Save")
+        click(strings.save)
+        assertEquals(PlaySettings(ControlModes.CHARACTER, FogSettings(isEnabled = false, sight = 20)), store.loadPlay())
+
+        File(folder, "play.json").writeText("{\"fog\": {\"sight\": 500}}")
+        assertFailsWith<NarrativeFormatException> { store.loadPlay() }
     }
 
     private val twoBiomes = WorldSettings(
