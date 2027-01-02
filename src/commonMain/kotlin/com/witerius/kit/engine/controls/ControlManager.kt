@@ -6,9 +6,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import com.witerius.kit.engine.input.InputManager
 import com.witerius.kit.engine.math.WorldPosition
+import com.witerius.kit.engine.pathfinding.PathGround
 import com.witerius.kit.engine.pathfinding.PathWalker
 import com.witerius.kit.engine.rendering.characters.CharacterInt
 import com.witerius.kit.engine.world.GameWorld
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.hypot
 
 /**
  * How to respond to input
@@ -31,7 +35,12 @@ class ControlManager(
 
     private val playerPath = PathWalker(world.player) { world.groundFor(world.player) }
 
-    private class Approach(val character: CharacterInt, val distance: Float, val onReach: () -> Unit)
+    private class Approach(
+        val distance: Float, val farthest: Float, val onReach: () -> Unit,
+        /** Where to walk, if it is not the place itself. */
+        val standAt: WorldPosition? = null,
+        val placeOf: () -> WorldPosition
+    )
 
     private var approach: Approach? = null
 
@@ -52,10 +61,40 @@ class ControlManager(
      * the player stops, turns to the character and [onReach] is called once.
      * Another walk, the movement keys and a pause cancel it, and so does a way that leads nowhere.
      */
-    fun approach(character: CharacterInt, distance: Float, onReach: () -> Unit) {
-        require(distance.isFinite() && distance > 0f)
-        playerPath.goTo(character.position)
-        approach = Approach(character, distance, onReach)
+    fun approach(character: CharacterInt, distance: Float, onReach: () -> Unit) = approach(distance, distance, onReach) { character.position }
+
+    /**
+     * The same for a [place] that stays where it is, for example for a heap. It may be closed for the player:
+     * if the way ends before [distance], it is enough to be within [farthest].
+     */
+    fun approach(place: WorldPosition, distance: Float, farthest: Float = distance, onReach: () -> Unit) =
+        approach(distance, farthest, onReach, standNear(place, farthest)) { place }
+
+    /**
+     * Null if the [place] itself is open. Otherwise an open tile within [distance] of it, rather in front of the player
+     * than behind the place. The straight line to the place may be closed all the way, for example by a train that lies in front of a heap.
+     */
+    private fun standNear(place: WorldPosition, distance: Float): WorldPosition? {
+        val ground = world.groundFor(world.player)
+        fun isOpen(x: Int, y: Int) = ground.costAt(x, y) != PathGround.IMPASSABLE
+        val middleX = floor(place.x).toInt()
+        val middleY = floor(place.y).toInt()
+        if (isOpen(middleX, middleY)) return null
+        val reach = ceil(distance).toInt()
+        val player = world.player.position
+        fun left(from: WorldPosition, to: WorldPosition) = hypot(from.x - to.x, from.y - to.y)
+        return (middleY - reach..middleY + reach).flatMap { y -> (middleX - reach..middleX + reach).map { x -> x to y } }
+            .filter { [x, y] -> isOpen(x, y) }.map { [x, y] -> WorldPosition(x + .5f, y + .5f) }
+            .filter { left(it, place) <= distance }
+            .minByOrNull { left(it, place) * 1.5f + left(it, player) }
+    }
+
+    private fun approach(
+        distance: Float, farthest: Float, onReach: () -> Unit, standAt: WorldPosition? = null, placeOf: () -> WorldPosition
+    ) {
+        require(distance.isFinite() && distance > 0f && farthest.isFinite() && farthest >= distance)
+        playerPath.goTo(standAt ?: placeOf())
+        approach = Approach(distance, farthest, onReach, standAt, placeOf)
     }
 
     fun update(deltaTime: Float) {
@@ -68,19 +107,21 @@ class ControlManager(
             onStop()
             wasMoving = false
         }
-        if (reachesCharacter()) return
+        val approach = approach
+        if (approach != null && reaches(approach, approach.distance)) return
         playerPath.update(deltaTime)
-        if (playerPath.target == null) approach = null
+        if (playerPath.target != null) return
+        // The way has ended.
+        if (approach == null || !reaches(approach, approach.farthest)) this.approach = null
     }
 
-    /** Returns true if the player has come to the character it was sent to. */
-    private fun reachesCharacter(): Boolean {
-        val approach = approach ?: return false
+    /** Returns true if the player has come within [distance] of the character or the place it was sent to. */
+    private fun reaches(approach: Approach, distance: Float): Boolean {
         val player = world.player
-        val target = approach.character.position
+        val target = approach.placeOf()
         val way = Offset(target.x - player.position.x, target.y - player.position.y)
-        if (way.getDistance() > approach.distance || player.isBusy) {
-            playerPath.moveTarget(target)
+        if (way.getDistance() > distance || player.isBusy) {
+            if (playerPath.target != null) playerPath.moveTarget(approach.standAt ?: target)
             return false
         }
         stopPath()

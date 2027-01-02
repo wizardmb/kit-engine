@@ -42,6 +42,20 @@ class PathFinderTest {
     }
 
     @Test
+    fun leavesCornerDiagonally() {
+        val ground = map(
+            "####",
+            "####",
+            "###."
+        )
+        // Nothing but the map is open, so there is no other way out.
+        val closed = PathGround { x, y -> if (x < 0 || y < 0) PathGround.IMPASSABLE else ground.costAt(x, y) }
+        val to = WorldPosition(3.5f, 6.5f)
+        assertEquals(to, finder.find(WorldPosition(2.5f, 1.5f), to).last())
+        assertEquals(emptyList(), finder.find(WorldPosition(1.5f, .5f), to), "closed on all sides")
+    }
+
+    @Test
     fun walksAroundWall() {
         val ground = map(
             "....#....",

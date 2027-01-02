@@ -67,7 +67,7 @@ class MapItems(val all: List<MapItem>, private val runner: NarrativeRunner, priv
     fun take(item: MapItem): Boolean = runner.take(item)
 
     /**
-     * Pictures of the items that are seen, for BaseGameField.sceneryIn. Put them among the other things with
+     * Pictures of the items that are seen, for BaseGameField.sceneryIn. The [Scenery.subject] of each is its [MapItem]. Put them among the other things with
      * [com.witerius.kit.engine.rendering.scenery.mergedByDepth].
      *
      * @param spriteOf the picture by the id of the item from the catalog, see [com.witerius.kit.engine.rendering.scenery.itemSprite].
@@ -79,7 +79,7 @@ class MapItems(val all: List<MapItem>, private val runner: NarrativeRunner, priv
             val sprite = spriteOf(item.item) ?: return@mapNotNull null
             val place = placeNear(item, middle)
             if (!viewport.isVisible(place, MARGIN)) return@mapNotNull null
-            val known = scenery[item.id]?.takeIf { it.sprite === sprite } ?: Scenery(sprite, place).also { scenery[item.id] = it }
+            val known = scenery[item.id]?.takeIf { it.sprite === sprite } ?: Scenery(sprite, place, subject = item).also { scenery[item.id] = it }
             known.also { it.position = place }
         }.sortedBy { viewport.projection.depthOf(it.position.x, it.position.y) }
     }

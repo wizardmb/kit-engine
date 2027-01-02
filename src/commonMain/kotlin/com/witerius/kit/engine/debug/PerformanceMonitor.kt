@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 
 class PerformanceMonitor {
 
+    /** Turn it off to hide PerformanceOverlay, for example for a screenshot. */
+    var isShown by mutableStateOf(true)
+
     var batchingEnabled by mutableStateOf(true)
     var spriteCalls by mutableIntStateOf(0)
 
