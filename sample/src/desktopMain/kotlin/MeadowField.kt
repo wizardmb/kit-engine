@@ -24,8 +24,6 @@ import com.witerius.kit.engine.debug.PerformanceOverlay
 import com.witerius.kit.engine.fog.FogOfWar
 import com.witerius.kit.engine.hud.Hud
 import com.witerius.kit.engine.hud.HudSettings
-import com.witerius.kit.engine.hud.HudSkin
-import com.witerius.kit.engine.hud.HudTheme
 import com.witerius.kit.engine.hud.HudState
 import com.witerius.kit.engine.hud.HudStrings
 import com.witerius.kit.engine.hud.HudWindow
@@ -40,9 +38,6 @@ import com.witerius.kit.engine.world.WorldSettings
 import com.witerius.kit.engine.world.meadow.MeadowLand
 import com.witerius.kit.engine.world.meadow.drawMeadow
 import java.util.Locale
-
-/** The demo has only the plain look of the engine. */
-internal val demoSkins = listOf(HudSkin(HudSkin.PLAIN, "KiT", HudTheme()))
 
 private object RobotCat : BaseCharacterType
 

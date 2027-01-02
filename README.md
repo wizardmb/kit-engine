@@ -413,6 +413,8 @@ object WoodenTheme : HudTheme() {
 
 `Window` gets its full size in `modifier`. For the inventory the size comes from the cells and `windowPadding`, so put exactly this padding inside. Buttons of your own need `Modifier.focusProperties { canFocus = false }`, otherwise the field stops getting keys after a click.
 
+[CatTheme.kt](sample/src/desktopMain/kotlin/CatTheme.kt) is a complete example: round frames with cat ears for the demo. Choose it in **Narrative editor → Settings**.
+
 #### Skins and the editor
 
 A skin is a theme with an id and a name. Pass all skins to the narrative editor, and its settings get pages for every part of the interface: the skin, the place, the sizes, the number of cells, the sections of the inventory and the pages of the journal.
@@ -979,6 +981,8 @@ object WoodenTheme : HudTheme() {
 | `Minimap`, `WorldMap`, `Inventory`, `Journal` | вся часть целиком. Для неё есть готовые `MinimapView`, `WorldMapView` и `InventoryGrid` |
 
 `Window` получает полный размер в `modifier`. Размер инвентаря складывается из ячеек и `windowPadding`, поэтому отступ внутри должен быть ровно таким. Своим кнопкам нужен `Modifier.focusProperties { canFocus = false }`, иначе после щелчка поле перестанет получать клавиши.
+
+[CatTheme.kt](sample/src/desktopMain/kotlin/CatTheme.kt) это готовый пример: круглые рамки с кошачьими ушками для демо. Выбрать их можно в **Редакторе нарратива → Настройки**.
 
 #### Скины и редактор
 
