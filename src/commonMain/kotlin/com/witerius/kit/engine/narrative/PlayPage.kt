@@ -3,6 +3,7 @@ package com.witerius.kit.engine.narrative
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,5 +46,9 @@ internal fun PlayPage(standard: PlaySettings, play: PlaySettings, strings: Narra
         Checkbox(strings.alliesLiftFog, fog.allies) { onChange(play.copy(fog = fog.copy(allies = it))) }
         Checkbox(strings.buildingsLiftFog, fog.buildings) { onChange(play.copy(fog = fog.copy(buildings = it))) }
     }
-    NumberSlider(strings.sight, fog.sight, FogSettings.SIGHTS, fog.isEnabled) { onChange(play.copy(fog = fog.copy(sight = it))) }
+    // An empty field is 0, which is out of the limits, so the settings cannot be saved. Such a field can be corrected even without the fog.
+    NumberField(
+        strings.sight, fog.sight.takeIf { it != 0 }, { onChange(play.copy(fog = fog.copy(sight = it ?: 0))) }, Modifier.width(260.dp),
+        enabled = fog.isEnabled || fog.sight !in FogSettings.SIGHTS
+    )
 }
