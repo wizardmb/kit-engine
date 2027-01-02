@@ -23,7 +23,7 @@ Control KiT the robot cat on a meadow with sandy shores and water.
 - **Q** — switch between the cat and the free camera. Press again to return the camera to KiT.
 - **Left click** — walk to that point.
 - **Mouse wheel** — zoom from 0.5× to 2×. **Esc** — exit.
-- **Right click on a cat** — walk up and talk.
+- **Right click on a cat** — walk up and talk. **On an item** — walk up and take it. Whatever you can click lights up under the pointer.
 - **The button in the bottom-right corner** — switch between KiT's bodies: the classic one and the humanoid one.
 - **Narrative editor** — opens the [editor](#narrative-editor). The demo keeps its cards in `sample/narrative`, which is not in Git. **Back** returns to the meadow.
   **Settings → World** changes its [biomes](#ready-biomes), and the meadow shows the changes right after **Back**.
@@ -464,7 +464,9 @@ and drawing order. Subclass it, create it with `remember` and show it with `fiel
 
 - Required: the world, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
 - Optional: `groundOffsetOf`, `drawUnderCharacters`, `simplifyBelow`, `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
-- A right click on a character leads the player to it and does the first of its `actionsFor`, for example a talk. By default there are none.
+- A right click on a character or a thing from `sceneryIn` leads the player to it and does the first of its `actionsFor`, for example a talk. By default there are none.
+- Whatever has actions gets an outline under the pointer. `highlightColor` changes its color, and `highlightedAt` may choose something else, for example the owner of an open menu.
+- `Scenery.subject` tells `actionsFor` what the picture shows. `MapItems` puts the `MapItem` there.
 - Give panels of `Hud` the modifier `blocksField()`, otherwise clicks on them go to the field.
 - A left click sends the player to that point. To make it walk around something, override `groundFor` in your world:
   it returns the cost of every tile, and `PathGround.IMPASSABLE` closes one. Only paths follow it, the WASD keys do not.
@@ -632,7 +634,7 @@ The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The d
 - **Левая кнопка мыши** — идти в эту точку.
 - **Q** — переключение между котом и свободной камерой. Повторное нажатие возвращает камеру к KiT.
 - **Колесо** — масштаб от 0,5× до 2×. **Esc** — выход.
-- **Правая кнопка мыши по коту** — подойти и поговорить.
+- **Правая кнопка мыши по коту** — подойти и поговорить. **По предмету** — подойти и поднять. Всё, по чему можно щёлкнуть, подсвечивается под курсором.
 - **Кнопка в правом нижнем углу** — смена тела KiT: обычное или гуманоидное.
 - **Narrative editor** — открывает [редактор нарратива](#редактор-нарратива). Карточки демо лежат в `sample/narrative` и не попадают в Git. Кнопка «Назад» возвращает на луг.
   В **Настройки → Мир** меняются [биомы](#готовые-биомы), и луг показывает изменения сразу после «Назад».
@@ -1074,7 +1076,9 @@ val hud = NarrativeStore(files).loadHud() ?: HudSettings()
 
 - Обязательно: мир, `cellSize`, `drawGround`, `charactersIn`, `artOf`, `update`.
 - По желанию: `groundOffsetOf`, `drawUnderCharacters`, `simplifyBelow`, `cacheTerrain`, `animationOf`, `animationProgressOf`, `spriteCache`, `onPrimaryClick`, `actionsFor`, `onSecondaryClick`, `Hud`.
-- Правая кнопка мыши по персонажу подводит к нему героя и выполняет первое из его действий `actionsFor`, например разговор. По умолчанию действий нет.
+- Правая кнопка мыши по персонажу или предмету из `sceneryIn` подводит к нему героя и выполняет первое из его действий `actionsFor`, например разговор. По умолчанию действий нет.
+- Всё, у чего есть действия, под курсором обводится. Цвет задаёт `highlightColor`, а `highlightedAt` может выбрать другое, например того, чьё меню открыто.
+- `Scenery.subject` говорит методу `actionsFor`, что на рисунке. `MapItems` кладёт туда `MapItem`.
 - Панелям в `Hud` добавьте модификатор `blocksField()`, иначе щелчки по ним попадут на поле.
 - Левая кнопка мыши отправляет героя в эту точку. Чтобы он что-то обходил, переопределите в своём мире `groundFor`:
   функция возвращает цену каждой клетки, а `PathGround.IMPASSABLE` закрывает клетку. Это действует только на путь, но не на WASD.

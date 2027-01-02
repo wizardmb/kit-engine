@@ -10,14 +10,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -42,8 +46,11 @@ import com.witerius.kit.engine.rendering.characters.CharacterArt
 import com.witerius.kit.engine.rendering.characters.CharacterInt
 import com.witerius.kit.engine.rendering.characters.drawCharacter
 import com.witerius.kit.engine.rendering.scenery.Scenery
+import com.witerius.kit.engine.rendering.drawOutline
+import com.witerius.kit.engine.rendering.scenery.boundsIn
 import com.witerius.kit.engine.rendering.scenery.boundsOnScreen
 import com.witerius.kit.engine.rendering.scenery.draw
+import com.witerius.kit.engine.rendering.scenery.isAt
 import com.witerius.kit.engine.rendering.terrain.TerrainCache
 import com.witerius.kit.engine.rendering.terrain.drawProjected
 import com.witerius.kit.engine.rendering.terrain.terrainResolution
@@ -80,6 +87,11 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     /** What the player sees now, in draw order. */
     private var drawnCharacters = emptyList<CharacterInt>()
+    private var drawnScenery = emptyList<Scenery>()
+    private var drawnViewport: Viewport? = null
+
+    /** On the screen in pixels, null while it is not over the field. */
+    private var pointer by mutableStateOf<Offset?>(null)
 
     /** Tile size at zoom = 1. */
     protected abstract val cellSize: Dp
@@ -181,22 +193,66 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     protected open fun actionsFor(character: CharacterInt): List<CharacterAction> = emptyList()
 
     /**
-     * Right click on the field, not called while [isPaused]. By default the player comes up to the character there
-     * and does the first of [actionsFor]. Characters without actions are skipped.
+     * What the player can do with a [thing] from [sceneryIn], the main action first. By default nothing.
+     * See [Scenery.subject] to find out what it is.
+     */
+    protected open fun actionsFor(thing: Scenery): List<CharacterAction> = emptyList()
+
+    protected fun actionsFor(target: FieldTarget): List<CharacterAction> = when (target) {
+        is FieldTarget.Character -> actionsFor(target.character)
+        is FieldTarget.Thing -> actionsFor(target.scenery)
+    }
+
+    /**
+     * Right click on the field, not called while [isPaused]. By default the player comes up to the character or the thing
+     * there and does the first of [actionsFor].
      */
     protected open fun onSecondaryClick(target: WorldPosition) {
-        for (character in charactersAt(target)) {
-            val action = actionsFor(character).firstOrNull() ?: continue
-            return controls.approach(character, action.distance, action.perform)
+        targetAt(target)?.let { approach(it, actionsFor(it).first()) }
+    }
+
+    /** Sends the player to [target] to do [action] there. */
+    protected fun approach(target: FieldTarget, action: CharacterAction) = when (target) {
+        is FieldTarget.Character -> controls.approach(target.character, action.distance, action.perform)
+        is FieldTarget.Thing -> controls.approach(target.position, action.distance, action.farthest, action.perform)
+    }
+
+    /**
+     * What has an outline now, not asked while [isPaused]. By default this is what a right click would choose.
+     * A menu over the field may keep its owner outlined.
+     *
+     * @param pointer null if it is not over the field
+     */
+    protected open fun highlightedAt(pointer: WorldPosition?): FieldTarget? = pointer?.let(::targetAt)
+
+    protected open val highlightColor: Color get() = Color(0xFFFFD96A)
+
+    /**
+     * A character or a thing drawn at [point] that the player can do something with, see [actionsFor]. Of several characters
+     * it is the one whose middle is the closest, because their pictures overlap. A thing wins only where it covers the character.
+     */
+    protected fun targetAt(point: WorldPosition): FieldTarget? {
+        val viewport = drawnViewport ?: return null
+        val character = charactersAt(point).filter { actionsFor(it).isNotEmpty() }.minByOrNull { distanceToMiddle(it, point) }
+        if (character != null && isAboveScenery(character)) return FieldTarget.Character(character)
+        val depth = character?.let { viewport.projection.depthOf(it.position.x, it.position.y) } ?: Float.NEGATIVE_INFINITY
+        val screen = viewport.worldToScreen(point)
+        val thing = drawnScenery.lastOrNull {
+            viewport.projection.depthOf(it.position.x, it.position.y) > depth && it.boundsIn(viewport).inflate(POINT_REACH).contains(screen) &&
+                world.fog?.isNoticed(it.position) != false && actionsFor(it).isNotEmpty() && it.isAt(screen, viewport, POINT_REACH)
         }
+        return thing?.let(FieldTarget::Thing) ?: character?.let(FieldTarget::Character)
     }
 
     /** Characters drawn at [point], without the player, the topmost first. */
-    protected fun charactersAt(point: WorldPosition): List<CharacterInt> = drawnCharacters.filter {
-        val middle = world.camera.projection.toScreen(Offset(it.position.x - point.x, it.position.y - point.y)) -
-            Offset(0f, groundOffsetOf(it) * it.scale)
-        it !== world.player && middle.getDistance() <= it.scale * CLICK_RADIUS
-    }.asReversed()
+    protected fun charactersAt(point: WorldPosition): List<CharacterInt> =
+        drawnCharacters.filter { it !== world.player && distanceToMiddle(it, point) <= it.scale * CLICK_RADIUS }.asReversed()
+
+    /** From the middle of the picture, in tiles on the screen. */
+    private fun distanceToMiddle(character: CharacterInt, point: WorldPosition): Float {
+        val way = Offset(character.position.x - point.x, character.position.y - point.y)
+        return (world.camera.projection.toScreen(way) - Offset(0f, groundOffsetOf(character) * character.scale)).getDistance()
+    }
 
     /** UI on top of the field. A click between its buttons goes to the field, so give panels [blocksField]. */
     @Composable
@@ -225,7 +281,8 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                         handleGamePointerInput(
                             world, cellSize.toPx(),
                             onPrimaryClick = { if (!isPaused) onPrimaryClick(it) },
-                            onSecondaryClick = { if (!isPaused) onSecondaryClick(it) }
+                            onSecondaryClick = { if (!isPaused) onSecondaryClick(it) },
+                            onPoint = { pointer = it }
                         )
                     }
                     .focusable()
@@ -276,7 +333,14 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             val characters = charactersIn(viewport).let { all ->
                 if (fog == null) all else all.filter { it === world.player || fog.isVisible(it.position) }
             }
+            val scenery = sceneryIn(viewport)
             drawnCharacters = characters
+            drawnScenery = scenery
+            drawnViewport = viewport
+            val highlighted = if (isPaused) null else highlightedAt(pointer?.let(viewport::screenToWorld))
+            val highlightedCharacter = (highlighted as? FieldTarget.Character)?.character
+            val highlightedThing = (highlighted as? FieldTarget.Thing)?.scenery
+            val outlineWidth = OUTLINE_WIDTH.toPx()
             drawUnderCharacters(viewport, characters)
             val cache = spriteCache
             cache.groundSquash = viewport.projection.squash
@@ -284,15 +348,24 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             cache.beginFrame()
             spriteBatch.begin(monitor.batchingEnabled)
             val simplifyBelowPx = simplifyBelow.toPx()
-            val scenery = sceneryIn(viewport)
             var nextScenery = 0
             fun depthOfScenery(index: Int) = if (index == scenery.size) Float.POSITIVE_INFINITY else
                 scenery[index].position.let { viewport.projection.depthOf(it.x, it.y) }
             var nextDepth = depthOfScenery(0)
             fun drawScenery(item: Scenery) {
                 // The top of a tree would stick out of the fog where the tree itself is still covered.
-                if (fog?.isNoticed(item.position) == false) item.opacity = 0f
-                else spriteBatch.draw(this, item, viewport, fadeOf(item, viewport))
+                if (fog?.isNoticed(item.position) == false) {
+                    item.opacity = 0f
+                    return
+                }
+                if (item === highlightedThing) {
+                    spriteBatch.flush(this)
+                    drawOutline(item.boundsIn(viewport), highlightColor, outlineWidth) {
+                        spriteBatch.draw(this, item, viewport)
+                        spriteBatch.flush(this)
+                    }
+                }
+                spriteBatch.draw(this, item, viewport, fadeOf(item, viewport))
             }
             characters.forEach { character ->
                 if (nextScenery < scenery.size) {
@@ -304,7 +377,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     }
                 }
                 val simplified = character.scale * viewport.cellSize < simplifyBelowPx && character !== world.player
-                drawCharacter(
+                fun DrawScope.drawPicture() = drawCharacter(
                     character = character,
                     art = artOf(character),
                     frameIndex = 0,
@@ -317,6 +390,17 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                     weight = if (simplified) 1f else animationWeightOf(character),
                     groundOffset = groundOffsetOf(character)
                 )
+                if (character === highlightedCharacter) {
+                    spriteBatch.flush(this)
+                    val side = character.scale * viewport.cellSize
+                    val middle = viewport.worldToScreen(character.position) - Offset(0f, groundOffsetOf(character) * side)
+                    // Long limbs may stick out of the square.
+                    drawOutline(Rect(middle, side), highlightColor, outlineWidth) {
+                        drawPicture()
+                        spriteBatch.flush(this)
+                    }
+                }
+                drawPicture()
             }
             while (nextScenery < scenery.size) drawScenery(scenery[nextScenery++])
             spriteBatch.flush(this)
@@ -352,5 +436,9 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
         /** Of the character scale. The corners of its square are usually empty. */
         const val CLICK_RADIUS = .4f
+
+        /** In pixels. Small things and thin edges are easier to hit with it. */
+        const val POINT_REACH = 4f
+        val OUTLINE_WIDTH = 2.dp
     }
 }
