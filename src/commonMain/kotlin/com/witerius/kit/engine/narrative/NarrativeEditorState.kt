@@ -44,7 +44,7 @@ internal enum class TabNameCheck { FREE, INVALID, TAKEN }
  */
 internal class NarrativeEditorState(
     private val store: NarrativeStore, project: NarrativeProject, languageCode: String, world: WorldSettings? = null, hud: HudSettings? = null,
-    play: PlaySettings? = null, items: ItemSettings? = null
+    play: PlaySettings? = null, items: ItemSettings? = null, seed: Long? = null
 ) {
 
     /** Languages the game is translated to, at least one. They have nothing to do with the language of the editor. */
@@ -77,6 +77,9 @@ internal class NarrativeEditorState(
         private set
     /** Null until the author changes the world of the game. */
     var world by mutableStateOf(world)
+        private set
+    /** What the world grows from. Null until the first start of the game. */
+    var seed by mutableStateOf(seed)
         private set
     /** Null until the author changes the interface of the game. */
     var hud by mutableStateOf(hud)
@@ -493,6 +496,12 @@ internal class NarrativeEditorState(
         return true
     }
 
+    fun saveSeed(updated: Long): Boolean {
+        if (!write { store.saveSeed(updated) }) return false
+        seed = updated
+        return true
+    }
+
     /** Writes nothing if nothing has changed. */
     fun saveItems(updated: ItemSettings): Boolean {
         if (updated == items) return true
@@ -664,7 +673,7 @@ internal class NarrativeEditorState(
             }
             return NarrativeEditorState(
                 store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, project.relations, recreated = project.recreated), languageCode,
-                store.loadWorld(), store.loadHud(), store.loadPlay(), store.loadItems()
+                store.loadWorld(), store.loadHud(), store.loadPlay(), store.loadItems(), store.loadSeed()
             )
         }
     }

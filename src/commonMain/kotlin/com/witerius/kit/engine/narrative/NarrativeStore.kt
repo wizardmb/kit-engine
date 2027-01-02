@@ -5,6 +5,7 @@ import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.world.WorldSettings
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -68,6 +69,7 @@ class NarrativeProject(
  * - `events.json`: parts to build event ids from
  * - `relations.json`: what characters may feel for the main character
  * - `world.json`: biomes and the map of the planet, only after the author has changed them
+ * - `seed.json`: the seed of the world, made at the first start of the game
  * - `hud.json`: how the interface of the game looks, only after the author has changed it
  * - `play.json`: modes of control and the fog of war, only after the author has changed them
  * - `items.json`: kinds of items, their properties and who can use them, only after the author has changed something
@@ -405,6 +407,30 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun saveWorld(world: WorldSettings) = write(WORLD, WorldSettings.serializer(), world)
 
+    /** Returns null if the game has not started yet. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadSeed(): Long? = read(SEED, SeedFile.serializer())?.seed
+
+    fun saveSeed(seed: Long) = write(SEED, SeedFile.serializer(), SeedFile(seed))
+
+    /**
+     * The world for the game to build: the one of the author, or [standard] until there is one, with its seed.
+     * At the first start the seed is made from the current time and saved, so later the world is the same.
+     * If the folder cannot be written, for example in resources of a built game, the seed stays 0: otherwise every start
+     * would give another world.
+     */
+    fun openWorld(standard: WorldSettings): WorldSettings {
+        val world = loadWorld() ?: standard
+        val seed = loadSeed() ?: newSeed().let { made ->
+            try {
+                saveSeed(made)
+                made
+            } catch (_: Exception) {
+                0
+            }
+        }
+        return world.copy(seed = seed)
+    }
+
     /** Returns null if the interface was never set up. Throws [NarrativeFormatException] if the file is damaged. */
     fun loadHud(): HudSettings? {
         val hud = read(HUD, HudSettings.serializer()) ?: return null
@@ -484,6 +510,9 @@ class NarrativeStore(private val files: NarrativeFiles) {
         files.write(path, (json.encodeToString(serializer, value) + "\n").encodeToByteArray())
 
     @Serializable
+    private class SeedFile(val seed: Long)
+
+    @Serializable
     private class TabList(val tabs: List<String>)
 
     @Serializable
@@ -542,6 +571,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val EVENTS = "events.json"
         private const val RELATIONS = "relations.json"
         private const val WORLD = "world.json"
+        private const val SEED = "seed.json"
         private const val HUD = "hud.json"
         private const val PLAY = "play.json"
         private const val ITEMS = "items.json"
@@ -552,6 +582,9 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
         /** A new narrative starts with these. */
         val DEFAULT_LANGUAGES = listOf(NarrativeLanguage("en", "English"), NarrativeLanguage("ru", "Русский"))
+
+        /** Another seed of the world every millisecond. */
+        internal fun newSeed(): Long = Clock.System.now().toEpochMilliseconds()
 
         /** Ids become names of files and folders. */
         fun isValidId(id: String): Boolean =

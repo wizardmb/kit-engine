@@ -340,7 +340,7 @@ Any game can take it as it is, and its author can change the biomes and the map 
 ```kotlin
 NarrativeEditor(folder, onBack, world = meadowWorldTools("en"))
 
-val settings = NarrativeStore(NarrativeFolder(folder)).loadWorld() ?: MeadowWorld.standard
+val settings = NarrativeStore(NarrativeFolder(folder)).openWorld(MeadowWorld.standard)
 val land = MeadowLand(settings)
 ```
 
@@ -348,6 +348,7 @@ val land = MeadowLand(settings)
 - In the world, `groundFor` returns `land.groundFor(...)`, and `land.keepOut(...)` after every step keeps a character out of closed biomes and stones.
 - The camera takes `settings.view.projection`.
 - Biomes consist of water, sand, two kinds of grass, flowers, tall grass, bushes and stones. The last three are only in the editor until the author adds them.
+- At the first start `openWorld` makes a seed from the current time and saves it to `seed.json` next to the narrative. What grows where and how borders wind depends on it, so later the world is the same. A button in **Settings → World** makes a new one. Put `seed.json` into the built game along with the narrative: a game that cannot write the file and does not have it uses 0.
 - To use pictures of your own, pass your own `WorldTools` to the editor.
 
 ### Interface of the game
@@ -906,7 +907,7 @@ runner.tasks                            // what the player has to do
 ```kotlin
 NarrativeEditor(folder, onBack, world = meadowWorldTools("ru"))
 
-val settings = NarrativeStore(NarrativeFolder(folder)).loadWorld() ?: MeadowWorld.standard
+val settings = NarrativeStore(NarrativeFolder(folder)).openWorld(MeadowWorld.standard)
 val land = MeadowLand(settings)
 ```
 
@@ -914,6 +915,7 @@ val land = MeadowLand(settings)
 - В мире `groundFor` возвращает `land.groundFor(...)`, а `land.keepOut(...)` после каждого шага не пускает персонажа в закрытые биомы и сквозь камни.
 - Камера получает `settings.view.projection`.
 - Биомы состоят из воды, песка, двух видов травы, цветов, высокой травы, кустов и камней. Последние три есть только в редакторе, пока автор их не добавит.
+- При первом запуске `openWorld` создаёт сид из текущего времени и сохраняет его в `seed.json` рядом с нарративом. От него зависят предметы и края биомов, поэтому потом мир остаётся тем же. Кнопка в **Настройки → Мир** создаёт новый. Кладите `seed.json` в собранную игру вместе с нарративом: если файла нет и записать его нельзя, сид равен 0.
 - Чтобы использовать свои рисунки, передайте редактору свой `WorldTools`.
 
 ### Интерфейс игры

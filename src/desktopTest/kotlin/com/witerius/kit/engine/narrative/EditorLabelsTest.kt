@@ -137,6 +137,15 @@ class EditorLabelsTest {
 
     private fun click(label: String) = click(labels().getValue(label).let { it.positionInWindow + Offset(it.size.width / 2f, it.size.height / 2f) })
 
+    /** Scrolls the page of settings until the label shows up, and clicks it. */
+    private fun clickOnPage(label: String) {
+        repeat(50) {
+            if (labels().getValue(label).positionInWindow.y < 960f) return click(label)
+            scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 1f), timeMillis = time)
+        }
+        error("The page does not scroll to: $label")
+    }
+
     /** Biomes have the same check boxes further down the page. */
     private fun clickAbove(below: String, label: String) {
         val limit = labels().getValue(below).positionInWindow.y
@@ -560,9 +569,36 @@ class EditorLabelsTest {
 
         click(strings.settings)
         click(strings.world)
-        click(strings.resetBiome)
+        clickOnPage(strings.resetBiome)
         click(strings.save)
         assertEquals(twoBiomes.biomes, store.loadWorld()!!.biomes)
+    }
+
+    private fun typed(): List<String> {
+        frames()
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        return scene!!.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }
+            .mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
+    }
+
+    @Test
+    fun seedIsReplaced() {
+        openWorldPage()
+        assertEquals(null, store.loadSeed())
+        click(strings.newSeed)
+        assertEquals(null, store.loadSeed(), "nothing is written until Save")
+        click(strings.save)
+        val first = store.loadSeed()!!
+        assertEquals(null, store.loadWorld(), "the map of areas stays as it is")
+
+        click(strings.settings)
+        click(strings.world)
+        assertTrue(first.toString() in typed(), "the author sees the seed")
+        click(strings.shuffleAreas)
+        click(strings.newSeed)
+        click(strings.save)
+        assertTrue(store.loadSeed()!! > first)
+        assertEquals("field", store.loadWorld()!!.map.areas[1][1])
     }
 
     @Test
@@ -582,8 +618,8 @@ class EditorLabelsTest {
     @Test
     fun biomeIsClosed() {
         openWorldPage()
-        click(strings.canWalk)
-        click(strings.canFly)
+        clickOnPage(strings.canWalk)
+        clickOnPage(strings.canFly)
         click(strings.save)
         val [changed, same] = store.loadWorld()!!.biomes.partition { !it.isOpen }
         assertEquals(ObstacleRules.WAYS - MovementType.WALK - MovementType.FLY, changed.single().passableFor)
@@ -594,7 +630,7 @@ class EditorLabelsTest {
     fun deletedBiomeIsReplacedOnTheMap() {
         openWorldPage()
         click("Пустыня")
-        click(strings.deleteBiome)
+        clickOnPage(strings.deleteBiome)
         assertTrue(strings.replaceBiome("Пустыня", 3) in labels())
         // The chip of the page has the same text, and the one of the dialog comes later.
         click("Поле")
