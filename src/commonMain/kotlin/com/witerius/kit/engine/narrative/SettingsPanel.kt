@@ -30,7 +30,7 @@ import com.witerius.kit.engine.hud.PlanetSource
 import com.witerius.kit.engine.world.WorldBiome
 
 /** What can be set up. Each one is an item of the menu on the left. */
-private enum class SettingsPage { RELATIONS, WORLD, PLAY, MINIMAP, WORLD_MAP }
+private enum class SettingsPage { RELATIONS, WORLD, PLAY, MINIMAP, WORLD_MAP, INVENTORY, JOURNAL, TASK_LIST }
 
 /** Settings of the narrative. Nothing changes until Save. */
 @Composable
@@ -63,7 +63,7 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                         SettingsPage.RELATIONS -> true
                         SettingsPage.WORLD -> tools != null
                         SettingsPage.PLAY -> state.standardPlay != null
-                        SettingsPage.MINIMAP -> state.hudTools != null
+                        SettingsPage.MINIMAP, SettingsPage.INVENTORY, SettingsPage.JOURNAL, SettingsPage.TASK_LIST -> state.hudTools != null
                         SettingsPage.WORLD_MAP -> state.hudTools?.map is PlanetSource
                     }) {
                     val isSelected = option == page
@@ -74,6 +74,9 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                             SettingsPage.PLAY -> strings.play
                             SettingsPage.MINIMAP -> strings.minimap
                             SettingsPage.WORLD_MAP -> strings.worldMap
+                            SettingsPage.INVENTORY -> HudPageStrings.of(strings.code).inventory
+                            SettingsPage.JOURNAL -> HudPageStrings.of(strings.code).journal
+                            SettingsPage.TASK_LIST -> HudPageStrings.of(strings.code).taskList
                         },
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (isSelected) EditorColors.accent else Color.Transparent)
                             .clickable { page = option }.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -106,6 +109,15 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                             SettingsPage.WORLD_MAP -> state.hudTools?.let { hudTools ->
                                 val planet = hudTools.map as? PlanetSource
                                 hud?.let { current -> if (planet != null) WorldMapPage(hudTools, planet, current.map, play?.modes?.isCameraFree == true, strings) { hud = current.copy(map = it) } }
+                            }
+                            SettingsPage.INVENTORY -> state.hudTools?.let { hudTools ->
+                                hud?.let { current -> InventoryPage(state, hudTools, current.inventory, strings) { hud = current.copy(inventory = it) } }
+                            }
+                            SettingsPage.JOURNAL -> state.hudTools?.let { hudTools ->
+                                hud?.let { current -> JournalPageSettings(hudTools, current.journal, strings) { hud = current.copy(journal = it) } }
+                            }
+                            SettingsPage.TASK_LIST -> state.hudTools?.let { hudTools ->
+                                hud?.let { current -> TaskListPage(hudTools, current.tasks, strings) { hud = current.copy(tasks = it) } }
                             }
                         }
                     }

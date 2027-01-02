@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import com.witerius.kit.engine.controls.blocksField
 
 /** Large parts of the interface. Only one of them is open at a time. */
-enum class HudWindow { MAP }
+enum class HudWindow { MAP, INVENTORY, JOURNAL }
 
 /**
  * The interface of an open field. Create it together with the field and show it with [Hud].
@@ -37,10 +37,21 @@ class HudState(
     /** Null if the world has no edges or the author has turned the map off. */
     val map: WorldMapState? = (source as? PlanetSource)?.takeIf { settings.map.isVisible }?.let { WorldMapState(it, settings.map) }
 
+    val inventory = InventoryState(settings.inventory)
+
+    val journal = JournalState(settings.journal)
+
+    /** The author and the game let the player open this window now. */
+    fun isAllowed(window: HudWindow): Boolean = when (window) {
+        HudWindow.MAP -> map != null && isMapAllowed()
+        HudWindow.INVENTORY -> settings.inventory.isVisible
+        HudWindow.JOURNAL -> settings.journal.isVisible
+    }
+
     /** Opens the window instead of the one that is open now, or closes it. */
     fun toggle(window: HudWindow) {
         if (this.window == window) this.window = null
-        else if (window != HudWindow.MAP || map != null && isMapAllowed()) {
+        else if (isAllowed(window)) {
             this.window = window
             if (window == HudWindow.MAP) map?.lookAtEverything()
         }
@@ -58,9 +69,13 @@ class HudState(
 @Composable
 fun BoxScope.Hud(hud: HudState) {
     HudMinimap(hud.minimap, hud.themeOf(hud.settings.minimap.skin))
+    HudTaskList(hud.journal.tasks, hud.settings.tasks, hud.themeOf(hud.settings.tasks.skin), hud.strings)
+    val close: () -> Unit = { hud.close() }
     when (hud.window) {
         null -> Unit
-        HudWindow.MAP -> hud.map?.let { HudWorldMap(it, hud.themeOf(hud.settings.map.skin), hud.strings) { hud.close() } }
+        HudWindow.MAP -> hud.map?.let { HudWorldMap(it, hud.themeOf(hud.settings.map.skin), hud.strings, close) }
+        HudWindow.INVENTORY -> HudInventory(hud.inventory, hud.themeOf(hud.settings.inventory.skin), hud.strings, close)
+        HudWindow.JOURNAL -> HudJournal(hud.journal, hud.themeOf(hud.settings.journal.skin), hud.strings, close)
     }
 }
 
@@ -70,4 +85,10 @@ fun BoxScope.HudWorldMap(map: WorldMapState, theme: HudTheme, strings: HudString
     Modifier.fillMaxSize().blocksField(), Alignment.Center
 ) {
     Box(Modifier.fillMaxWidth(map.settings.size / 100f).fillMaxHeight(map.settings.size / 100f)) { theme.WorldMap(map, strings, onClose) }
+}
+
+/** A window of its own size. Clicks beside it do not reach the field. */
+@Composable
+internal fun BoxScope.HudWindowPlace(place: HudPlace, content: @Composable () -> Unit) = Box(Modifier.matchParentSize().blocksField()) {
+    Box(Modifier.align(place.anchor.alignment).hudPadding(place)) { content() }
 }

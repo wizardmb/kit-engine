@@ -91,9 +91,111 @@ data class WorldMapSettings(
     }
 }
 
+/**
+ * What the player has.
+ *
+ * @param columns how many cells are in a row
+ * @param rows how many rows are seen at once. The others are reached by scrolling
+ * @param cellSize side of a cell in dp. The size of the window comes from the cells
+ * @param skin id of a [HudSkin], the same as in [MinimapSettings]
+ * @param hasAll there is a tab with all items
+ * @param hiddenSections ids of top categories that have no tab. Their items are still among all items
+ */
+@Serializable
+data class InventorySettings(
+    val isVisible: Boolean = true,
+    val place: HudPlace = HudPlace(HudAnchor.CENTER),
+    val columns: Int = 8,
+    val rows: Int = 4,
+    val cellSize: Int = 72,
+    val skin: String = HudSkin.PLAIN,
+    val hasAll: Boolean = true,
+    val hiddenSections: Set<String> = emptySet()
+) {
+    internal fun problem(): String? = place.problem() ?: when {
+        columns !in COLUMNS -> "has a number of columns that is not from ${COLUMNS.first} to ${COLUMNS.last}"
+        rows !in ROWS -> "has a number of rows that is not from ${ROWS.first} to ${ROWS.last}"
+        cellSize !in CELLS -> "has cells of a size that is not from ${CELLS.first} to ${CELLS.last}"
+        else -> null
+    }
+
+    companion object {
+        val COLUMNS = 3..16
+        val ROWS = 1..12
+        val CELLS = 40..128
+    }
+}
+
+/**
+ * Tasks and events.
+ *
+ * @param width of the window in dp
+ * @param height of the window in dp
+ * @param skin id of a [HudSkin], the same as in [MinimapSettings]
+ * @param pages in the order of their tabs
+ */
+@Serializable
+data class JournalSettings(
+    val isVisible: Boolean = true,
+    val place: HudPlace = HudPlace(HudAnchor.CENTER),
+    val width: Int = 640,
+    val height: Int = 620,
+    val skin: String = HudSkin.PLAIN,
+    val pages: List<JournalPage> = JournalPage.entries
+) {
+    internal fun problem(): String? = place.problem() ?: when {
+        width !in WIDTHS -> "has a width that is not from ${WIDTHS.first} to ${WIDTHS.last}"
+        height !in HEIGHTS -> "has a height that is not from ${HEIGHTS.first} to ${HEIGHTS.last}"
+        pages.isEmpty() || pages != pages.distinct() -> "needs at least one page, and every page only once"
+        else -> null
+    }
+
+    companion object {
+        val WIDTHS = 320..1400
+        val HEIGHTS = 240..1000
+    }
+}
+
+/**
+ * Tasks that are always on the screen.
+ *
+ * @param width in dp
+ * @param count how many of them fit, the first ones
+ * @param skin id of a [HudSkin], the same as in [MinimapSettings]
+ */
+@Serializable
+data class TaskListSettings(
+    val isVisible: Boolean = true,
+    val place: HudPlace = HudPlace(HudAnchor.TOP_RIGHT, 16, 16),
+    val width: Int = 320,
+    val count: Int = 5,
+    val skin: String = HudSkin.PLAIN
+) {
+    internal fun problem(): String? = place.problem() ?: when {
+        width !in WIDTHS -> "has a width that is not from ${WIDTHS.first} to ${WIDTHS.last}"
+        count !in COUNTS -> "has a number of tasks that is not from ${COUNTS.first} to ${COUNTS.last}"
+        else -> null
+    }
+
+    companion object {
+        val WIDTHS = 160..640
+        val COUNTS = 1..20
+    }
+}
+
 /** How the interface of the game looks, `hud.json` of the narrative folder. The author sets it up in the editor. */
 @Serializable
-data class HudSettings(val minimap: MinimapSettings = MinimapSettings(), val map: WorldMapSettings = WorldMapSettings()) {
+data class HudSettings(
+    val minimap: MinimapSettings = MinimapSettings(),
+    val map: WorldMapSettings = WorldMapSettings(),
+    val inventory: InventorySettings = InventorySettings(),
+    val journal: JournalSettings = JournalSettings(),
+    val tasks: TaskListSettings = TaskListSettings()
+) {
     /** What is wrong with the settings, or null. */
-    fun problem(): String? = minimap.problem()?.let { "the minimap $it" } ?: map.problem()?.let { "the map $it" }
+    fun problem(): String? = minimap.problem()?.let { "the minimap $it" }
+        ?: map.problem()?.let { "the map $it" }
+        ?: inventory.problem()?.let { "the inventory $it" }
+        ?: journal.problem()?.let { "the journal $it" }
+        ?: tasks.problem()?.let { "the list of tasks $it" }
 }

@@ -31,7 +31,7 @@ import java.util.Locale
 fun NarrativeEditor(
     folder: File, onBack: () -> Unit, language: String? = null, pictures: File = folder, arts: List<NarrativeArt> = emptyList(),
     events: List<NarrativeGameEvent> = emptyList(), world: WorldTools? = null, progress: NarrativeProgress? = null,
-    hud: HudTools? = null, play: PlaySettings? = null,     items: ItemTools = remember { ItemTools() }
+    hud: HudTools? = null, play: PlaySettings? = null, items: ItemTools = remember { ItemTools() }
 ) {
     val files = remember(folder, pictures) { NarrativeFolder(folder, pictures) }
     val code = language ?: Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()

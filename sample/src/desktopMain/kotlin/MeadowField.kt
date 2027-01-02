@@ -85,10 +85,16 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
 
     override val isPaused get() = parts.window != null
 
-    /** M opens and closes the map, Esc closes it too. */
+    /** Every window opens and closes with its own key, and Esc closes any of them. */
     override fun onKey(event: KeyEvent): Boolean {
-        if (event.key != Key.M && (event.key != Key.Escape || parts.window == null)) return false
-        if (event.type == KeyEventType.KeyUp) if (event.key == Key.M) parts.toggle(HudWindow.MAP) else parts.close()
+        val window = when (event.key) {
+            Key.M -> HudWindow.MAP
+            Key.I -> HudWindow.INVENTORY
+            Key.J -> HudWindow.JOURNAL
+            Key.Escape -> parts.window ?: return false
+            else -> return false
+        }
+        if (event.type == KeyEventType.KeyUp) parts.toggle(window)
         return true
     }
 
@@ -128,7 +134,7 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
         val lod = terrainResolution(tilePx)
         Column(Modifier.align(Alignment.TopStart)) {
             BasicText(
-                "${controls.mode}   |   WASD · Click · Q · M · Scroll · Esc   |   Terrain ${lod} px/tile",
+                "${controls.mode}   |   WASD · Click · Q · M · I · J · Scroll · Esc   |   Terrain ${lod} px/tile",
                 Modifier
                     .blocksField()
                     .background(Color(0xB3100F25))
