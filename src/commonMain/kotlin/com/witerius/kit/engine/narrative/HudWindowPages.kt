@@ -23,6 +23,9 @@ import com.witerius.kit.engine.hud.JournalPage
 import com.witerius.kit.engine.hud.JournalSettings
 import com.witerius.kit.engine.hud.JournalState
 import com.witerius.kit.engine.hud.TaskListSettings
+import com.witerius.kit.engine.hud.HudChange
+import com.witerius.kit.engine.hud.HudNotice
+import com.witerius.kit.engine.hud.NoticeSettings
 import com.witerius.kit.engine.hud.hudPadding
 import com.witerius.kit.engine.hud.inventoryItem
 import com.witerius.kit.engine.hud.inventorySections
@@ -121,6 +124,24 @@ internal fun TaskListPage(tools: HudTools, settings: TaskListSettings, strings: 
     PlaceFields(settings.place, strings) { onChange(settings.copy(place = it)) }
     NumberSlider(texts.width, settings.width, TaskListSettings.WIDTHS) { onChange(settings.copy(width = it)) }
     NumberSlider(texts.taskCount, settings.count, TaskListSettings.COUNTS) { onChange(settings.copy(count = it)) }
+}
+
+/** Messages that appear for a few seconds. In the preview one is always there. */
+@Composable
+internal fun NoticesPage(tools: HudTools, settings: NoticeSettings, strings: NarrativeStrings, onChange: (NoticeSettings) -> Unit) {
+    val texts = HudPageStrings.of(strings.code)
+    Label(texts.noticesHint, color = EditorColors.muted, size = 13)
+    VisibilityRow(strings.isShown, settings.isVisible, { onChange(settings.copy(isVisible = it)) }, strings, settings != tools.standard.notices) { onChange(tools.standard.notices) }
+
+    WindowPreview(tools, settings.place, { onChange(settings.copy(place = it)) }) {
+        val changes = texts.sampleChanges.zip(listOf(10, -5)) { name, amount -> HudChange(name, amount) }
+        if (settings.isVisible) tools.skins.themeOf(settings.skin).Notice(HudNotice(texts.sampleCharacter, changes = changes), settings)
+    }
+
+    SkinPicker(tools, settings.skin, strings) { onChange(settings.copy(skin = it)) }
+    PlaceFields(settings.place, strings) { onChange(settings.copy(place = it)) }
+    NumberSlider(texts.width, settings.width, NoticeSettings.WIDTHS) { onChange(settings.copy(width = it)) }
+    NumberSlider(texts.seconds, settings.seconds, NoticeSettings.SECONDS) { onChange(settings.copy(seconds = it)) }
 }
 
 private fun sampleEntries(texts: HudPageStrings) = texts.sampleTasks.mapIndexed { i, task -> JournalEntry("$i", task, texts.sampleText) }

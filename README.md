@@ -376,6 +376,7 @@ class MyField(world: MyWorld, hud: HudSettings) : BaseGameField<MyWorld>(world) 
 - The maps need a world that implements `MapSource`, and the map of the planet needs its extension `PlanetSource` with `side`. Both hide what is in the fog of war.
 - The game puts items into `parts.inventory.items` and its tabs into `parts.inventory.sections`. `ItemSettings.inventoryItem(...)` and `inventorySections(codes)` make them from the editor of items.
 - `parts.journal` has `tasks`, `done` and `events`. The tasks are also the ones on the screen.
+- `parts.notices.show(HudNotice("Lumberjack", changes = listOf(HudChange("Trust", 10))))` shows a message for a few seconds. Several ones stand one under another.
 - Texts are in `parts.strings`. `HudStrings.of(code)` knows English and Russian, and for other languages a game makes its own `HudStrings`.
 
 #### How to change the look
@@ -409,6 +410,7 @@ object WoodenTheme : HudTheme() {
 | `Tabs`, `Tab` | tabs of the inventory and the journal, buttons of an item |
 | `Cell`, `ItemDetails` | a cell of the inventory and what is written about the selected item |
 | `Entry`, `TaskList` | a record of the journal and the tasks on the screen |
+| `Notice` | a message that appears for a few seconds. `NoticeContent` is a ready piece for it |
 | `Minimap`, `WorldMap`, `Inventory`, `Journal` | the whole part. `MinimapView`, `WorldMapView` and `InventoryGrid` are ready pieces for it |
 
 `Window` gets its full size in `modifier`. For the inventory the size comes from the cells and `windowPadding`, so put exactly this padding inside. Buttons of your own need `Modifier.focusProperties { canFocus = false }`, otherwise the field stops getting keys after a click.
@@ -945,6 +947,7 @@ class MyField(world: MyWorld, hud: HudSettings) : BaseGameField<MyWorld>(world) 
 - Картам нужен мир с интерфейсом `MapSource`, а карте планеты его расширение `PlanetSource` со стороной планеты `side`. Обе скрывают то, что в тумане войны.
 - Предметы игра кладёт в `parts.inventory.items`, вкладки в `parts.inventory.sections`. Из редактора предметов их делают `ItemSettings.inventoryItem(...)` и `inventorySections(codes)`.
 - В `parts.journal` есть `tasks`, `done` и `events`. Задания на экране берутся из тех же `tasks`.
+- `parts.notices.show(HudNotice("Лесоруб", changes = listOf(HudChange("Доверие", 10))))` показывает уведомление на несколько секунд. Несколько уведомлений встают друг под другом.
 - Тексты лежат в `parts.strings`. `HudStrings.of(code)` знает английский и русский, для других языков игра создаёт свой `HudStrings`.
 
 #### Как изменить внешний вид
@@ -978,6 +981,7 @@ object WoodenTheme : HudTheme() {
 | `Tabs`, `Tab` | вкладки инвентаря и журнала, кнопки предмета |
 | `Cell`, `ItemDetails` | ячейка инвентаря и рассказ о выбранном предмете |
 | `Entry`, `TaskList` | запись журнала и задания на экране |
+| `Notice` | уведомление, которое появляется на несколько секунд. Для него есть готовый `NoticeContent` |
 | `Minimap`, `WorldMap`, `Inventory`, `Journal` | вся часть целиком. Для неё есть готовые `MinimapView`, `WorldMapView` и `InventoryGrid` |
 
 `Window` получает полный размер в `modifier`. Размер инвентаря складывается из ячеек и `windowPadding`, поэтому отступ внутри должен быть ровно таким. Своим кнопкам нужен `Modifier.focusProperties { canFocus = false }`, иначе после щелчка поле перестанет получать клавиши.

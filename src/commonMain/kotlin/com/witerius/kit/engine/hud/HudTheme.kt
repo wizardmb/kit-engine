@@ -62,7 +62,9 @@ data class HudColors(
     /** Around dots on maps, so that they are seen on any ground. */
     val outline: Color = Color(0xFF15161C),
     /** Covers the ground on the minimap, usually half-transparent, so that dots stand out. */
-    val mapShade: Color = Color.Transparent
+    val mapShade: Color = Color.Transparent,
+    /** A value that has become less. One that has grown has the color of the [accent]. */
+    val loss: Color = Color(0xFFFF8A7A)
 )
 
 /**
@@ -229,6 +231,24 @@ open class HudTheme {
         BasicText(strings.tasks, style = textStyle.copy(colors.title, fontWeight = FontWeight.SemiBold))
         for (task in tasks.take(settings.count)) BasicText("• ${task.title}", style = textStyle.copy(colors.text))
         if (tasks.size > settings.count) BasicText("+${tasks.size - settings.count}", style = textStyle.copy(colors.muted))
+    }
+
+    /** One message, see [NoticesState]. */
+    @Composable
+    open fun Notice(notice: HudNotice, settings: NoticeSettings) = Column(
+        Modifier.width(settings.width.dp).background(colors.background).border(1.dp, colors.line).padding(horizontal = 14.dp, vertical = 10.dp),
+        Arrangement.spacedBy(4.dp)
+    ) { NoticeContent(notice) }
+
+    /** What the message says, without a frame around it. */
+    @Composable
+    protected fun NoticeContent(notice: HudNotice) {
+        if (notice.title.isNotBlank()) BasicText(notice.title, style = textStyle.copy(colors.title, fontWeight = FontWeight.SemiBold))
+        if (notice.text.isNotBlank()) BasicText(notice.text, style = textStyle.copy(colors.text))
+        for (change in notice.changes) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+            BasicText(change.name, Modifier.weight(1f), textStyle.copy(colors.text))
+            BasicText(change.amountText, style = textStyle.copy(if (change.amount < 0) colors.loss else colors.accent, fontWeight = FontWeight.SemiBold))
+        }
     }
 }
 

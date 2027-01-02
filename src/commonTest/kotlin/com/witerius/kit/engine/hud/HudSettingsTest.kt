@@ -21,6 +21,22 @@ class HudSettingsTest {
         assertNotNull(problemOf(minimap.copy(zooms = emptyList())))
         assertNotNull(problemOf(minimap.copy(zooms = listOf(24, 48, 96))))
         assertNotNull(problemOf(minimap.copy(startZoom = 3)))
+        assertNull(HudSettings(notices = NoticeSettings(seconds = 30)).problem())
+        assertNotNull(HudSettings(notices = NoticeSettings(seconds = 0)).problem())
+    }
+
+    @Test
+    fun noticesWaitForTheirTurn() {
+        val notices = NoticesState(NoticeSettings())
+        val all = List(6) { HudNotice("$it") }
+        all.forEach(notices::show)
+        assertEquals(all.take(4), notices.visible)
+        notices.remove(all[1])
+        assertEquals(listOf(all[0], all[2], all[3], all[4]), notices.visible)
+        val off = NoticesState(NoticeSettings(isVisible = false))
+        off.show(all[0])
+        assertEquals(emptyList(), off.visible)
+        assertEquals(listOf("+10", "−5"), listOf(HudChange("", 10), HudChange("", -5)).map { it.amountText })
     }
 
     @Test

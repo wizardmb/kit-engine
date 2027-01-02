@@ -30,7 +30,7 @@ import com.witerius.kit.engine.hud.PlanetSource
 import com.witerius.kit.engine.world.WorldBiome
 
 /** What can be set up. Each one is an item of the menu on the left. */
-private enum class SettingsPage { RELATIONS, WORLD, PLAY, MINIMAP, WORLD_MAP, INVENTORY, JOURNAL, TASK_LIST }
+private enum class SettingsPage { RELATIONS, WORLD, PLAY, MINIMAP, WORLD_MAP, INVENTORY, JOURNAL, TASK_LIST, NOTICES }
 
 /** Settings of the narrative. Nothing changes until Save. */
 @Composable
@@ -65,7 +65,7 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                         SettingsPage.RELATIONS -> true
                         SettingsPage.WORLD -> tools != null
                         SettingsPage.PLAY -> state.standardPlay != null
-                        SettingsPage.MINIMAP, SettingsPage.INVENTORY, SettingsPage.JOURNAL, SettingsPage.TASK_LIST -> state.hudTools != null
+                        SettingsPage.MINIMAP, SettingsPage.INVENTORY, SettingsPage.JOURNAL, SettingsPage.TASK_LIST, SettingsPage.NOTICES -> state.hudTools != null
                         SettingsPage.WORLD_MAP -> state.hudTools?.map is PlanetSource
                     }) {
                     val isSelected = option == page
@@ -79,6 +79,7 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                             SettingsPage.INVENTORY -> HudPageStrings.of(strings.code).inventory
                             SettingsPage.JOURNAL -> HudPageStrings.of(strings.code).journal
                             SettingsPage.TASK_LIST -> HudPageStrings.of(strings.code).taskList
+                            SettingsPage.NOTICES -> HudPageStrings.of(strings.code).notices
                         },
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (isSelected) EditorColors.accent else Color.Transparent)
                             .clickable { page = option }.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -120,6 +121,9 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                             }
                             SettingsPage.TASK_LIST -> state.hudTools?.let { hudTools ->
                                 hud?.let { current -> TaskListPage(hudTools, current.tasks, strings) { hud = current.copy(tasks = it) } }
+                            }
+                            SettingsPage.NOTICES -> state.hudTools?.let { hudTools ->
+                                hud?.let { current -> NoticesPage(hudTools, current.notices, strings) { hud = current.copy(notices = it) } }
                             }
                         }
                     }

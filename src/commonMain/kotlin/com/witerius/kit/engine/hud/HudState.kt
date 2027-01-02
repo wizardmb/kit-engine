@@ -41,6 +41,8 @@ class HudState(
 
     val journal = JournalState(settings.journal)
 
+    val notices = NoticesState(settings.notices)
+
     /** The author and the game let the player open this window now. */
     fun isAllowed(window: HudWindow): Boolean = when (window) {
         HudWindow.MAP -> map != null && isMapAllowed()
@@ -77,6 +79,7 @@ fun BoxScope.Hud(hud: HudState) {
         HudWindow.INVENTORY -> HudInventory(hud.inventory, hud.themeOf(hud.settings.inventory.skin), hud.strings, close)
         HudWindow.JOURNAL -> HudJournal(hud.journal, hud.themeOf(hud.settings.journal.skin), hud.strings, close)
     }
+    HudNotices(hud.notices, hud.themeOf(hud.settings.notices.skin))
 }
 
 /** The map of the planet in the middle of the screen. */

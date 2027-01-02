@@ -30,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.hud.HudColors
+import com.witerius.kit.engine.hud.HudNotice
+import com.witerius.kit.engine.hud.NoticeSettings
 import com.witerius.kit.engine.hud.HudSkin
 import com.witerius.kit.engine.hud.HudStrings
 import com.witerius.kit.engine.hud.HudTheme
@@ -105,6 +107,10 @@ private object CatTheme : HudTheme() {
             for (task in tasks.take(settings.count)) BasicText("• ${task.title}", style = textStyle.copy(colors.text))
             if (tasks.size > settings.count) BasicText("+${tasks.size - settings.count}", style = textStyle.copy(colors.muted))
         }
+
+    @Composable
+    override fun Notice(notice: HudNotice, settings: NoticeSettings) =
+        Column(Modifier.width(settings.width.dp).catFrame().padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) { NoticeContent(notice) }
 
     /** The ears stick out above the frame and take no place, so the part stays where the author has put it. */
     private fun Modifier.catFrame() = drawBehind {
