@@ -10,6 +10,14 @@ object NarrativeEventId {
 
     fun parts(id: String): List<String> = id.split(SEPARATOR).filter { it.isNotEmpty() }
 
+    /** The player has taken the item from the map, see [NarrativeRunner.take]. Any of them, if there are several. */
+    fun found(itemId: String): String = FOUND + itemId
+
+    /** The item of an event [found], or null if [id] is another event. */
+    internal fun foundItem(id: String): String? = id.takeIf { it.startsWith(FOUND) }?.removePrefix(FOUND)
+
+    private const val FOUND = "event:player:find:"
+
     /** The closest text that can be a part: without the separator, and with dashes in place of spaces. */
     fun cleanPart(text: String): String = text.replace(SEPARATOR, "").replace(Regex("\\s+"), "-")
 }

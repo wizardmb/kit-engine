@@ -3,6 +3,8 @@ package com.witerius.kit.engine.narrative
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.items.ItemSettings
+import com.witerius.kit.engine.items.MapItem
+import com.witerius.kit.engine.items.problem
 import com.witerius.kit.engine.world.WorldSettings
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -73,6 +75,7 @@ class NarrativeProject(
  * - `hud.json`: how the interface of the game looks, only after the author has changed it
  * - `play.json`: modes of control and the fog of war, only after the author has changed them
  * - `items.json`: kinds of items, their properties and who can use them, only after the author has changed something
+ * - `map-items.json`: items that lie on the map, only after there is one
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
 class NarrativeStore(private val files: NarrativeFiles) {
@@ -460,6 +463,16 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun saveItems(items: ItemSettings) = write(ITEMS, ItemSettings.serializer(), items)
 
+    /** Items that lie on the map, for MapItems. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadMapItems(): List<MapItem> {
+        val items = read(MAP_ITEMS, ListSerializer(MapItem.serializer())) ?: return emptyList()
+        val problem = items.problem() ?: items.find { !isValidId(it.id) }?.let { "invalid id \"${it.id}\"" }
+        if (problem != null) throw NarrativeFormatException("$MAP_ITEMS: $problem")
+        return items
+    }
+
+    fun saveMapItems(items: List<MapItem>) = write(MAP_ITEMS, ListSerializer(MapItem.serializer()), items)
+
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
     internal val pictures = PictureCopies(files)
@@ -575,6 +588,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val HUD = "hud.json"
         private const val PLAY = "play.json"
         private const val ITEMS = "items.json"
+        private const val MAP_ITEMS = "map-items.json"
         private const val CATALOG = "catalog.json"
         private const val LANGUAGES = "languages.json"
         /** From a card to the one created next to it. */
