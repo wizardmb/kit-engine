@@ -3,6 +3,7 @@ package com.witerius.kit.engine.narrative
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.witerius.kit.engine.controls.PlaySettings
+import com.witerius.kit.engine.world.DifficultySettings
 import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.KeyboardFocusManager
@@ -25,17 +26,20 @@ import java.util.Locale
  * With [hud] the author can also set up the interface of the game, see [HudTools].
  * With [play], the standard rules of playing, the author can also choose modes of control and set up the fog of war.
  * With [progress] the author can reset cards that the player has passed, see [NarrativeProgress].
+ * With [difficulty], the standard levels, the author can also set up what levels of difficulty the player chooses from.
+ * They are on the page of the world, so [world] is needed too.
  * [items] tell what items begin with and who can use them, see [ItemTools].
  */
 @Composable
 fun NarrativeEditor(
     folder: File, onBack: () -> Unit, language: String? = null, pictures: File = folder, arts: List<NarrativeArt> = emptyList(),
     events: List<NarrativeGameEvent> = emptyList(), world: WorldTools? = null, progress: NarrativeProgress? = null,
-    hud: HudTools? = null, play: PlaySettings? = null, items: ItemTools = remember { ItemTools() }
+    hud: HudTools? = null, play: PlaySettings? = null, items: ItemTools = remember { ItemTools() },
+    difficulty: DifficultySettings? = null
 ) {
     val files = remember(folder, pictures) { NarrativeFolder(folder, pictures) }
     val code = language ?: Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()
-    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world, progress, hud, play, items)
+    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world, progress, hud, play, items, difficulty)
 }
 
 private fun pickPictureFile(title: String, folder: File): String? {

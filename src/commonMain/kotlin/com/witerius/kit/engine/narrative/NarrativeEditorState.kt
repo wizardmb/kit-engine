@@ -14,6 +14,7 @@ import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.items.ItemDetails
 import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.items.MapItem
+import com.witerius.kit.engine.world.DifficultySettings
 import com.witerius.kit.engine.world.WorldSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +47,7 @@ internal enum class TabNameCheck { FREE, INVALID, TAKEN }
 internal class NarrativeEditorState(
     private val store: NarrativeStore, project: NarrativeProject, languageCode: String, world: WorldSettings? = null, hud: HudSettings? = null,
     play: PlaySettings? = null, items: ItemSettings? = null, seed: Long? = null,
-    mapItems: List<MapItem> = emptyList()
+    mapItems: List<MapItem> = emptyList(), difficulty: DifficultySettings? = null
 ) {
 
     /** Languages the game is translated to, at least one. They have nothing to do with the language of the editor. */
@@ -82,6 +83,9 @@ internal class NarrativeEditorState(
         private set
     /** What the world grows from. Null until the first start of the game. */
     var seed by mutableStateOf(seed)
+        private set
+    /** Null until the author changes the levels of difficulty. */
+    var difficulty by mutableStateOf(difficulty)
         private set
     /** Null until the author changes the interface of the game. */
     var hud by mutableStateOf(hud)
@@ -127,6 +131,9 @@ internal class NarrativeEditorState(
 
     /** The rules of playing until the author changes them. Null if the game does not let the author do it. */
     var standardPlay by mutableStateOf<PlaySettings?>(null)
+
+    /** The levels of difficulty until the author changes them. Null if the game does not let the author do it. */
+    var standardDifficulty by mutableStateOf<DifficultySettings?>(null)
 
     /** What the game tells about its characters. */
     var gameEvents by mutableStateOf(emptyList<NarrativeGameEvent>())
@@ -433,6 +440,7 @@ internal class NarrativeEditorState(
             world?.let(store::saveWorld)
             hud?.let(store::saveHud)
             play?.let(store::savePlay)
+            difficulty?.let(store::saveDifficulty)
             savedItems?.let(store::saveItems)
             if (mapItems.isNotEmpty()) store.saveMapItems(mapItems)
         }
@@ -497,6 +505,12 @@ internal class NarrativeEditorState(
     fun savePlay(updated: PlaySettings): Boolean {
         if (!write { store.savePlay(updated) }) return false
         play = updated
+        return true
+    }
+
+    fun saveDifficulty(updated: DifficultySettings): Boolean {
+        if (!write { store.saveDifficulty(updated) }) return false
+        difficulty = updated
         return true
     }
 
@@ -697,7 +711,7 @@ internal class NarrativeEditorState(
             }
             return NarrativeEditorState(
                 store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, project.relations, recreated = project.recreated), languageCode,
-                store.loadWorld(), store.loadHud(), store.loadPlay(), store.loadItems(), store.loadSeed(), store.loadMapItems()
+                store.loadWorld(), store.loadHud(), store.loadPlay(), store.loadItems(), store.loadSeed(), store.loadMapItems(), store.loadDifficulty()
             )
         }
     }
