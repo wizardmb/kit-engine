@@ -44,7 +44,7 @@ internal class ItemStrings(
     val pickUsers: String = "Groups and everybody in the game",
     val group: String = "Group",
     val places: String = "Where it lies on the map",
-    val placesHint: String = "In tiles: X to the right, Y down, the middle of the map is 0, 0. The main character picks the item up by walking over it, once in every place. A card that waits for it has the event id:",
+    val placesHint: String = "In tiles: X to the right, Y down, the middle of the map is 0, 0. The main character picks the item up by walking over it, once in every place. A hidden one is not seen: the main character finds it by searching the thing it lies in, so put it into a heap or another thing. A card that waits for it has the event id:",
     val hidden: String = "Hidden",
     val found: String = "The main character found it"
 ) {
@@ -98,7 +98,7 @@ internal class ItemStrings(
             pickUsers = "Группы и все, кто есть в игре",
             group = "Группа",
             places = "Где лежит на карте",
-            placesHint = "В клетках: X вправо, Y вниз, середина карты это 0, 0. Герой подбирает предмет, когда проходит по нему, в каждом месте один раз. Id события для карточки, которая его ждёт:",
+            placesHint = "В клетках: X вправо, Y вниз, середина карты это 0, 0. Герой подбирает предмет, когда проходит по нему, в каждом месте один раз. Спрятанный не виден: герой найдёт его, когда обыщет то, в чём он лежит, поэтому кладите его в кучу или другой предмет. Id события для карточки, которая его ждёт:",
             hidden = "Спрятан",
             found = "Герой нашёл предмет"
         )

@@ -1,6 +1,7 @@
 package com.witerius.kit.engine.controls
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.isPrimaryPressed
@@ -19,11 +20,14 @@ suspend fun PointerInputScope.handleGamePointerInput(
     world: GameWorld,
     terrainSize: Float,
     onPrimaryClick: (WorldPosition) -> Unit,
-    onSecondaryClick: (WorldPosition) -> Unit
+    onSecondaryClick: (WorldPosition) -> Unit,
+    /** Where the pointer is on the field in pixels, null if it has left the field or is over a panel. */
+    onPoint: (Offset?) -> Unit = {}
 ) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent()
+            onPoint(event.changes.first().position.takeIf { event.type != PointerEventType.Exit })
 
             when (event.type) {
                 PointerEventType.Scroll -> {

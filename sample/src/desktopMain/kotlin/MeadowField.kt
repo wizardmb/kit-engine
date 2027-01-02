@@ -23,6 +23,8 @@ import com.witerius.kit.engine.controls.CharacterAction
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
+import com.witerius.kit.engine.items.MapItem
+import com.witerius.kit.engine.items.MapItems
 import com.witerius.kit.engine.entities.Flagged
 import com.witerius.kit.engine.entities.Flags
 import com.witerius.kit.engine.fog.FogOfWar
@@ -172,6 +174,12 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
         val story = story ?: return emptyList()
         if (character !is Kolobok) return emptyList()
         return listOf(CharacterAction("talk", Kolobok.TALK_DISTANCE) { if (!story.talk(character, world.player.position)) silent = story.silence(character) })
+    }
+
+    /** KiT also picks the item up by walking over it. */
+    override fun actionsFor(thing: Scenery): List<CharacterAction> {
+        val item = thing.subject as? MapItem ?: return emptyList()
+        return listOf(CharacterAction("take", MapItems.TAKE_DISTANCE) { story?.mapItems?.take(item) })
     }
 
     @Composable

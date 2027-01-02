@@ -13,8 +13,12 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas as GraphicsCanvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
@@ -23,6 +27,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.camera.GameCamera
@@ -37,12 +42,16 @@ import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.math.Projection
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
+import com.witerius.kit.engine.pathfinding.PathGround
 import com.witerius.kit.engine.rendering.KitDrawScope
 import com.witerius.kit.engine.rendering.characters.BaseCharacter
 import com.witerius.kit.engine.rendering.characters.BaseCharacterSkin
 import com.witerius.kit.engine.rendering.characters.BaseCharacterType
 import com.witerius.kit.engine.rendering.characters.CharacterArt
 import com.witerius.kit.engine.rendering.characters.CharacterInt
+import com.witerius.kit.engine.rendering.scenery.Scenery
+import com.witerius.kit.engine.rendering.scenery.ScenerySheet
+import com.witerius.kit.engine.rendering.scenery.ScenerySprite
 import com.witerius.kit.engine.world.GameWorld
 import org.jetbrains.skia.Bitmap
 import kotlin.test.Test
@@ -62,6 +71,8 @@ class BaseGameFieldTest {
     private class World(projection: Projection) : GameWorld {
         override val player = Robot(WorldPosition(0f, 0f), 4f)
         override var fog: FogOfWar? = null
+        var ground: PathGround = PathGround.Open
+        override fun groundFor(character: CharacterInt) = ground
         override val revealers = mutableListOf<FogRevealer>()
         val others = mutableListOf<Robot>()
         override val camera = GameCamera(projection).apply { follow(player, instant = true) }
@@ -94,6 +105,13 @@ class BaseGameFieldTest {
         var drawnDirection: DirectionWay? = null
         val actions = mutableMapOf<CharacterInt, CharacterAction>()
         override fun actionsFor(character: CharacterInt) = listOfNotNull(actions[character])
+
+        /** What the player can do with a thing, by its subject. */
+        val thingActions = mutableMapOf<Any?, CharacterAction>()
+        var things = emptyList<Scenery>()
+        override fun sceneryIn(viewport: Viewport) = things
+        override fun actionsFor(thing: Scenery) = listOfNotNull(thingActions[thing.subject])
+        override val highlightColor = Color.Magenta
 
         override val cellSize = 20.dp
         override fun DrawScope.drawGround(viewport: Viewport) {
@@ -135,6 +153,8 @@ class BaseGameFieldTest {
             scene.sendPointerEvent(PointerEventType.Press, at, buttons = pressed, button = button)
             scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = button)
         }
+
+        fun point(at: Offset) = scene.sendPointerEvent(PointerEventType.Move, at)
 
         fun rightClick(at: Offset) = click(at, PointerButton.Secondary)
 
@@ -350,6 +370,105 @@ class BaseGameFieldTest {
         assertEquals(1f, way.getDistance(), .1f)
         assertEquals(DirectionWay.of(way), world.player.directionWay)
         run.scene.close()
+    }
+
+    private fun Bitmap.count(color: Color) = (0 until width).sumOf { x -> (0 until height).count { y -> getColor(x, y) == color.toArgb() } }
+
+    /** A tile is 20 px. The picture is 40 x 40 px, but only the right half of it is painted. */
+    private fun box(at: WorldPosition, subject: Any?, mirrored: Boolean = false): Scenery {
+        val image = ImageBitmap(64, 64)
+        GraphicsCanvas(image).drawRect(Rect(32f, 0f, 64f, 64f), Paint().apply { color = Color.Cyan })
+        return Scenery(ScenerySprite(ScenerySheet(image, 32f), IntRect(0, 0, 64, 64), Offset(32f, 64f)), at, mirrored, subject)
+    }
+
+    @Test
+    fun outlineShowsWhatCanBeClicked() {
+        val run = Run(Field(cacheTerrain = true))
+        val field = run.field
+        val robot = Robot(WorldPosition(-2f, 0f), 2f)
+        field.world.others += robot
+        field.things = listOf(box(WorldPosition(1f, 2f), "heap"))
+        run.frames(3)
+        val onRobot = Offset(10f, 50f)
+        val onHeap = Offset(80f, 70f)
+        for (place in listOf(onRobot, onHeap)) {
+            run.point(place)
+            assertEquals(0, run.frames(2).count(Color.Magenta), "there is nothing to do")
+        }
+        field.actions[robot] = CharacterAction("talk", 1f) {}
+        field.thingActions["heap"] = CharacterAction("search", 1f) {}
+        run.point(onRobot)
+        val robotEdge = run.frames(2)
+        assertEquals(Color.Magenta.toArgb(), robotEdge.getColor(21, 50))
+        assertEquals(Color.Red.toArgb(), robotEdge.getColor(10, 50))
+        run.point(onHeap)
+        val heapEdge = run.frames(2)
+        assertEquals(Color.Magenta.toArgb(), heapEdge.getColor(91, 70))
+        assertEquals(Color.Cyan.toArgb(), heapEdge.getColor(80, 70))
+        assertEquals(Color.Green.toArgb(), heapEdge.getColor(21, 50))
+        run.point(Offset(58f, 70f))
+        assertEquals(0, run.frames(2).count(Color.Magenta), "the empty half of the picture")
+        run.point(onHeap)
+        field.isPaused = true
+        assertEquals(0, run.frames(2).count(Color.Magenta))
+        field.isPaused = false
+        run.point(Offset(5f, 5f))
+        assertEquals(0, run.frames(2).count(Color.Magenta), "a panel")
+        field.things = listOf(box(WorldPosition(1f, 2f), "heap", mirrored = true))
+        run.point(Offset(60f, 70f))
+        assertTrue(run.frames(2).count(Color.Magenta) > 0)
+        run.scene.close()
+    }
+
+    @Test
+    fun rightClickComesUpToThing() {
+        val run = Run(Field(cacheTerrain = true))
+        var times = 0
+        run.field.things = listOf(box(WorldPosition(1f, 2f), "heap"))
+        run.field.thingActions["heap"] = CharacterAction("search", 1f) { times++ }
+        run.frames(3)
+        run.rightClick(Offset(80f, 70f))
+        assertEquals(WorldPosition(1f, 2f), run.field.controls.playerTarget)
+        run.frames(120)
+        assertEquals(1, times)
+        val at = run.field.world.player.position
+        assertEquals(1f, Offset(1f - at.x, 2f - at.y).getDistance(), .1f)
+        run.scene.close()
+    }
+
+    /** The heap stands on closed tiles, and the way ends two tiles away from its middle. */
+    @Test
+    fun wideThingIsReachedFromItsEdge() {
+        for (farthest in listOf(1f, 3f)) {
+            val run = Run(Field(cacheTerrain = true))
+            run.field.world.ground = PathGround { x, _ -> if (x >= 2) PathGround.IMPASSABLE else 1f }
+            var times = 0
+            run.frames(3)
+            run.field.controls.approach(WorldPosition(3.5f, .5f), 1f, farthest) { times++ }
+            run.frames(200)
+            assertEquals(if (farthest == 1f) 0 else 1, times)
+            assertNull(run.field.controls.playerTarget)
+            run.scene.close()
+        }
+    }
+
+    /** Both are under the pointer. Whoever is nearer to the viewer covers the other. */
+    @Test
+    fun thingWinsOnlyInFrontOfCharacter() {
+        for (depth in listOf(1.8f, 2.2f)) {
+            val run = Run(Field(cacheTerrain = true))
+            val robot = Robot(WorldPosition(1.5f, depth), 2f)
+            run.field.world.others += robot
+            run.field.things = listOf(box(WorldPosition(1f, 2f), "heap"))
+            val done = mutableListOf<String>()
+            run.field.actions[robot] = CharacterAction("talk", 5f) { done += "robot" }
+            run.field.thingActions["heap"] = CharacterAction("search", 5f) { done += "heap" }
+            run.frames(3)
+            run.rightClick(Offset(80f, 89f))
+            run.frames(2)
+            assertEquals(listOf(if (depth < 2f) "heap" else "robot"), done)
+            run.scene.close()
+        }
     }
 
     @Test

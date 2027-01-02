@@ -86,6 +86,8 @@ class PathFinder(private val maxTiles: Int = 5_000) {
         spent[closest] = 0f
         push(closest, closestLeft)
         var examined = 0
+        // Whoever is pressed into a corner may have only a diagonal way out.
+        val isPressed = ground.costAt(startX, startY) == PathGround.IMPASSABLE
         while (heapSize > 0 && examined < maxTiles) {
             val current = pop()
             if (isDone[current]) continue
@@ -105,7 +107,7 @@ class PathFinder(private val maxTiles: Int = 5_000) {
                 if (cost == PathGround.IMPASSABLE) continue
                 val isDiagonal = dx != 0 && dy != 0
                 // Do not squeeze past the corner of an impassable tile.
-                if (isDiagonal && (ground.costAt(x + dx, y) == PathGround.IMPASSABLE ||
+                if (isDiagonal && !(isPressed && parent[current] < 0) && (ground.costAt(x + dx, y) == PathGround.IMPASSABLE ||
                             ground.costAt(x, y + dy) == PathGround.IMPASSABLE)
                 ) continue
                 val next = indexOf[tileKey(x + dx, y + dy)] ?: discover(x + dx, y + dy)

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -20,6 +21,8 @@ import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.narrative.trimmed
 import com.witerius.kit.engine.rendering.SpriteBatch
 import com.witerius.kit.engine.rendering.freezeBitmap
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Pictures of trees, stones and other things that stand still. All of them share one image, so thousands are drawn in
@@ -64,8 +67,10 @@ class ScenerySprite(val sheet: ScenerySheet, val source: IntRect, val foot: Offs
 /**
  * A thing that stands still at [position]. If something moves it after all, change the position between frames
  * and sort the list again.
+ *
+ * @param subject what the picture shows, for the game itself. Lets it tell what the player has pointed at, see BaseGameField.actionsFor
  */
-class Scenery(val sprite: ScenerySprite, var position: WorldPosition, val mirrored: Boolean = false) {
+class Scenery(val sprite: ScenerySprite, var position: WorldPosition, val mirrored: Boolean = false, val subject: Any? = null) {
     internal var opacity = 1f
 }
 
@@ -96,6 +101,26 @@ fun List<Scenery>.mergedByDepth(others: List<Scenery>, projection: Projection): 
     others.isEmpty() -> this
     isEmpty() -> others
     else -> (this + others).sortedBy { projection.depthOf(it.position.x, it.position.y) }
+}
+
+/** The whole picture on the screen in pixels, along with its empty margins. */
+fun Scenery.boundsIn(viewport: Viewport): Rect = sprite.boundsOnScreen(this, viewport)
+
+/** Whether the picture itself, not its empty margins, is within about [reach] pixels of [point] on the screen. */
+internal fun Scenery.isAt(point: Offset, viewport: Viewport, reach: Float): Boolean {
+    val bounds = boundsIn(viewport)
+    if (!bounds.inflate(reach).contains(point)) return false
+    val source = sprite.source
+    val scale = source.width / bounds.width
+    val x = (point.x - bounds.left) * scale
+    val y = (point.y - bounds.top) * scale
+    val column = if (mirrored) source.width - x else x
+    val left = floor(column - reach * scale).toInt().coerceIn(0, source.width - 1)
+    val top = floor(y - reach * scale).toInt().coerceIn(0, source.height - 1)
+    val right = ceil(column + reach * scale).toInt().coerceIn(left + 1, source.width)
+    val bottom = ceil(y + reach * scale).toInt().coerceIn(top + 1, source.height)
+    val pixels = sprite.sheet.image(0).toPixelMap(source.left + left, source.top + top, right - left, bottom - top)
+    return (0 until pixels.height).any { j -> (0 until pixels.width).any { i -> pixels[i, j].alpha > .5f } }
 }
 
 internal fun ScenerySprite.boundsOnScreen(item: Scenery, viewport: Viewport): Rect {

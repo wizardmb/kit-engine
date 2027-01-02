@@ -17,6 +17,7 @@ import com.witerius.kit.engine.controls.blocksField
 fun PerformanceOverlay(
     monitor: PerformanceMonitor
 ) {
+    if (!monitor.isShown) return
     Column(
         modifier = Modifier
             .blocksField()
