@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.controls.CharacterAction
+import com.witerius.kit.engine.controls.ControlMode
+import com.witerius.kit.engine.controls.KeyBindings
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.math.Projection
@@ -165,6 +167,26 @@ class BaseGameFieldTest {
 
         run.key(Key.Escape, KeyEventType.KeyDown)
         assertEquals(1, run.backs)
+        run.scene.close()
+    }
+
+    @Test
+    fun keysCanBeReassigned() {
+        val run = Run(Field(cacheTerrain = true))
+        val player = run.field.world.player
+        run.frames(3)
+        run.key(Key.D, KeyEventType.KeyDown)
+        run.field.keyBindings = KeyBindings(right = Key.DirectionRight, switchMode = Key.Tab)
+        run.frames(3)
+        assertEquals(0f, player.position.x, "the old key is forgotten even while it is held")
+        run.key(Key.DirectionRight, KeyEventType.KeyDown)
+        run.frames(10)
+        assertTrue(player.position.x > .3f)
+        run.key(Key.DirectionRight, KeyEventType.KeyUp)
+        for (type in listOf(KeyEventType.KeyDown, KeyEventType.KeyUp)) run.key(Key.Q, type)
+        assertEquals(ControlMode.CHARACTER, run.field.controls.mode)
+        for (type in listOf(KeyEventType.KeyDown, KeyEventType.KeyUp)) run.key(Key.Tab, type)
+        assertEquals(ControlMode.STRATEGY, run.field.controls.mode)
         run.scene.close()
     }
 

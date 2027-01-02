@@ -2,11 +2,19 @@ package com.witerius.kit.engine.input
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import com.witerius.kit.engine.controls.KeyBindings
 
 /**
  * What the user pressed
  * */
 class InputManager {
+
+    /** Held keys are forgotten when it changes. */
+    var bindings = KeyBindings()
+        set(value) {
+            if (field != value) clear()
+            field = value
+        }
 
     private val pressedKeys = mutableSetOf<Key>()
 
@@ -26,10 +34,10 @@ class InputManager {
         var x = 0f
         var y = 0f
 
-        if (Key.W in pressedKeys) y--
-        if (Key.S in pressedKeys) y++
-        if (Key.A in pressedKeys) x--
-        if (Key.D in pressedKeys) x++
+        if (bindings.up in pressedKeys) y--
+        if (bindings.down in pressedKeys) y++
+        if (bindings.left in pressedKeys) x--
+        if (bindings.right in pressedKeys) x++
 
         val direction = Offset(x, y)
 

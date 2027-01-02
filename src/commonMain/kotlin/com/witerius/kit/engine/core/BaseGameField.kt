@@ -10,7 +10,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -28,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.controls.CharacterAction
 import com.witerius.kit.engine.controls.ControlManager
+import com.witerius.kit.engine.controls.KeyBindings
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.controls.handleGameKeyEvent
 import com.witerius.kit.engine.controls.handleGamePointerInput
@@ -65,6 +65,11 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     private val input = InputManager()
     val controls = ControlManager(world, input)
+
+    /** The player may change it at any time, for example in the settings of the game. */
+    var keyBindings: KeyBindings by input::bindings
+
+    private val focusRequester = FocusRequester()
 
     private val spriteBatch = SpriteBatch()
     private val terrainCache by lazy { TerrainCache(dispatcher = if (paintGroundInBackground) Dispatchers.Default else null) }
@@ -184,10 +189,14 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     protected open fun BoxScope.Hud() {
     }
 
+    /** Gives the keyboard back to the field, for example after a menu over it has closed. Call it while [Content] is shown. */
+    fun requestFocus() {
+        focusRequester.requestFocus()
+    }
+
     @Composable
     fun Content(onBack: () -> Unit, modifier: Modifier = Modifier) = key(this) {
         val currentOnBack by rememberUpdatedState(onBack)
-        val focusRequester = remember { FocusRequester() }
 
         Box(modifier.fillMaxSize()) {
             Canvas(

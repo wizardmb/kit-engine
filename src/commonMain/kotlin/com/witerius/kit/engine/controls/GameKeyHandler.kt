@@ -13,8 +13,9 @@ fun handleGameKeyEvent(
     controlManager: ControlManager,
     onBack: () -> Unit
 ): Boolean {
-    return when (event.key) {
-        Key.W, Key.A, Key.S, Key.D -> {
+    val bindings = inputManager.bindings
+    return when {
+        bindings.moves(event.key) -> {
             when (event.type) {
                 KeyEventType.KeyDown ->
                     inputManager.keyDown(event.key)
@@ -25,14 +26,14 @@ fun handleGameKeyEvent(
             true
         }
 
-        Key.Q -> {
+        event.key == bindings.switchMode -> {
             if (event.type == KeyEventType.KeyUp) {
                 controlManager.toggle()
             }
             true
         }
 
-        Key.Escape -> {
+        event.key == Key.Escape -> {
             onBack()
             true
         }
