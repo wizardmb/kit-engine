@@ -21,6 +21,8 @@ import com.witerius.kit.engine.core.BaseGameField
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
+import com.witerius.kit.engine.entities.Flagged
+import com.witerius.kit.engine.entities.Flags
 import com.witerius.kit.engine.fog.FogOfWar
 import com.witerius.kit.engine.hud.Hud
 import com.witerius.kit.engine.hud.HudSettings
@@ -47,7 +49,9 @@ internal val demoSkins = listOf(HudSkin(HudSkin.PLAIN, "KiT", HudTheme()))
 private object RobotCat : BaseCharacterType
 
 internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: KitCat = KIT_CATS.first()) :
-    BaseCharacter(position, DirectionWay.DOWN, CAT_SPEED) {
+    BaseCharacter(position, DirectionWay.DOWN, CAT_SPEED), Flagged {
+    override val entityId = Flags.PLAYER
+    override val flags = setOf(Flags.PLAYER, Flags.CREATURE)
     override val type: BaseCharacterType = RobotCat
     override var skin by mutableStateOf(skin)
     override val level = 1

@@ -276,6 +276,38 @@ class EditorLabelsTest {
         assertFalse("Чай" in labels())
     }
 
+    /** All groups together used to be "nobody" in a game that had not told who is in it. */
+    @Test
+    fun usersAreUnknownWithoutTheGame() {
+        val texts = ItemStrings.of("ru")
+        val groups = ItemUsers(groups = setOf(Flags.PLAYER, Flags.NPC, Flags.CREATURE, Flags.DEVICE, Flags.BUILDING, Flags.OBJECT))
+        store.saveItems(ItemSettings.Standard.with("tea", ItemDetails(allowed = groups)).with("gear", ItemDetails(allowed = ItemUsers(groups = setOf(Flags.DEVICE)))))
+        val catalog = NarrativeCatalogData(
+            characters = listOf(NarrativeEntryData("somebody")),
+            items = listOf("tea", "gear", "stone").map { NarrativeEntryData(it) }
+        )
+        open(tabs = 1, catalog = catalog)
+        click(strings.items)
+        click("stone")
+        assertTrue(texts.usedBy(texts.everybody) in labels(), "there are no rules")
+        click(strings.cancel)
+        click("tea")
+        assertTrue(texts.unknownUsers in labels())
+        click(strings.cancel)
+        click(texts.groups)
+        assertTrue(texts.unknownUsers in labels())
+        scene!!.close()
+
+        itemTools = ItemTools(targets = listOf(ItemTarget("player", "KiT", setOf(Flags.PLAYER, Flags.CREATURE))))
+        show()
+        click(strings.items)
+        click("tea")
+        assertTrue(texts.usedBy("KiT") in labels())
+        click(strings.cancel)
+        click("gear")
+        assertTrue(texts.usedBy(texts.nobody) in labels(), "there are no devices")
+    }
+
     /** The author sees at once who gets into a group with such flags. */
     @Test
     fun groupIsMadeOfFlags() {

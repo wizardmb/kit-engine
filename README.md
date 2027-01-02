@@ -297,7 +297,7 @@ The button **Items** opens the editor of items. An item has a category, a descri
 - A group is everybody and everything with all of its flags. The flags come from the code, from the interface
   [Flagged](src/commonMain/kotlin/com/witerius/kit/engine/entities/Flagged.kt). Characters, items, buildings, devices and objects can all implement it.
 
-Pass everybody in the game to the editor, and it shows who is in a group and who can use an item:
+Pass everybody in the game to the editor, and it shows who is in a group and who can use an item. Without them it says that the users are unknown:
 
 ```kotlin
 class Bee : BaseCharacter(...), Flagged {
@@ -864,7 +864,7 @@ NarrativeEditor(folder, onBack, events = listOf(NarrativeGameEvent("event:player
 - Группа это все, у кого есть каждый из её флагов. Флаги приходят из кода, из интерфейса
   [Flagged](src/commonMain/kotlin/com/witerius/kit/engine/entities/Flagged.kt). Его могут реализовать и персонажи, и предметы, и строения, и устройства, и объекты.
 
-Передайте редактору всех, кто есть в игре, и он покажет, кто попал в группу и кто может использовать предмет:
+Передайте редактору всех, кто есть в игре, и он покажет, кто попал в группу и кто может использовать предмет. Без них он напишет, что это неизвестно:
 
 ```kotlin
 class Bee : BaseCharacter(...), Flagged {

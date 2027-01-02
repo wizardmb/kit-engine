@@ -234,17 +234,22 @@ private fun ColumnScope.GroupsPage(state: NarrativeEditorState, texts: ItemStrin
         items(state.items.groups, key = { it.id }) { group ->
             ListRow(group.name(state.codes()), group.id, { onPopup(ItemPopup.EditGroup(group)) }, { onPopup(ItemPopup.DeleteGroup(group)) }) {
                 group.description(state.codes()).takeIf { it.isNotEmpty() }?.let { Label(it, size = 13) }
-                Members(group, targets, texts)
+                Members(group, state, targets, texts)
             }
         }
     }
 }
 
 @Composable
-private fun Members(group: ItemGroup, targets: List<ItemTarget>, texts: ItemStrings) {
+private fun Members(group: ItemGroup, state: NarrativeEditorState, targets: List<ItemTarget>, texts: ItemStrings) {
     Label(texts.needsFlags(group.flags.joinToString()), color = EditorColors.start, size = 12)
     val members = targets.filter { it in group }
-    Label(if (members.isEmpty()) texts.noMembers else texts.members(members.names()), color = EditorColors.muted, size = 12)
+    val shown = when {
+        members.isNotEmpty() -> texts.members(members.names())
+        state.itemTools.targets.isEmpty() -> texts.unknownUsers
+        else -> texts.noMembers
+    }
+    Label(shown, color = EditorColors.muted, size = 12)
 }
 
 @Composable
@@ -292,7 +297,7 @@ private fun GroupForm(state: NarrativeEditorState, group: ItemGroup?, strings: N
         isSame = flags == group?.flags.orEmpty(), isReady = flags.isNotEmpty(), onClose = onClose,
         more = { language ->
             FlagsField(state, flags, texts.groupFlagsHint, strings, texts) { flags = it }
-            if (flags.isNotEmpty()) Members(ItemGroup("", flags = flags), state.itemTargets(language), texts)
+            if (flags.isNotEmpty()) Members(ItemGroup("", flags = flags), state, state.itemTargets(language), texts)
         }
     ) { id, changed -> state.saveItems(settings.with(ItemGroup(id, changed, flags))) }
 }
