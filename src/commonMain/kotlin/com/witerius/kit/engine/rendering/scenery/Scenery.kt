@@ -10,11 +10,14 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import com.witerius.kit.engine.math.Projection
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
+import com.witerius.kit.engine.narrative.trimmed
 import com.witerius.kit.engine.rendering.SpriteBatch
 import com.witerius.kit.engine.rendering.freezeBitmap
 
@@ -64,6 +67,35 @@ class ScenerySprite(val sheet: ScenerySheet, val source: IntRect, val foot: Offs
  */
 class Scenery(val sprite: ScenerySprite, var position: WorldPosition, val mirrored: Boolean = false) {
     internal var opacity = 1f
+}
+
+/**
+ * A picture of an item from the catalog for the map, see [com.witerius.kit.engine.items.MapItems]. Make it once and keep it.
+ * Empty margins do not count.
+ *
+ * @param size of the longer side in tiles
+ */
+fun itemSprite(picture: ImageBitmap, size: Float = .6f): ScenerySprite {
+    val whole = picture.trimmed()
+    val scale = ITEM_SIDE.toFloat() / maxOf(whole.width, whole.height)
+    val fitted = IntSize((whole.width * scale).toInt().coerceAtLeast(1), (whole.height * scale).toInt().coerceAtLeast(1))
+    val image = ImageBitmap(ITEM_SIDE, ITEM_SIDE)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(ITEM_SIDE.toFloat(), ITEM_SIDE.toFloat())) {
+        val corner = IntOffset((ITEM_SIDE - fitted.width) / 2, ITEM_SIDE - fitted.height)
+        drawImage(whole, dstOffset = corner, dstSize = fitted, filterQuality = FilterQuality.High)
+    }
+    // It lies on the ground, so its lower part is nearer than the place itself.
+    val foot = Offset(ITEM_SIDE / 2f, ITEM_SIDE - fitted.height * .15f)
+    return ScenerySprite(ScenerySheet(image, ITEM_SIDE / size), IntRect(0, 0, ITEM_SIDE, ITEM_SIDE), foot)
+}
+
+private const val ITEM_SIDE = 128
+
+/** Both lists must be sorted from far to near, and so is the result, as BaseGameField.sceneryIn needs it. */
+fun List<Scenery>.mergedByDepth(others: List<Scenery>, projection: Projection): List<Scenery> = when {
+    others.isEmpty() -> this
+    isEmpty() -> others
+    else -> (this + others).sortedBy { projection.depthOf(it.position.x, it.position.y) }
 }
 
 internal fun ScenerySprite.boundsOnScreen(item: Scenery, viewport: Viewport): Rect {

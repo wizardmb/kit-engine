@@ -75,6 +75,9 @@ internal val KIT_CATS = listOf(
     segmented("Jumping", JumpingKitArt(), 2.2f, mobility = Mobility.JUMPER)
 )
 
+/** KiT's friend from the example of the story. He is not one of the bodies of KiT. */
+internal val KOLOBOK = segmented("Kolobok", BallKitArt(Color(0xFFF5A93B), listOf(Color(0xFFD9772B), Color(0xFFD9772B))), 1.5f)
+
 private fun segmented(
     name: String, art: SegmentedKitArt, scale: Float, groundOffset: Float = .28f, mobility: Mobility = Mobility.WALKER
 ) = KitCat(name, art.toAtlas(CAT_SPEED, scale, frameCount = 16, keepSharp = true), scale, groundOffset, mobility)

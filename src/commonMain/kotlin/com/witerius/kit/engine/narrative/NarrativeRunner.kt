@@ -2,6 +2,7 @@ package com.witerius.kit.engine.narrative
 
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import com.witerius.kit.engine.items.MapItem
 
 /** One line of the progress of the player. The game saves them in the order they come. */
 sealed interface NarrativeRecord
@@ -14,9 +15,23 @@ data class NarrativeRelationChange(val characterId: String, val relationId: Stri
 
 /**
  * The card gave the player [amount] of the item, or took them if the number is below zero. Comes right before the step of the card.
- * The runner does not know how many the player has, so the game decides what to do if there are too few.
+ * The game decides what to do if the player has too few.
+ *
+ * The player also takes items from the map, see [NarrativeRunner.take]. Then there is no step, and [mapItemId] tells the place.
+ *
+ * @param cardId keep it as it is, whatever is in it
  */
-data class NarrativeItemChange(val cardId: String, val itemId: String, val amount: Int) : NarrativeRecord
+data class NarrativeItemChange(val cardId: String, val itemId: String, val amount: Int) : NarrativeRecord {
+    /** The id of the [MapItem], or null if a card changed the number. */
+    val mapItemId: String? get() = cardId.takeIf { it.startsWith(MAP) }?.removePrefix(MAP)
+
+    internal companion object {
+        // No id of a card can have a colon.
+        private const val MAP = "map:"
+
+        fun of(item: MapItem) = NarrativeItemChange(MAP + item.id, item.item, item.amount)
+    }
+}
 
 /** The event happened [count] times by now. Only the last record of every event is needed, its place among the others does not matter. */
 data class NarrativeEventCount(val eventId: String, val count: Long) : NarrativeRecord
@@ -40,9 +55,11 @@ class NarrativeRunningCard internal constructor(val tab: String, val id: String,
  * - An answer changes relations of the character of the card. A card whose requirements are not met does not open:
  *   a linked one is skipped, and one with an event waits for the event to happen again. A task checks them when it is given.
  * - A card and its answers may give items and take them, see [NarrativeItemChange].
+ * - Items on the map are taken with [take], which sends the event [NarrativeEventId.found]. The player may find a thing before
+ *   being asked for it. So a card that waits for this event opens at once if the player still has one that no card has waited for.
  * - A fallback card opens only if none of the other cards after the same answer does. Cards that wait for their events do not count.
  *
- * Not thread-safe, use it on the UI thread. [current], [tasks] and [relation] are Compose state.
+ * Not thread-safe, use it on the UI thread. [current], [tasks], [items] and [relation] are Compose state.
  *
  * @param history what [onRecord] reported before, in the same order. Everything else is restored from it
  * @param onRecord save the record here
@@ -65,6 +82,20 @@ class NarrativeRunner(
     private val waiting = mutableStateListOf<NarrativeRunningCard>()
 
     private val counts = mutableStateMapOf<String, Long>()
+
+    private val amounts = mutableStateMapOf<String, Int>()
+
+    /**
+     * How many of each item the player has, by what the cards gave and took and by what was taken from the map.
+     * Items that the game itself gave or spent are not counted.
+     */
+    val items: Map<String, Int> get() = amounts
+
+    /** Ids of the items on the map that the player has taken. */
+    private val taken = HashSet<String>()
+
+    /** How many times the events [NarrativeEventId.found] happened and no card has passed because of them yet. */
+    private val unclaimed = HashMap<String, Int>()
 
     /** Repeatable cards that the story has come to, the latest at the end. */
     private val repeated = LinkedHashSet<NarrativeRunningCard>()
@@ -101,10 +132,11 @@ class NarrativeRunner(
         when (record) {
             is NarrativeEventCount -> counts[record.eventId] = record.count
             is NarrativeRelationChange -> change(record.characterId, record.relationId, record.amount)
-            is NarrativeItemChange -> Unit
+            is NarrativeItemChange -> receive(record)
             is NarrativeStep -> {
                 // Cards may have been deleted since the steps were saved.
                 val card = cards[record.cardId] ?: return
+                claim(card)
                 passedIds += card.id
                 expected -= card
                 expected += withoutRepeated(nextOf(card, record.outcome))
@@ -153,6 +185,36 @@ class NarrativeRunner(
         return found.isNotEmpty()
     }
 
+    /** The player has taken this item from the map, in this game or before it was saved. */
+    fun isTaken(item: MapItem): Boolean = item.id in taken
+
+    /** Gives the player an item from the map and sends [NarrativeEventId.found]. Returns false if it was taken before. */
+    fun take(item: MapItem): Boolean {
+        if (isTaken(item)) return false
+        val change = NarrativeItemChange.of(item)
+        receive(change)
+        onRecord(change)
+        emit(NarrativeEventId.found(item.item))
+        return true
+    }
+
+    private fun receive(change: NarrativeItemChange) {
+        // Nobody can give away more than they have.
+        amounts[change.itemId] = ((amounts[change.itemId] ?: 0).toLong() + change.amount).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        if (amounts[change.itemId] == 0) amounts -= change.itemId
+        if (taken.add(change.mapItemId ?: return)) NarrativeEventId.found(change.itemId).let { unclaimed[it] = (unclaimed[it] ?: 0) + 1 }
+    }
+
+    private fun claim(card: NarrativeRunningCard) {
+        unclaimed[card.data.eventId]?.let { unclaimed[card.data.eventId] = (it - 1).coerceAtLeast(0) }
+    }
+
+    /** What the card waits for has happened already: the player found the item before and has not given it away. */
+    private fun isFound(card: NarrativeRunningCard): Boolean {
+        val item = NarrativeEventId.foundItem(card.data.eventId) ?: return false
+        return (unclaimed[card.data.eventId] ?: 0) > 0 && item in amounts && (card.data.type == NarrativeCardType.ACTION || meetsRequirements(card))
+    }
+
     /** Passes the [current] card with one of its answers, or without one if it has none. */
     fun choose(outcome: String? = null) {
         val card = checkNotNull(current) { "There is no open card" }
@@ -197,7 +259,11 @@ class NarrativeRunner(
 
     private fun pass(card: NarrativeRunningCard, outcome: String?, silent: MutableSet<String>) {
         passedIds += card.id
-        for (change in itemChanges(card, outcome)) onRecord(change)
+        claim(card)
+        for (change in itemChanges(card, outcome)) {
+            receive(change)
+            onRecord(change)
+        }
         onRecord(NarrativeStep(card.tab, card.id, outcome))
         follow(nextOf(card, outcome), silent)
     }
@@ -211,7 +277,7 @@ class NarrativeRunner(
     private fun follow(next: Collection<NarrativeRunningCard>, silent: MutableSet<String>) {
         for (card in withoutRepeated(next)) {
             if (card in opened || card in waiting) continue
-            if (card.data.eventId.isEmpty()) open(card, silent) else waiting += card
+            if (card.data.eventId.isEmpty() || isFound(card)) open(card, silent) else waiting += card
         }
     }
 

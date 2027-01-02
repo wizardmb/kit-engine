@@ -42,7 +42,11 @@ internal class ItemStrings(
     val unknownUsers: String = "It is unknown who fits: the game has not told the editor who is in it. The developer passes the list in ItemTools.",
     val usedBy: (String) -> String = { "Can use it now: $it" },
     val pickUsers: String = "Groups and everybody in the game",
-    val group: String = "Group"
+    val group: String = "Group",
+    val places: String = "Where it lies on the map",
+    val placesHint: String = "In tiles: X to the right, Y down, the middle of the map is 0, 0. The main character picks the item up by walking over it, once in every place. A card that waits for it has the event id:",
+    val hidden: String = "Hidden",
+    val found: String = "The main character found it"
 ) {
     companion object {
         private val English = ItemStrings()
@@ -92,7 +96,11 @@ internal class ItemStrings(
             unknownUsers = "Неизвестно, кто подходит: игра не сообщила редактору, кто в ней есть. Список передаёт разработчик в ItemTools.",
             usedBy = { "Сейчас могут использовать: $it" },
             pickUsers = "Группы и все, кто есть в игре",
-            group = "Группа"
+            group = "Группа",
+            places = "Где лежит на карте",
+            placesHint = "В клетках: X вправо, Y вниз, середина карты это 0, 0. Герой подбирает предмет, когда проходит по нему, в каждом месте один раз. Id события для карточки, которая его ждёт:",
+            hidden = "Спрятан",
+            found = "Герой нашёл предмет"
         )
     }
 }

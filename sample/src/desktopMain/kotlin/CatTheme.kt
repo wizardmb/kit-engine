@@ -43,9 +43,12 @@ import com.witerius.kit.engine.hud.MinimapView
 import com.witerius.kit.engine.hud.TaskListSettings
 import java.util.Locale
 
+/** The code of the language of the system. */
+internal val demoLanguage: String = Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()
+
 /** What can be chosen in the editor of the demo. The ids are saved to `hud.json`, so they must not change. */
 internal val demoSkins: List<HudSkin> = run {
-    val isRussian = Locale.getDefault(Locale.Category.DISPLAY).language == "ru"
+    val isRussian = demoLanguage.substringBefore('-') == "ru"
     listOf(
         HudSkin(HudSkin.PLAIN, if (isRussian) "KiT, простой" else "KiT, plain", HudTheme()),
         HudSkin("cat", if (isRussian) "Кошачьи ушки" else "Cat ears", CatTheme)

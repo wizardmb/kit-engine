@@ -28,6 +28,7 @@ import com.witerius.kit.engine.items.ItemProperty
 import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.items.ItemText
 import com.witerius.kit.engine.items.ItemUsers
+import com.witerius.kit.engine.items.MapItem
 import com.witerius.kit.engine.movement.MovementType
 import com.witerius.kit.engine.entities.Positionable
 import com.witerius.kit.engine.controls.ControlModes
@@ -167,6 +168,17 @@ class EditorLabelsTest {
         frames()
     }
 
+    /** Fills the field to the right of the label. */
+    private fun typeBeside(label: String, text: String) {
+        val place = labels().getValue(label).let { it.positionInWindow + Offset(it.size.width.toFloat(), it.size.height / 2f) }
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        val field = scene!!.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }
+            .filter { SemanticsActions.SetText in it.config && it.positionInWindow.x >= place.x && place.y in it.positionInWindow.y..it.positionInWindow.y + it.size.height }
+            .minBy { it.positionInWindow.x }
+        field.config[SemanticsActions.SetText].action!!(AnnotatedString(text))
+        frames()
+    }
+
     private fun waitFor(label: String) {
         val deadline = System.currentTimeMillis() + 10_000
         while (label !in labels()) {
@@ -274,6 +286,38 @@ class EditorLabelsTest {
         assertTrue("Чай" in labels())
         click("Детали")
         assertFalse("Чай" in labels())
+    }
+
+    @Test
+    fun itemIsPutOnTheMap() {
+        val texts = ItemStrings.of("ru")
+        val other = MapItem("far", "gear", 1f, 2f)
+        store.saveMapItems(listOf(other))
+        itemTools = ItemTools(hasMap = true)
+        open(tabs = 1, catalog = NarrativeCatalogData(items = listOf(NarrativeEntryData("yarn", texts = mapOf("ru" to NarrativeEntryText("Клубок"))))))
+        click(strings.items)
+        click("Клубок")
+        clickPlus(texts.places)
+        typeBeside("X", "-8,5")
+        typeBeside("Y", "here")
+        click(strings.save)
+        assertEquals(listOf(other), store.loadMapItems(), "there is no such number")
+        typeBeside("Y", "3")
+        click(strings.save)
+        val [first, yarn] = store.loadMapItems()
+        assertEquals(other, first)
+        assertEquals(MapItem(yarn.id, "yarn", -8.5f, 3f), yarn)
+
+        click("Клубок")
+        assertTrue(NarrativeEventId.found("yarn") in labels())
+        click(strings.cancel)
+        scene!!.close()
+        show()
+        openForm()
+        click(strings.pickGameEvent)
+        click("Клубок: ${texts.found}")
+        click(strings.save)
+        assertEquals(NarrativeEventId.found("yarn"), store.load()!!.cards.values.single().eventId)
     }
 
     /** All groups together used to be "nobody" in a game that had not told who is in it. */

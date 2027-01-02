@@ -16,8 +16,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.witerius.kit.engine.animation.AnimationController
+import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
+import com.witerius.kit.engine.controls.CharacterAction
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
@@ -32,14 +34,18 @@ import com.witerius.kit.engine.hud.HudWindow
 import com.witerius.kit.engine.hud.PlanetSource
 import com.witerius.kit.engine.math.*
 import com.witerius.kit.engine.movement.MovementType
+import com.witerius.kit.engine.pathfinding.ObstacleGround
+import com.witerius.kit.engine.pathfinding.PathGround
+import com.witerius.kit.engine.physics.Obstacle
+import com.witerius.kit.engine.rendering.scenery.Scenery
+import com.witerius.kit.engine.rendering.scenery.mergedByDepth
 import com.witerius.kit.engine.narrative.themeOf
 import com.witerius.kit.engine.rendering.characters.*
 import com.witerius.kit.engine.rendering.terrain.terrainResolution
 import com.witerius.kit.engine.world.GameWorld
-import com.witerius.kit.engine.world.WorldSettings
 import com.witerius.kit.engine.world.meadow.MeadowLand
 import com.witerius.kit.engine.world.meadow.drawMeadow
-import java.util.Locale
+import kotlin.math.roundToInt
 
 private object RobotCat : BaseCharacterType
 
@@ -53,11 +59,13 @@ internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: Ki
     override val scale get() = skin.scale
 }
 
-/** The cat on the land from the engine. [settings] come from the editor. */
-internal class Meadow(settings: WorldSettings, val play: PlaySettings, override val player: Kit = Kit()) : GameWorld, PlanetSource {
-    val land = MeadowLand(settings)
+/** The cat on the [land] from the engine, along with those whom the [story] has brought there. */
+internal class Meadow(val land: MeadowLand, val play: PlaySettings, override val player: Kit = Kit(), val story: Story? = null) : GameWorld, PlanetSource {
+    /** Null if the author has deleted him from the list of characters. */
+    val kolobok = if (story?.hasKolobok == true) Kolobok(land.dryPlaceNear(Kolobok.PLACE)) else null
+
     override val fog = if (play.fog.isEnabled) FogOfWar(land.side, play.fog) else null
-    override val camera = GameCamera(settings.view.projection).apply { follow(player, instant = true) }
+    override val camera = GameCamera(land.settings.view.projection).apply { follow(player, instant = true) }
     override val projection get() = camera.projection
     override val side get() = land.side
 
@@ -67,18 +75,28 @@ internal class Meadow(settings: WorldSettings, val play: PlaySettings, override 
     /** The controls have already moved the cat. */
     fun update() {
         land.keepOut(player, stood, CAT_RADIUS, player.skin.mobility, if (player.isMoving) CAT_MASS else 0f)
+        kolobok?.run {
+            stayNear(player.position, side)
+            if (player.skin.mobility.usual != MovementType.FLY) keepOut(player)
+        }
         stood = player.position
     }
 
-    override fun groundFor(character: CharacterInt) = land.groundFor(character.position, CAT_RADIUS, player.skin.mobility)
+    override fun groundFor(character: CharacterInt): PathGround {
+        val ground = land.groundFor(character.position, CAT_RADIUS, player.skin.mobility)
+        val kolobok = kolobok ?: return ground
+        val body = Obstacle(kolobok, kolobok.position.x, kolobok.position.y, CAT_RADIUS, setOf(MovementType.FLY))
+        return ObstacleGround(CAT_RADIUS, player.skin.mobility, ground) { _, _, _, _ -> listOf(body) }
+    }
 
     override fun DrawScope.drawGround(viewport: Viewport) = drawMeadow(land, viewport)
 
-    /** The cat is alone. */
-    override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition, Boolean) -> Unit) = Unit
+    override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition, Boolean) -> Unit) {
+        kolobok?.let { visit(it.place, true) }
+    }
 }
 
-/** The preview in the editor has somebody to show on the maps. The cat itself is alone. */
+/** The preview in the editor has somebody to show on the maps. */
 internal class MeadowPreview(meadow: Meadow) : PlanetSource by meadow {
     override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition, Boolean) -> Unit) {
         for ([i, place] in listOf(WorldPosition(3f, 2f), WorldPosition(4f, 3f), WorldPosition(-12f, 6f), WorldPosition(5f, -8f), WorldPosition(-9f, -7f)).withIndex()) {
@@ -89,12 +107,20 @@ internal class MeadowPreview(meadow: Meadow) : PlanetSource by meadow {
 
 internal class MeadowField(world: Meadow, private val hud: HudSettings, private val onNarrative: () -> Unit) : BaseGameField<Meadow>(world) {
     private val animation = AnimationController()
-    private val parts = HudState(world, hud, demoSkins::themeOf, isMapAllowed = { !controls.modes.isCameraFree }).apply { strings = HudStrings.of(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
+    private val parts = HudState(world, hud, demoSkins::themeOf, isMapAllowed = { !controls.modes.isCameraFree }).apply { strings = HudStrings.of(demoLanguage) }
 
-    override val isPaused get() = parts.window != null
+    private val story = world.story
+
+    /** Somebody has nothing to say. The message goes away by itself. */
+    private var silent by mutableStateOf<String?>(null)
+
+    override val isPaused get() = parts.window != null || story?.runner?.current != null
+
+    internal fun toggle(window: HudWindow) = parts.toggle(window)
 
     /** Every window opens and closes with its own key, and Esc closes any of them. */
     override fun onKey(event: KeyEvent): Boolean {
+        if (story?.handleKey(event) == true) return true
         val window = when (event.key) {
             Key.M -> HudWindow.MAP
             Key.I -> HudWindow.INVENTORY
@@ -102,7 +128,7 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
             Key.Escape -> parts.window ?: return false
             else -> return false
         }
-        if (event.type == KeyEventType.KeyUp) parts.toggle(window)
+        if (event.type == KeyEventType.KeyUp) toggle(window)
         return true
     }
 
@@ -118,23 +144,35 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
         world.update()
         val cat = world.player.skin
         animation.update(cat.art, world.player.isMoving, deltaTime, cat.progressAt)
-        monitor.totalObjects = 1
+        world.kolobok?.let { story?.meet(it, world.player.position) }
+        story?.mapItems?.takeNear(world.player.position)
+        monitor.totalObjects = if (world.kolobok == null) 1 else 2
     }
 
     override fun charactersIn(viewport: Viewport): List<CharacterInt> {
         // The next cat is prepared in advance, otherwise nothing would be drawn right after the switch.
         val next = world.player.skin.next
         (next.art as? AtlasArt)?.preload(viewport.cellSize * next.scale)
-        return listOf(world.player).filter { viewport.isVisible(it.position, it.scale) }
+        return listOfNotNull(world.kolobok, world.player).filter { viewport.isVisible(it.position, it.scale) }
+            // Those who fly go last.
+            .sortedWith(compareBy({ isAboveScenery(it) }, { viewport.projection.depthOf(it.position.x, it.position.y) }))
     }
 
-    override fun artOf(character: CharacterInt) = world.player.skin.art
+    private val CharacterInt.cat get() = skin as KitCat
 
-    override fun animationOf(character: CharacterInt) = animation.animation
+    override fun artOf(character: CharacterInt) = character.cat.art
 
-    override fun animationProgressOf(character: CharacterInt) = animation.progress
+    override fun animationOf(character: CharacterInt) = if (character === world.player) animation.animation else CharacterAnimation.IDLE
 
-    override fun animationWeightOf(character: CharacterInt) = animation.weight
+    override fun animationProgressOf(character: CharacterInt) = if (character === world.player) animation.progress else 0f
+
+    override fun animationWeightOf(character: CharacterInt) = if (character === world.player) animation.weight else 1f
+
+    override fun actionsFor(character: CharacterInt): List<CharacterAction> {
+        val story = story ?: return emptyList()
+        if (character !is Kolobok) return emptyList()
+        return listOf(CharacterAction("talk", Kolobok.TALK_DISTANCE) { if (!story.talk(character, world.player.position)) silent = story.silence(character) })
+    }
 
     @Composable
     override fun BoxScope.Hud() {
@@ -142,7 +180,8 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
         val lod = terrainResolution(tilePx)
         Column(Modifier.align(Alignment.TopStart)) {
             BasicText(
-                "${controls.mode}   |   WASD · Click · Q · M · I · J · Scroll · Esc   |   Terrain ${lod} px/tile",
+                // The author needs the place of the cat to put items on the map.
+                world.player.position.let { "${controls.mode}   |   WASD · Click · Right click · Q · M · I · J · Scroll · Esc   |   X ${it.x.rounded()}  Y ${it.y.rounded()}   |   Terrain ${lod} px/tile" },
                 Modifier
                     .blocksField()
                     .background(Color(0xB3100F25))
@@ -151,23 +190,31 @@ internal class MeadowField(world: Meadow, private val hud: HudSettings, private 
             )
             PerformanceOverlay(monitor)
         }
-        Column(Modifier.align(Alignment.TopEnd).padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.End) {
+        // The list of tasks is in the upper corner.
+        Column(Modifier.align(Alignment.BottomEnd).padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.End) {
             CatButton(world.player.skin, { world.player.skin = it })
             DemoButton("Narrative editor", onNarrative)
         }
         Hud(parts)
+        story?.let { StoryHud(it, parts, demoSkins.themeOf(hud.journal.skin), silent) { silent = null } }
     }
+
+    private fun Float.rounded() = (this * 10).roundToInt() / 10f
 
     override fun DrawScope.drawGround(viewport: Viewport) = drawMeadow(world.land, viewport)
 
-    override fun sceneryIn(viewport: Viewport) = world.land.thingsIn(viewport)
+    override fun sceneryIn(viewport: Viewport): List<Scenery> {
+        val things = world.land.thingsIn(viewport)
+        val story = story ?: return things
+        return things.mergedByDepth(story.mapItems.sceneryIn(viewport, story::spriteOf), viewport.projection)
+    }
 
-    override fun isAboveScenery(character: CharacterInt) = world.player.skin.mobility.usual == MovementType.FLY
+    override fun isAboveScenery(character: CharacterInt) = character.cat.mobility.usual == MovementType.FLY
 
-    override fun groundOffsetOf(character: CharacterInt) = world.player.skin.groundOffset
+    override fun groundOffsetOf(character: CharacterInt) = character.cat.groundOffset
 
-    /** The same cat in the same place, but in a world with other [settings], [hud] and [play]. */
-    fun reopened(settings: WorldSettings, hud: HudSettings, play: PlaySettings): MeadowField =
-        if (settings == world.land.settings && hud == this.hud && play == world.play) this
-        else MeadowField(Meadow(settings, play, Kit(world.player.position, world.player.skin)), hud, onNarrative)
+    /** The same cat in the same place, but with what the author has changed. */
+    fun reopened(land: MeadowLand, hud: HudSettings, play: PlaySettings, story: Story?): MeadowField =
+        if (land === world.land && hud == this.hud && play == world.play && (story == this.story || story?.isSameAs(this.story) == true)) this
+        else MeadowField(Meadow(land, play, Kit(world.player.position, world.player.skin), story), hud, onNarrative)
 }

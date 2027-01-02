@@ -46,7 +46,8 @@ internal class NarrativeReset private constructor(
          * - items that these cards gave or took;
          * - cards that would now lead somewhere else because of those changes, otherwise that place would open out of nowhere;
          * - counts of the events of these cards, otherwise the first meeting would never happen again.
-         *   A count stays if a card that is still passed uses the same event, unless the number of the event matters to a reset card.
+         *   A count stays if a card that is still passed uses the same event, unless the number of the event matters to a reset card;
+         * - items taken from the map, if the count of [NarrativeEventId.found] goes: they lie there again, otherwise nobody could find them.
          *
          * To find this out, the history is played twice side by side: as it was and without the steps taken back.
          */
@@ -116,6 +117,7 @@ internal class NarrativeReset private constructor(
             itemChanges.forEach(::keep)
 
             val after = withoutCounts(project, kept, removed + cardId)
+            lostItems += kept.filterIsInstance<NarrativeItemChange>() - after.filterIsInstance<NarrativeItemChange>().toSet()
             val relations = lost.map { it.characterId to it.relationId }.distinct().mapNotNull { [character, relation] ->
                 val from = old.relation(character, relation) ?: return@mapNotNull null
                 RelationReset(character, relation, from, new.relation(character, relation) ?: from).takeIf { it.from != it.to }
@@ -142,7 +144,14 @@ internal class NarrativeReset private constructor(
             val numbered = cards.filter { it.meetings.isNotEmpty() }.mapTo(HashSet()) { it.eventId }
             val dropped = numbered + cards.map { it.eventId }.filter { it !in inUse }
             // Without a record the count would be restored from the steps that stay.
-            return history.filter { it !is NarrativeEventCount || it.eventId !in dropped } + numbered.filter { it in inUse }.map { NarrativeEventCount(it, 0) }
+            val stays = history.filter {
+                when (it) {
+                    is NarrativeEventCount -> it.eventId !in dropped
+                    is NarrativeItemChange -> it.mapItemId == null || NarrativeEventId.found(it.itemId) !in dropped
+                    else -> true
+                }
+            }
+            return stays + numbered.filter { it in inUse }.map { NarrativeEventCount(it, 0) }
         }
     }
 }

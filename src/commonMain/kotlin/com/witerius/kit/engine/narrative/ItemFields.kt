@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -31,6 +32,7 @@ import com.witerius.kit.engine.items.ItemDetails
 import com.witerius.kit.engine.items.ItemProperty
 import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.items.ItemUsers
+import com.witerius.kit.engine.items.MapItem
 
 /** What is being chosen for an item. */
 internal enum class ItemPicker { CATEGORY, ALLOWED, DENIED }
@@ -68,6 +70,47 @@ internal fun ItemFields(
     }
     Label(shown, color = EditorColors.start, size = 12)
     FlagsField(state, details.flags, texts.itemFlagsHint, strings, texts) { onChange(details.copy(flags = it)) }
+}
+
+/** A place of an item while it is being typed. */
+internal data class PlaceDraft(val id: String, val x: String = "0", val y: String = "0", val amount: String = "1", val isHidden: Boolean = false) {
+    constructor(item: MapItem) : this(item.id, item.x.shown(), item.y.shown(), item.amount.toString(), item.isHidden)
+
+    /** Null if something is not a number. */
+    fun of(itemId: String): MapItem? {
+        fun number(text: String) = text.trim().replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }
+        return MapItem(id, itemId, number(x) ?: return null, number(y) ?: return null, amount.trim().toIntOrNull()?.takeIf { it > 0 } ?: return null, isHidden)
+    }
+
+    private companion object {
+        fun Float.shown() = toString().removeSuffix(".0")
+    }
+}
+
+/** Places of the item on the map. The plus adds one more. */
+@Composable
+internal fun PlaceFields(itemId: String, places: List<PlaceDraft>, strings: NarrativeStrings, onChange: (List<PlaceDraft>) -> Unit) {
+    val texts = ItemStrings.of(strings.code)
+    fun change(place: PlaceDraft) = onChange(places.map { if (it.id == place.id) place else it })
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlusTitle(texts.places, false) { onChange(places + PlaceDraft(NarrativeStore.newId { id -> places.any { it.id == id } })) }
+        for (place in places) key(place.id) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Label("X", color = EditorColors.muted, size = 12)
+                InputField("", place.x, { change(place.copy(x = it)) }, Modifier.weight(1f))
+                Label("Y", color = EditorColors.muted, size = 12)
+                InputField("", place.y, { change(place.copy(y = it)) }, Modifier.weight(1f))
+                Label("×", color = EditorColors.muted)
+                InputField("", place.amount, { change(place.copy(amount = it)) }, Modifier.width(48.dp))
+                Checkbox(texts.hidden, place.isHidden) { change(place.copy(isHidden = it)) }
+                GlyphButton(Glyph.MINUS, { onChange(places - place) })
+            }
+        }
+        if (places.isNotEmpty()) {
+            Label(texts.placesHint, color = EditorColors.muted, size = 12)
+            SelectionContainer { Label(NarrativeEventId.found(itemId), size = 12) }
+        }
+    }
 }
 
 /** The first few names and how many more there are. */

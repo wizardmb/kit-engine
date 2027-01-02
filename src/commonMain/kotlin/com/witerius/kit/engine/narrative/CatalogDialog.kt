@@ -118,6 +118,8 @@ internal fun EntryForm(
     var draft by remember { mutableStateOf(initial) }
     val initialDetails = remember { if (original == null) ItemDetails(category) else state.items.details(original.id) }
     var details by remember { mutableStateOf(initialDetails) }
+    val initialPlaces = remember { state.mapItems.filter { it.item == original?.id }.map(::PlaceDraft) }
+    var places by remember { mutableStateOf(initialPlaces) }
     /** Windows of the fields of an item open over the form. */
     var picker by remember { mutableStateOf<ItemPicker?>(null) }
     var language by remember { mutableStateOf(initialLanguage) }
@@ -135,7 +137,7 @@ internal fun EntryForm(
     // Windows does not tell upper case from lower case in names of files, so ids do not differ only by it.
     val isTaken = isNew && state.catalog.entries(kind).any { it.id.equals(draft.id, ignoreCase = true) }
 
-    Modal(onDismiss = { if (draft == initial && details == initialDetails) onClose() }, refocus = isPickingArt to picker) {
+    Modal(onDismiss = { if (draft == initial && details == initialDetails && places == initialPlaces) onClose() }, refocus = isPickingArt to picker) {
         Window(width = 680.dp) {
             Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 LanguageList(state.languages, language, { language = it.code }, Modifier.width(170.dp))
@@ -157,6 +159,7 @@ internal fun EntryForm(
                             strings.description, text.description, { onText(text.copy(description = it)) }, lines = 3, placeholder = hint.description
                         )
                     }
+                    if (kind == NarrativeKind.ITEM && state.itemTools.hasMap) PlaceFields(draft.id, places, strings) { places = it }
                     if (kind == NarrativeKind.ITEM) ItemFields(state, draft.id, details, language, strings, { picker = it }) { details = it }
                     if (kind == NarrativeKind.LOCATION) {
                         SegmentSwitch(
@@ -174,9 +177,10 @@ internal fun EntryForm(
             }
             state.errorText(strings)?.let { Label(it, color = EditorColors.danger) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val placed = places.mapNotNull { it.of(draft.id) }
                 TextButton(
-                    strings.save, { if (if (kind == NarrativeKind.ITEM) state.saveItem(draft, details) else state.saveEntry(kind, draft)) onClose() },
-                    primary = true, enabled = NarrativeStore.isValidId(draft.id) && !isTaken
+                    strings.save, { if (if (kind == NarrativeKind.ITEM) state.saveItem(draft, details, placed) else state.saveEntry(kind, draft)) onClose() },
+                    primary = true, enabled = NarrativeStore.isValidId(draft.id) && !isTaken && placed.size == places.size
                 )
                 TextButton(strings.cancel, onClose)
             }

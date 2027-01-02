@@ -3,6 +3,8 @@ package com.witerius.kit.engine.narrative
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.items.ItemSettings
+import com.witerius.kit.engine.items.MapItem
+import com.witerius.kit.engine.items.problem
 import com.witerius.kit.engine.world.WorldSettings
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -58,6 +60,9 @@ class NarrativeProject(
     internal val oldCards: List<String> = emptyList()
 )
 
+/** A narrative for the first start, see [NarrativeStore.startWith]. Null [items] leave the standard settings of items. */
+class NarrativeExample(val project: NarrativeProject, val items: ItemSettings? = null, val mapItems: List<MapItem> = emptyList())
+
 /**
  * Reads and writes the narrative as JSON:
  * - `graph.json`: names of the tabs in their order
@@ -73,6 +78,7 @@ class NarrativeProject(
  * - `hud.json`: how the interface of the game looks, only after the author has changed it
  * - `play.json`: modes of control and the fog of war, only after the author has changed them
  * - `items.json`: kinds of items, their properties and who can use them, only after the author has changed something
+ * - `map-items.json`: items that lie on the map, only after there is one
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
 class NarrativeStore(private val files: NarrativeFiles) {
@@ -91,6 +97,26 @@ class NarrativeStore(private val files: NarrativeFiles) {
      * throws [NarrativeFormatException], because the next save would lose its content for good.
      */
     fun load(): NarrativeProject? = Loader().load()
+
+    /**
+     * Saves the [example] if the folder has no narrative yet, so that a new user has something to open and to change. Call it at every
+     * start: what the author has changed or deleted afterwards stays as it is. Does nothing if the folder cannot be written.
+     *
+     * @return true if the example was saved
+     */
+    fun startWith(example: () -> NarrativeExample): Boolean {
+        if (listOf(GRAPH, CATALOG).any { files.read(it) != null } || files.list(TABS).isNotEmpty()) return false
+        val made = example()
+        return try {
+            if (made.items != null && files.read(ITEMS) == null) saveItems(made.items)
+            if (made.mapItems.isNotEmpty()) saveMapItems(made.mapItems)
+            // Goes last. Until the first of these files is there, the next start tries again.
+            saveAll(made.project)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private inner class Loader {
         private val cards = LinkedHashMap<String, NarrativeCardData>()
@@ -460,6 +486,16 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun saveItems(items: ItemSettings) = write(ITEMS, ItemSettings.serializer(), items)
 
+    /** Items that lie on the map, for MapItems. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadMapItems(): List<MapItem> {
+        val items = read(MAP_ITEMS, ListSerializer(MapItem.serializer())) ?: return emptyList()
+        val problem = items.problem() ?: items.find { !isValidId(it.id) }?.let { "invalid id \"${it.id}\"" }
+        if (problem != null) throw NarrativeFormatException("$MAP_ITEMS: $problem")
+        return items
+    }
+
+    fun saveMapItems(items: List<MapItem>) = write(MAP_ITEMS, ListSerializer(MapItem.serializer()), items)
+
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
     internal val pictures = PictureCopies(files)
@@ -575,6 +611,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val HUD = "hud.json"
         private const val PLAY = "play.json"
         private const val ITEMS = "items.json"
+        private const val MAP_ITEMS = "map-items.json"
         private const val CATALOG = "catalog.json"
         private const val LANGUAGES = "languages.json"
         /** From a card to the one created next to it. */

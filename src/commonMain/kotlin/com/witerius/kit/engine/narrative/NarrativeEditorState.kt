@@ -13,6 +13,7 @@ import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.items.ItemDetails
 import com.witerius.kit.engine.items.ItemSettings
+import com.witerius.kit.engine.items.MapItem
 import com.witerius.kit.engine.world.WorldSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,8 @@ internal enum class TabNameCheck { FREE, INVALID, TAKEN }
  */
 internal class NarrativeEditorState(
     private val store: NarrativeStore, project: NarrativeProject, languageCode: String, world: WorldSettings? = null, hud: HudSettings? = null,
-    play: PlaySettings? = null, items: ItemSettings? = null, seed: Long? = null
+    play: PlaySettings? = null, items: ItemSettings? = null, seed: Long? = null,
+    mapItems: List<MapItem> = emptyList()
 ) {
 
     /** Languages the game is translated to, at least one. They have nothing to do with the language of the editor. */
@@ -92,6 +94,9 @@ internal class NarrativeEditorState(
     var itemTools by mutableStateOf(ItemTools())
     /** Kinds of items and rules for them. Names and pictures of the items are in the catalog. */
     val items: ItemSettings get() = savedItems ?: itemTools.standard
+    /** What lies on the map, in the order it was put there. */
+    var mapItems by mutableStateOf(mapItems)
+        private set
     var mode by mutableStateOf<BoardMode>(BoardMode.Browse)
     /** What [paste] adds to the board. */
     var copied by mutableStateOf<CopiedCards?>(null)
@@ -221,12 +226,16 @@ internal class NarrativeEditorState(
             .map { it.inLanguage(code, codes(code)) }
     }
 
-    /** Finds [gameEvents] by the name, the id or the character. Events of the character [first] go first. */
-    fun searchEvents(query: String, first: String): List<NarrativeGameEvent> {
+    /** What the player finds on the map. There is an event for every item that lies there. */
+    fun foundEvents(name: String): List<NarrativeGameEvent> = if (!itemTools.hasMap) emptyList() else
+        catalog.items.filter { item -> mapItems.any { it.item == item.id } }.map { NarrativeGameEvent(NarrativeEventId.found(it.id), it.id, name, it.name.ifBlank { it.id }) }
+
+    /** Finds [gameEvents] and [foundEvents] by the name, the id or the character. Events of the character [first] go first. */
+    fun searchEvents(query: String, first: String, foundName: String): List<NarrativeGameEvent> {
         val text = query.trim()
         fun NarrativeGameEvent.fits() = listOf(id, name, characterName).any { it.contains(text, ignoreCase = true) } ||
             catalogData.find(NarrativeKind.CHARACTER, characterId)?.texts.orEmpty().values.any { it.name.contains(text, ignoreCase = true) }
-        return gameEvents.filter { it.fits() }.sortedBy { it.characterId != first }
+        return (gameEvents + foundEvents(foundName)).filter { it.fits() }.sortedBy { it.characterId != first }
     }
 
     /** Tabs with [query] in the name, by the alphabet. The files keep the order in which the tabs were added. */
@@ -425,6 +434,7 @@ internal class NarrativeEditorState(
             hud?.let(store::saveHud)
             play?.let(store::savePlay)
             savedItems?.let(store::saveItems)
+            if (mapItems.isNotEmpty()) store.saveMapItems(mapItems)
         }
     }
 
@@ -510,9 +520,20 @@ internal class NarrativeEditorState(
         return true
     }
 
-    /** Saves an item of the catalog along with its [details]. They go first: without an entry they do no harm. */
-    fun saveItem(entry: NarrativeEntryData, details: ItemDetails): Boolean =
-        (details == items.details(entry.id) || saveItems(items.with(entry.id, details))) && saveEntry(NarrativeKind.ITEM, entry)
+    /** Saves an item of the catalog along with its [details] and [places]. They go first: without an entry they do no harm. */
+    fun saveItem(entry: NarrativeEntryData, details: ItemDetails, places: List<MapItem> = mapItems.filter { it.item == entry.id }): Boolean =
+        (details == items.details(entry.id) || saveItems(items.with(entry.id, details))) && savePlaces(entry.id, places) && saveEntry(NarrativeKind.ITEM, entry)
+
+    /** Puts the item only in these [places]. Writes nothing if nothing has changed. */
+    private fun savePlaces(itemId: String, places: List<MapItem>): Boolean {
+        val known = places.associateBy { it.id }
+        val old = mapItems.filter { it.item == itemId }.mapTo(HashSet()) { it.id }
+        val updated = mapItems.mapNotNull { if (it.item == itemId) known[it.id] else it } + places.filter { it.id !in old }
+        if (updated == mapItems) return true
+        if (!write { store.saveMapItems(updated) }) return false
+        mapItems = updated
+        return true
+    }
 
     /** Everybody and everything that can use items, with names in the language [code]: what the game knows, then the rest of the catalog. */
     fun itemTargets(code: String): List<ItemTarget> {
@@ -591,7 +612,10 @@ internal class NarrativeEditorState(
             copied = copied?.map { it.without(kind, entry.id) }
         }
         if (saved && old != null) write { store.pictures.deleteUnused(kind, old, catalogData) }
-        if (saved && kind == NarrativeKind.ITEM) saveItems(items.withoutItem(entry.id))
+        if (saved && kind == NarrativeKind.ITEM) {
+            saveItems(items.withoutItem(entry.id))
+            savePlaces(entry.id, emptyList())
+        }
         forgetTexts()
     }
 
@@ -673,7 +697,7 @@ internal class NarrativeEditorState(
             }
             return NarrativeEditorState(
                 store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, project.relations, recreated = project.recreated), languageCode,
-                store.loadWorld(), store.loadHud(), store.loadPlay(), store.loadItems(), store.loadSeed()
+                store.loadWorld(), store.loadHud(), store.loadPlay(), store.loadItems(), store.loadSeed(), store.loadMapItems()
             )
         }
     }

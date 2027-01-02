@@ -47,7 +47,7 @@ internal fun EventIdEditor(
             val names = others.take(3).joinToString { [tab, card] -> "$tab / ${card.title.ifBlank { strings.untitled }}" }
             Label(strings.sameEvent(if (others.size > 3) "$names…" else names), color = EditorColors.start, size = 12)
         }
-        if (state.gameEvents.isNotEmpty()) PartRow(strings.gameEvents) { Chip(strings.pickGameEvent, EditorColors.accent, onPickEvent) }
+        if (state.gameEvents.isNotEmpty() || state.foundEvents("").isNotEmpty()) PartRow(strings.gameEvents) { Chip(strings.pickGameEvent, EditorColors.accent, onPickEvent) }
         for (group in NarrativePartGroup.entries) {
             val buttons = state.eventParts.of(group)
             if (buttons.isNotEmpty()) PartRow(strings.partGroup(group)) {
@@ -73,7 +73,7 @@ internal fun GameEventsDialog(
 ) {
     var query by remember { mutableStateOf("") }
     val catalog = state.catalogIn(language)
-    val events = state.searchEvents(query, card.speakerId)
+    val events = state.searchEvents(query, card.speakerId, ItemStrings.of(strings.code).found)
     Modal(onClose) {
         Window(width = 560.dp) {
             Label(strings.characterEvents, size = 17, bold = true)
