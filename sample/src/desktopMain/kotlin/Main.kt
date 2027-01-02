@@ -33,11 +33,11 @@ private val catArts = KIT_CATS.map { NarrativeArt("KIT_${it.name.uppercase().rep
 
 /** The world that the author has set up in the editor. A damaged file must not keep the demo from starting. */
 private fun loadWorld(): WorldSettings = try {
-    NarrativeStore(NarrativeFolder(narrativeFolder)).loadWorld()
+    NarrativeStore(NarrativeFolder(narrativeFolder)).openWorld(MeadowWorld.standard)
 } catch (e: NarrativeFormatException) {
     System.err.println("The demo shows its standard world: ${e.message}")
-    null
-} ?: MeadowWorld.standard
+    MeadowWorld.standard
+}
 
 /** How the author has set up the interface. */
 private fun loadHud(): HudSettings = try {

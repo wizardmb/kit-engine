@@ -27,10 +27,17 @@ fun interface BiomePreview {
     suspend fun draw(biome: WorldBiome, view: WorldView, variant: Int, size: IntSize, tileSize: Float): ImageBitmap
 }
 
+/** Draws the whole planet from above the way the game does. Only the ground, without what stands on it. */
+fun interface PlanetPreview {
+    /** Called in the background. */
+    suspend fun draw(world: WorldSettings): ImageBitmap
+}
+
 /**
  * Pass it to the editor, and its settings get a page of the world and a map of the planet.
  * They are saved to `world.json`, see [NarrativeStore.loadWorld].
  *
  * @param standard the world until the author changes it. Its biomes can be brought back later
+ * @param planet shows what the seed of the world has made. Without it the editor shows only the number
  */
-class WorldTools(val standard: WorldSettings, val parts: List<WorldPart>, val preview: BiomePreview)
+class WorldTools(val standard: WorldSettings, val parts: List<WorldPart>, val preview: BiomePreview, val planet: PlanetPreview? = null)

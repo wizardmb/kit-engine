@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import com.witerius.kit.engine.core.mapChunks
 import com.witerius.kit.engine.generation.PeriodicNoise
 import com.witerius.kit.engine.generation.hash
+import com.witerius.kit.engine.generation.saltOf
 import com.witerius.kit.engine.math.Projection
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
@@ -72,6 +73,8 @@ class MeadowLand(val settings: WorldSettings = MeadowWorld.standard) {
     /** Length of the planet in tiles. */
     val side = size * AREA
 
+    private val salt = saltOf(settings.seed)
+
     private val biomes = ShortArray(side * side)
     private val grounds = ByteArray(side * side)
 
@@ -79,14 +82,14 @@ class MeadowLand(val settings: WorldSettings = MeadowWorld.standard) {
     private val things = ByteArray(side * side)
 
     init {
-        val patches = PeriodicNoise(1, side, 8)
+        val patches = PeriodicNoise(salt + 1, side, 8)
         val patchAt = { tile: Int -> patches.noise(tile % side + .5f, tile / side + .5f) }
         // Noise is mostly near the middle. Its rank among the others makes shares of ground exact.
         val ranks = (side * side).let { count -> FloatArray(minOf(count, RANKS)) { patchAt((it.toLong() * count / minOf(count, RANKS)).toInt()) } }
         ranks.sort()
 
-        val bends = listOf(2, 3).map { PeriodicNoise(it, side, 32) }
-        val ripples = listOf(4, 5).map { PeriodicNoise(it, side, 8) }
+        val bends = listOf(2, 3).map { PeriodicNoise(salt + it, side, 32) }
+        val ripples = listOf(4, 5).map { PeriodicNoise(salt + it, side, 8) }
         /** Where on the map a tile is. The shifts make borders of biomes winding. */
         fun areaOf(at: Float, x: Float, y: Float, axis: Int): Int {
             val shift = (bends[axis].noise(x, y) - .5f) * 32f + (ripples[axis].noise(x, y) - .5f) * 10f
@@ -105,7 +108,7 @@ class MeadowLand(val settings: WorldSettings = MeadowWorld.standard) {
                 val ground = mixes[biome].groundAt((if (found < 0) -found - 1 else found) / ranks.size.toFloat())
                 biomes[tile] = biome.toShort()
                 grounds[tile] = ground.ordinal.toByte()
-                things[tile] = (mixes[biome].thingAt(ground, hash(column, row, 6), hash(column, row, 7))?.ordinal ?: NOTHING).toByte()
+                things[tile] = (mixes[biome].thingAt(ground, hash(column, row, salt + 6), hash(column, row, salt + 7))?.ordinal ?: NOTHING).toByte()
             }
         }
     }
@@ -135,8 +138,8 @@ class MeadowLand(val settings: WorldSettings = MeadowWorld.standard) {
         val kind = things[tile].toInt()
         if (kind == NOTHING || tile in emptied) return null
         return items.getOrPut((x.toLong() shl 32) or (y.toLong() and 0xFFFFFFFFL)) {
-            val at = WorldPosition(x + .2f + .6f * hash(tile, 0, 8), y + .3f + .6f * hash(tile, 0, 9))
-            Item(MeadowThing.entries[kind], tile, at, hash(tile, 0, 10) < .5f)
+            val at = WorldPosition(x + .2f + .6f * hash(tile, 0, salt + 8), y + .3f + .6f * hash(tile, 0, salt + 9))
+            Item(MeadowThing.entries[kind], tile, at, hash(tile, 0, salt + 10) < .5f)
         }
     }
 

@@ -41,6 +41,7 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
     val tools = state.worldTools
     val savedWorld = state.world ?: tools?.standard
     var world by remember { mutableStateOf(savedWorld) }
+    var seed by remember { mutableStateOf(state.seed) }
     val savedHud = state.hud ?: state.hudTools?.standard
     var hud by remember { mutableStateOf(savedHud) }
     val savedPlay = state.play ?: state.standardPlay
@@ -49,10 +50,11 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
     var deleting by remember { mutableStateOf<WorldBiome?>(null) }
     val isValid = relations.parameters.all { it.isValid }
     fun save(): Boolean = state.saveRelations(relations) && (world == savedWorld || world?.let(state::saveWorld) != false) &&
+        (seed == state.seed || seed?.let(state::saveSeed) != false) &&
         (hud == savedHud || hud?.let(state::saveHud) != false) && (play == savedPlay || play?.let(state::savePlay) != false)
 
     val shape = RoundedCornerShape(14.dp)
-    Modal({ if (relations == state.relations && world == savedWorld && hud == savedHud && play == savedPlay) onClose() }, refocus = deleting == null) {
+    Modal({ if (relations == state.relations && world == savedWorld && seed == state.seed && hud == savedHud && play == savedPlay) onClose() }, refocus = deleting == null) {
         Row(
             Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 1120.dp).fillMaxWidth().heightIn(max = 860.dp).fillMaxHeight()
                 .clip(shape).background(EditorColors.panel).border(1.dp, EditorColors.line, shape)
@@ -97,7 +99,7 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                             SettingsPage.WORLD -> if (tools != null) world?.let { current ->
                                 WorldPage(
                                     tools, current, language, state.codes(language.code), strings, biomeId, { biomeId = it }, { deleting = it },
-                                    onPlanet = { if (isValid && save()) onPlanet() }
+                                    onPlanet = { if (isValid && save()) onPlanet() }, seed = seed, onSeed = { seed = it }
                                 ) { world = it }
                             }
                             SettingsPage.PLAY -> state.standardPlay?.let { standard ->

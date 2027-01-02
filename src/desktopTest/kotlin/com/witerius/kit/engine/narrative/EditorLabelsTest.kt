@@ -535,6 +535,33 @@ class EditorLabelsTest {
         assertEquals(twoBiomes.biomes, store.loadWorld()!!.biomes)
     }
 
+    private fun typed(): List<String> {
+        frames()
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        return scene!!.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }
+            .mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
+    }
+
+    @Test
+    fun seedIsReplaced() {
+        openWorldPage()
+        assertEquals(null, store.loadSeed())
+        click(strings.newSeed)
+        assertEquals(null, store.loadSeed(), "nothing is written until Save")
+        click(strings.save)
+        val first = store.loadSeed()!!
+        assertEquals(null, store.loadWorld(), "the map of areas stays as it is")
+
+        click(strings.settings)
+        click(strings.world)
+        assertTrue(first.toString() in typed(), "the author sees the seed")
+        click(strings.shuffleAreas)
+        click(strings.newSeed)
+        click(strings.save)
+        assertTrue(store.loadSeed()!! > first)
+        assertEquals("field", store.loadWorld()!!.map.areas[1][1])
+    }
+
     @Test
     fun obstaclesAreSetUp() {
         openWorldPage()

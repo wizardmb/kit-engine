@@ -5,6 +5,7 @@ import com.witerius.kit.engine.movement.MovementType
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** From where the player sees the field. */
 @Serializable
@@ -146,13 +147,16 @@ data class ObstacleRules(val passableFor: Set<MovementType> = WAYS, val isMovabl
  * What the world looks like, `world.json` of the narrative folder. The author sets it up in the editor.
  *
  * @param obstacles by ids of nature and decorations. Things that are not here follow the rules of the standard world
+ * @param seed what grows where and how borders of biomes wind. It has a file of its own, because `world.json` appears only
+ * after the author has changed something, see NarrativeStore.openWorld. With 0 the world is always the same, for tests and previews
  */
 @Serializable
 data class WorldSettings(
     val view: WorldView = WorldView.ISOMETRIC,
     val biomes: List<WorldBiome>,
     val map: PlanetMap,
-    val obstacles: Map<String, ObstacleRules> = emptyMap()
+    val obstacles: Map<String, ObstacleRules> = emptyMap(),
+    @Transient val seed: Long = 0
 ) {
 
     fun biome(id: String): WorldBiome? = biomes.find { it.id == id }
@@ -166,6 +170,12 @@ data class WorldSettings(
     /** Areas of the deleted biome become [replacement]. */
     fun without(id: String, replacement: String): WorldSettings =
         copy(biomes = biomes.filter { it.id != id }, map = map.replaced(id, replacement))
+
+    /** Lays biomes out over the map at random. The game still begins in the same biome, because others may be closed to the hero. */
+    fun shuffled(random: Random = Random.Default): WorldSettings {
+        val middle = map.size / 2
+        return copy(map = PlanetMap.random(map.size, biomes.map { it.id }, random).with(middle, middle, map.areas[middle][middle]))
+    }
 
     /** What is wrong with the settings, or null. */
     fun problem(): String? {

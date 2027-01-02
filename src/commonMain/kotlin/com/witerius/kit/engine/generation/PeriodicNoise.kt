@@ -10,6 +10,17 @@ internal fun hash(x: Int, y: Int, seed: Int): Float {
 }
 
 /**
+ * Turns the seed of a world into a number to add to all seeds of its noise. Close seeds give numbers that are far apart,
+ * so worlds made one after another have nothing in common. 0 stays 0.
+ */
+fun saltOf(seed: Long): Int {
+    var n = seed
+    n = (n xor (n ushr 33)) * -0xae502812aa7333L
+    n = (n xor (n ushr 33)) * -0x3b314601e57a13adL
+    return (n xor (n ushr 33)).toInt()
+}
+
+/**
  * Smooth noise from 0 to 1 that repeats every [period] tiles, for a planet without edges.
  * It never changes, so many threads may use it at once.
  *
