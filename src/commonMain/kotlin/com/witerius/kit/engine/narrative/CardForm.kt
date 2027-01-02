@@ -119,7 +119,14 @@ internal fun CardForm(
                         if (!isSplit) InputField(
                             strings.speech, speech.text, { onSpeech(speech.copy(text = it)) }, lines = 3, placeholder = hint.dialogue?.text.orEmpty()
                         )
-                        if (!isSplit) Outcomes(state, card, hint, strings, onChange)
+                        if (!isSplit) Outcomes(state, card, hint, language, strings, onPickItem = { picker = Picker(NarrativeKind.ITEM, PickerGoal.ITEM_CHANGE, it) }, onChange)
+                    }
+                    if (!isSplit) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Label(strings.itemChanges, bold = true)
+                        Label(strings.itemChangesHint, color = EditorColors.muted, size = 12)
+                        ItemChanges(
+                            state, draft.itemChanges, language, strings, onPick = { picker = Picker(NarrativeKind.ITEM, PickerGoal.ITEM_CHANGE) }
+                        ) { draft = draft.copy(itemChanges = it) }
                     }
                     if (!isSplit) for (kind in NarrativeKind.entries - NarrativeKind.CHARACTER) {
                         References(state, kind, draft, language, strings, onAdd = { picker = Picker(kind) }) { draft = it }
@@ -148,6 +155,7 @@ internal fun CardForm(
                     PickerGoal.REFERENCES -> draft.references(kind)
                     PickerGoal.SPEAKER -> listOf(draft.speakerId)
                     PickerGoal.EVENT_PART -> NarrativeEventId.parts(draft.eventId)
+                    PickerGoal.ITEM_CHANGE -> draft.itemChangesOf(open.outcome).map { it.item }
                 },
                 onToggle = { entry ->
                     when (open.goal) {
@@ -157,19 +165,30 @@ internal fun CardForm(
                         }
                         PickerGoal.SPEAKER -> draft = draft.withSpeaker(entry)
                         PickerGoal.EVENT_PART -> draft = draft.copy(eventId = NarrativeEventId.of(NarrativeEventId.parts(draft.eventId) + entry.id))
+                        PickerGoal.ITEM_CHANGE -> {
+                            val old = draft.itemChangesOf(open.outcome)
+                            val new = old.filter { it.item != entry.id }
+                            draft = draft.withItemChanges(open.outcome, if (new.size < old.size) new else old + NarrativeItemAmount(entry.id))
+                        }
                     }
-                    if (open.goal != PickerGoal.REFERENCES) picker = null
+                    if (open.goal == PickerGoal.SPEAKER || open.goal == PickerGoal.EVENT_PART) picker = null
                 },
-                onDeleted = { id -> draft = draft.withReferences(kind, draft.references(kind) - id) },
+                onDeleted = { id -> draft = draft.without(kind, id) },
                 onClose = { picker = null }
             )
         }
     }
 }
 
-private enum class PickerGoal { REFERENCES, SPEAKER, EVENT_PART }
+private enum class PickerGoal { REFERENCES, SPEAKER, EVENT_PART, ITEM_CHANGE }
 
-private class Picker(val kind: NarrativeKind, val goal: PickerGoal = PickerGoal.REFERENCES)
+/** [outcome] is the answer that gives or takes the items, or null for the card itself. */
+private class Picker(val kind: NarrativeKind, val goal: PickerGoal = PickerGoal.REFERENCES, val outcome: String? = null)
+
+private fun NarrativeCardData.itemChangesOf(outcome: String?) = if (outcome == null) itemChanges else outcomeItems[outcome].orEmpty()
+
+private fun NarrativeCardData.withItemChanges(outcome: String?, changes: List<NarrativeItemAmount>) =
+    if (outcome == null) copy(itemChanges = changes) else copy(outcomeItems = (outcomeItems + (outcome to changes)).filterValues { it.isNotEmpty() })
 
 @Composable
 private fun Toggle(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -224,7 +243,8 @@ private fun Meetings(saved: NarrativeCardData, draft: NarrativeCardData, strings
 
 @Composable
 private fun Outcomes(
-    state: NarrativeEditorState, draft: NarrativeCard, hint: NarrativeCard, strings: NarrativeStrings, onChange: (NarrativeCard) -> Unit
+    state: NarrativeEditorState, draft: NarrativeCard, hint: NarrativeCard, language: String, strings: NarrativeStrings,
+    onPickItem: (outcome: String) -> Unit, onChange: (NarrativeCard) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(strings.outcomes, onAdd = {
@@ -243,6 +263,9 @@ private fun Outcomes(
             }
             Effects(state, outcome.effects, strings) { effects ->
                 onChange(draft.copy(outcomes = draft.outcomes.map { if (it.id == outcome.id) it.copy(effects = effects) else it }))
+            }
+            ItemChanges(state, outcome.itemChanges, language, strings, { onPickItem(outcome.id) }, Modifier.padding(start = 10.dp)) { changes ->
+                onChange(draft.copy(outcomes = draft.outcomes.map { if (it.id == outcome.id) it.copy(itemChanges = changes) else it }))
             }
         }
     }

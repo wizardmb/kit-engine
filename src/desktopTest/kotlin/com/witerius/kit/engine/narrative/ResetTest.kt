@@ -190,4 +190,50 @@ class ResetTest {
         assertTrue(NarrativeReset.of(merging, history, "common").isEmpty)
         assertFalse(NarrativeReset.of(merging, history, "a").isEmpty, "the event is counted already")
     }
+
+    /** The start gives two keys, one answer takes a key. The same item in the card and in the answer is one record. */
+    private val giving = project(
+        mapOf(
+            "a" to speech("a").copy(itemChanges = listOf(NarrativeItemAmount("key", 2), NarrativeItemAmount("tea"))),
+            "b" to speech("", "yes", "no").copy(
+                itemChanges = listOf(NarrativeItemAmount("key")),
+                outcomeItems = mapOf("yes" to listOf(NarrativeItemAmount("key", -2)), "no" to listOf(NarrativeItemAmount("key", -1)))
+            )
+        ),
+        NarrativeLink("a", "b")
+    )
+
+    @Test
+    fun itemsAreGivenAndTakenBack() {
+        val history = play(giving) {
+            emit("a")
+            choose()
+            choose("yes")
+        }.filter { it !is NarrativeEventCount }
+        val start = listOf(NarrativeItemChange("a", "key", 2), NarrativeItemChange("a", "tea", 1), NarrativeStep("Story", "a"))
+        assertEquals(start + listOf(NarrativeItemChange("b", "key", -1), NarrativeStep("Story", "b", "yes")), history)
+
+        val answer = NarrativeReset.of(giving, history, "b")
+        assertEquals(listOf("key" to 1), answer.items.map { it.itemId to it.amount })
+        assertEquals(start, answer.after)
+        val whole = NarrativeReset.of(giving, history, "a")
+        assertEquals(listOf("key" to -1, "tea" to -1), whole.items.map { it.itemId to it.amount })
+        assertTrue(whole.after.none { it is NarrativeItemChange || it is NarrativeStep })
+
+        val cancelled = play(giving) {
+            emit("a")
+            choose()
+            choose("no")
+        }
+        assertTrue(cancelled.none { it is NarrativeItemChange && it.cardId == "b" }, "the changes cancel out")
+    }
+
+    @Test
+    fun deletedItemLeavesCards() {
+        val card = giving.cards.getValue("b")
+        assertTrue(card.uses(NarrativeKind.ITEM, "key"))
+        assertEquals(card, card.with("en", card.inLanguage("en")), "the form keeps the items")
+        val without = card.without(NarrativeKind.ITEM, "key")
+        assertTrue(!without.uses(NarrativeKind.ITEM, "key") && without.outcomeItems.isEmpty())
+    }
 }

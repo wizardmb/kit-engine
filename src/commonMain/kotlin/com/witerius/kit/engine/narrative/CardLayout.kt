@@ -31,6 +31,7 @@ internal class CardLayout(
     val dialogueLines = card.dialogue?.let { lines("${it.speakerName}: ${it.text}", 2) } ?: 0
     val referencesY: Float
     val references: List<Reference> = NarrativeKind.entries.flatMap { kind -> card.references(kind).map { Reference(kind, it) } }
+    val itemsY: Float
     /** The warning of a card without answers. */
     val stopY: Float
     val outcomeY: List<Float>
@@ -63,6 +64,8 @@ internal class CardLayout(
         if (dialogueLines > 0) y += dialogueLines * LINE + 6f
         referencesY = y
         if (references.isNotEmpty()) y += (references.size + 1) / 2 * REFERENCE_ROW + 4f
+        itemsY = y
+        if (card.itemChanges.isNotEmpty()) y += LINE + 4f
         stopY = y
         if (null in stops) y += LINE + 4f
 
@@ -76,7 +79,7 @@ internal class CardLayout(
         outcomeY = card.outcomes.map { outcome ->
             val top = y
             y = output(outcome.id, top + OUTCOME_ROW / 2)
-            val notes = (if (outcome.effects.isNotEmpty()) 1 else 0) + (if (outcome.id in stops) 1 else 0)
+            val notes = (if (outcome.effects.isNotEmpty()) 1 else 0) + (if (outcome.itemChanges.isNotEmpty()) 1 else 0) + (if (outcome.id in stops) 1 else 0)
             y = max(y, top + OUTCOME_ROW + LINE * notes)
             top
         }

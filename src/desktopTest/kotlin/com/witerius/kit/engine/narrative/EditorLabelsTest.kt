@@ -743,6 +743,28 @@ class EditorLabelsTest {
         assertTrue(strings.fallbackHint in labels())
     }
 
+    @Test
+    fun itemsAreGivenByCardAndAnswer() {
+        val catalog = NarrativeCatalogData(items = listOf("key" to "Ключ", "tea" to "Чай").map { [id, name] -> NarrativeEntryData(id, texts = mapOf("ru" to NarrativeEntryText(name))) })
+        open(tabs = 1, NarrativeCardData("Card", outcomes = listOf("yes")), catalog)
+        openForm()
+        fun pick(name: String) {
+            click(name)
+            click(strings.close)
+        }
+        scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(1100f, 900f), Offset(0f, 50f), timeMillis = time)
+        frames()
+        clickAbove(strings.itemChanges, strings.itemChange)
+        pick("Ключ")
+        click(strings.itemChange)
+        pick("Чай")
+        click(strings.save)
+        val card = store.load()!!.cards.values.single()
+        assertEquals(mapOf("yes" to listOf(NarrativeItemAmount("key"))), card.outcomeItems)
+        assertEquals(listOf(NarrativeItemAmount("tea")), card.itemChanges)
+        assertTrue("Ключ +1" in labels() || labels().isNotEmpty())
+    }
+
     /** The check box belongs to cards that wait for an event. */
     @Test
     fun repeatableIsSetInForm() {

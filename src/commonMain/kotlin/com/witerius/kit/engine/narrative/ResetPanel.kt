@@ -47,6 +47,11 @@ internal fun ResetPanel(
                 val name = state.catalog.find(NarrativeKind.CHARACTER, change.characterId)?.name?.ifBlank { null } ?: change.characterId
                 Label("$name, ${state.relationName(change.relationId)}: ${change.from} → ${change.to}", Modifier.padding(horizontal = 8.dp, vertical = 3.dp), size = 13)
             }
+            if (reset.items.isNotEmpty()) Label(strings.items, Modifier.padding(top = 8.dp), EditorColors.muted, 12)
+            for (change in reset.items) {
+                val name = state.catalog.find(NarrativeKind.ITEM, change.itemId)?.name?.ifBlank { null } ?: change.itemId
+                Label("$name: ${if (change.amount > 0) "+" else ""}${change.amount}", Modifier.padding(horizontal = 8.dp, vertical = 3.dp), size = 13)
+            }
         }
         when (reset.next) {
             NarrativeReset.Next.OPENS -> Label(strings.resetOpens, size = 13)

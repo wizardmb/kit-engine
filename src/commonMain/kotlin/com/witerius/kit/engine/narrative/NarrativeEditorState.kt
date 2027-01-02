@@ -566,21 +566,20 @@ internal class NarrativeEditorState(
     }
 
     fun cardsWith(kind: NarrativeKind, id: String): Int =
-        boards.sumOf { board -> board.cards.count { id in it.data.references(kind) } }
+        boards.sumOf { board -> board.cards.count { it.data.uses(kind, id) } }
 
     /** Copies of pictures go with the entry. A picture of the game stays, because it may be in use elsewhere. */
     fun deleteEntry(kind: NarrativeKind, entry: NarrativeEntry) {
         val old = catalogData.find(kind, entry.id)
         val saved = write {
             for (board in boards) for (node in board.cards) {
-                val ids = node.data.references(kind)
-                if (entry.id !in ids) continue
-                val card = node.data.withReferences(kind, ids - entry.id)
+                if (!node.data.uses(kind, entry.id)) continue
+                val card = node.data.without(kind, entry.id)
                 store.saveCard(board.name, node.id, card, codes())
                 board.update(node.id, card)
             }
             saveCatalog(catalogData.with(kind, catalogData.entries(kind).filter { it.id != entry.id }))
-            copied = copied?.map { it.withReferences(kind, it.references(kind) - entry.id) }
+            copied = copied?.map { it.without(kind, entry.id) }
         }
         if (saved && old != null) write { store.pictures.deleteUnused(kind, old, catalogData) }
         if (saved && kind == NarrativeKind.ITEM) saveItems(items.withoutItem(entry.id))

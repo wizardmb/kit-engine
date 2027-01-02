@@ -252,6 +252,8 @@ tabs/<tab name>/cards/<title>_<id>/
   The languages are on the left, as in the form of a card: every parameter has a name in each of them.
 - An answer whose next cards may all fail their conditions is marked on the board. Add a card with "Open if the others did not fit" there, or the dialogue stops.
   Every character has values of its own. An answer has effects on the character of the card, such as "respect -10", and a card may open only if a value is within limits.
+- A card and every answer may give items to the player or take them: "-1" takes one. The runner reports it as [NarrativeItemChange](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) right before the step of the card,
+  and the game changes the inventory. Resetting a card takes these items back.
 - The labels of the editor are in the language of the system. If your game has a language setting, pass the selected code, and the editor follows it.
   There are labels in English and Russian, all other languages get English.
 
@@ -816,6 +818,8 @@ tabs/<название вкладки>/cards/<название>_<id>/
   Слева список языков, как в окне карточки: у каждого параметра своё название на каждом языке.
 - Если после ответа могут не подойти условия всех карточек, на схеме у него появляется предупреждение. Добавьте туда карточку с галочкой «Открыть, если остальные не подошли», иначе диалог оборвётся.
   У каждого персонажа свои значения. У ответа есть последствия для персонажа карточки, например «Уважение -10», а карточка может открываться, только если значение в заданных пределах.
+- Карточка и каждый ответ могут дать герою предметы или забрать их: «-1» забирает один. Движок сообщает об этом записью [NarrativeItemChange](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) прямо перед шагом карточки,
+  а игра меняет инвентарь. Сброс карточки возвращает всё как было.
 - Подписи редактора на языке системы. Если в игре есть настройка языка, передайте выбранный код, и редактор будет следовать за ней.
   Подписи есть на русском и английском, для остальных языков английские.
 

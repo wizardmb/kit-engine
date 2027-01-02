@@ -514,12 +514,15 @@ class NarrativeStore(private val files: NarrativeFiles) {
         val isFallback: Boolean = false,
         val isRepeatable: Boolean = false,
         val meetings: List<Long> = emptyList(),
+        val itemChanges: List<NarrativeItemAmount> = emptyList(),
+        val outcomeItems: Map<String, List<NarrativeItemAmount>> = emptyMap(),
         /** Codes that have files, including the languages that were taken off the list. */
         val languages: List<String> = emptyList()
     ) {
         constructor(card: NarrativeCardData, languages: List<String>) : this(
             card.title, card.type, card.separateStart, card.startCondition, card.eventId, card.speakerId, card.outcomes,
             card.characters, card.items, card.locations, card.effects, card.requirements, card.isFallback, card.isRepeatable, card.meetings,
+            card.itemChanges, card.outcomeItems,
             languages
         )
 
@@ -527,7 +530,8 @@ class NarrativeStore(private val files: NarrativeFiles) {
             title, type, separateStart, startCondition, eventId, speakerId, outcomes, characters, items, locations,
             texts.mapValues { [_, text] -> text.copy(outcomes = text.outcomes.filter { it.key in outcomes && it.value.isNotBlank() }) }
                 .filterValues { it != NarrativeCardText() },
-            effects.filter { [id, list] -> id in outcomes && list.isNotEmpty() }, requirements, isFallback, isRepeatable, meetings
+            effects.filter { [id, list] -> id in outcomes && list.isNotEmpty() }, requirements, isFallback, isRepeatable, meetings,
+            itemChanges, outcomeItems.filter { [id, list] -> id in outcomes && list.isNotEmpty() }
         )
     }
 

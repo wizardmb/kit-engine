@@ -353,6 +353,7 @@ private class CardPainter(
         val requirements = card.requirements.joinToString { strings.limits(state.relationName(it.relation), it.min, it.max) }
         text(node, "requirements", requirements, Offset(left, layout.requirementsY), RELATION)
         if (card.isFallback) text(node, "fallback", strings.fallback, Offset(left, layout.fallbackY), RELATION)
+        text(node, "items", itemsText(card.itemChanges), Offset(left, layout.itemsY), ITEMS)
         if (null in layout.stops) text(node, "stop", strings.mayStop, Offset(left, layout.stopY), WARNING)
         if (layout.taskLines > 0) text(node, "task", card.task.trim(), Offset(left, layout.taskY), BODY.orFaded(own.task), layout.taskLines)
         if (layout.descriptionLines > 0) {
@@ -380,10 +381,17 @@ private class CardPainter(
             text(node, "outcome$i", meeting ?: outcome.text.ifBlank { strings.outcome }, Offset(left, y + 6f), style)
             val effects = outcome.effects.joinToString { "${state.relationName(it.relation)} ${if (it.amount > 0) "+" else ""}${it.amount}" }
             text(node, "effects$i", effects, Offset(left, y + 25f), RELATION)
-            if (outcome.id in layout.stops) {
-                text(node, "stop$i", strings.mayStop, Offset(left, y + 25f + if (effects.isEmpty()) 0f else CardLayout.LINE), WARNING)
-            }
+            var notesY = y + 25f + if (effects.isEmpty()) 0f else CardLayout.LINE
+            val items = itemsText(outcome.itemChanges)
+            text(node, "items$i", items, Offset(left, notesY), ITEMS)
+            if (items.isNotEmpty()) notesY += CardLayout.LINE
+            if (outcome.id in layout.stops) text(node, "stop$i", strings.mayStop, Offset(left, notesY), WARNING)
         }
+    }
+
+    private fun itemsText(changes: List<NarrativeItemAmount>): String = changes.joinToString {
+        val name = state.catalog.find(NarrativeKind.ITEM, it.item)?.name?.ifBlank { null } ?: it.item
+        "$name ${if (it.amount > 0) "+" else ""}${it.amount}"
     }
 
     private fun DrawScope.drawPorts(node: CardNode, highlighted: LinkNode?) {
@@ -438,6 +446,7 @@ private class CardPainter(
         val SMALL = TextStyle(EditorColors.muted, 11.sp)
         val START = TextStyle(EditorColors.start, 11.sp)
         val RELATION = TextStyle(Color(0xFFFF9FCB), 11.sp)
+        val ITEMS = TextStyle(Color(0xFFE8C46A), 11.sp)
         val WARNING = TextStyle(EditorColors.danger, 11.sp, FontWeight.SemiBold)
         val EVENT = TextStyle(EditorColors.accent, 11.sp)
     }
