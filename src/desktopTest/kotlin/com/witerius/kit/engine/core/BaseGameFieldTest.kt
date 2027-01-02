@@ -32,6 +32,7 @@ import com.witerius.kit.engine.controls.ControlModes
 import com.witerius.kit.engine.controls.KeyBindings
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.fog.FogOfWar
+import com.witerius.kit.engine.fog.FogRevealer
 import com.witerius.kit.engine.math.DirectionWay
 import com.witerius.kit.engine.math.Projection
 import com.witerius.kit.engine.math.Viewport
@@ -61,6 +62,7 @@ class BaseGameFieldTest {
     private class World(projection: Projection) : GameWorld {
         override val player = Robot(WorldPosition(0f, 0f), 4f)
         override var fog: FogOfWar? = null
+        override val revealers = mutableListOf<FogRevealer>()
         val others = mutableListOf<Robot>()
         override val camera = GameCamera(projection).apply { follow(player, instant = true) }
     }
@@ -255,6 +257,27 @@ class BaseGameFieldTest {
             assertEquals(false, fog.isExplored(WorldPosition(20f, 20f)))
             run.scene.close()
         }
+    }
+
+    @Test
+    fun alliesAndBuildingsLiftFog() {
+        class Revealer(x: Float, override var revealsAs: FogRevealer.Kind?) : FogRevealer {
+            override val position = WorldPosition(x, 0f)
+        }
+        val tower = Revealer(10f, FogRevealer.Kind.BUILDING)
+        val soldier = Revealer(20f, null)
+        val field = Field(cacheTerrain = true)
+        val fog = FogOfWar(50, 1.5f, buildings = false)
+        field.world.fog = fog
+        field.world.revealers += listOf(tower, soldier)
+        val run = Run(field)
+        run.frames(2)
+        fun seen() = listOf(field.world.player, tower, soldier).map { fog.isVisible(it.position) }
+        assertEquals(listOf(true, false, false), seen())
+        soldier.revealsAs = FogRevealer.Kind.ALLY
+        run.frames(2)
+        assertEquals(listOf(true, false, true), seen())
+        run.scene.close()
     }
 
     /** The field is 100 px, a tile is 20 px and the camera starts at the player, so the click is two tiles to the right. */

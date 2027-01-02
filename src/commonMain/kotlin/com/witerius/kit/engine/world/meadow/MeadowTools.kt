@@ -45,8 +45,13 @@ fun meadowWorldTools(language: String = "en"): WorldTools {
                 MeadowThing.TALL_GRASS -> if (isRussian) "Высокая трава" else "Tall grass"
                 MeadowThing.BUSH -> if (isRussian) "Куст" else "Bush"
                 MeadowThing.STONE -> if (isRussian) "Камень" else "Stone"
+                MeadowThing.STUMP -> if (isRussian) "Пень" else "Stump"
+                MeadowThing.LOG -> if (isRussian) "Бревно" else "Log"
+                MeadowThing.FENCE -> if (isRussian) "Забор" else "Fence"
+                MeadowThing.SIGNPOST -> if (isRussian) "Указатель" else "Signpost"
+                MeadowThing.YARN_BALL -> if (isRussian) "Клубок" else "Ball of yarn"
             }
-            WorldPart(thing.name, BiomeGroup.NATURE, name) { MeadowArt.picture(thing) }
+            WorldPart(thing.name, thing.group, name) { MeadowArt.picture(thing) }
         },
         { world -> MeadowLand(world).let { land -> paintPlanet(land.side) { drawMeadow(land, it) } } },
         ::drawMeadowPreview

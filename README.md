@@ -297,7 +297,7 @@ The button **Items** opens the editor of items. An item has a category, a descri
 - A group is everybody and everything with all of its flags. The flags come from the code, from the interface
   [Flagged](src/commonMain/kotlin/com/witerius/kit/engine/entities/Flagged.kt). Characters, items, buildings, devices and objects can all implement it.
 
-Pass everybody in the game to the editor, and it shows who is in a group and who can use an item:
+Pass everybody in the game to the editor, and it shows who is in a group and who can use an item. Without them it says that the users are unknown:
 
 ```kotlin
 class Bee : BaseCharacter(...), Flagged {
@@ -446,8 +446,22 @@ and drawing order. Subclass it, create it with `remember` and show it with `fiel
   After a menu over the field closes, call `field.requestFocus()` so that it gets the keys again.
 - `field.controls.modes = ControlModes.CHARACTER` leaves only the character, and `STRATEGY` only the free camera. The key that switches them is then free for the game.
 - For a fog of war return `FogOfWar(side, sight)` from `fog` of your world, where `side` is the length of the closed world in tiles.
-  The field lifts it around `eyes()`, by default around the player, and hides characters out of sight. `toBytes()` and `restore()` are for saves.
-  `isVisible(position)` and `isExplored(position)` answer questions, and `FogPainter` draws the same fog over your own maps.
+  The field lifts it around the player and hides characters out of sight. `toBytes()` and `restore()` are for saves.
+- Allied units and buildings lift the fog too if they implement `FogRevealer` and the world returns them from `revealers`:
+
+  ```kotlin
+  class Watchtower(override val position: WorldPosition) : FogRevealer {
+      override val revealsAs = FogRevealer.Kind.BUILDING // ALLY for a unit, HERO for one who always does it, null for nobody at the moment
+  }
+
+  class MyWorld : GameWorld {
+      private val towers = mutableListOf<Watchtower>()
+      override val revealers: List<FogRevealer> get() = towers
+      override val fog = FogOfWar(side, settings) // FogSettings from the editor turn allies and buildings on and off
+  }
+  ```
+
+- `fog.isVisible(position)` and `fog.isExplored(position)` answer questions, and `FogPainter` draws the same fog over your own maps.
 - The author sets up both in the editor: pass `play = PlaySettings()` to `NarrativeEditor` and read them with `NarrativeStore.loadPlay()`.
 
 The look of the ground is a setting of the camera. The world itself stays a square grid, so the logic does not change:
@@ -866,7 +880,7 @@ NarrativeEditor(folder, onBack, events = listOf(NarrativeGameEvent("event:player
 - Группа это все, у кого есть каждый из её флагов. Флаги приходят из кода, из интерфейса
   [Flagged](src/commonMain/kotlin/com/witerius/kit/engine/entities/Flagged.kt). Его могут реализовать и персонажи, и предметы, и строения, и устройства, и объекты.
 
-Передайте редактору всех, кто есть в игре, и он покажет, кто попал в группу и кто может использовать предмет:
+Передайте редактору всех, кто есть в игре, и он покажет, кто попал в группу и кто может использовать предмет. Без них он напишет, что это неизвестно:
 
 ```kotlin
 class Bee : BaseCharacter(...), Flagged {
@@ -1015,8 +1029,22 @@ val hud = NarrativeStore(files).loadHud() ?: HudSettings()
   Когда меню поверх поля закрылось, вызовите `field.requestFocus()`, чтобы клавиши снова доставались полю.
 - `field.controls.modes = ControlModes.CHARACTER` оставляет только героя, а `STRATEGY` только свободную камеру. Клавиша переключения тогда свободна для игры.
 - Для тумана войны верните `FogOfWar(side, sight)` из `fog` своего мира, где `side` это длина замкнутого мира в клетках.
-  Поле открывает туман вокруг `eyes()`, по умолчанию вокруг героя, и прячет персонажей, которых не видно. Для сохранений есть `toBytes()` и `restore()`.
-  На вопросы отвечают `isVisible(position)` и `isExplored(position)`, а `FogPainter` рисует тот же туман на ваших картах.
+  Поле открывает туман вокруг героя и прячет персонажей, которых не видно. Для сохранений есть `toBytes()` и `restore()`.
+- Союзные юниты и постройки тоже открывают туман, если реализуют `FogRevealer`, а мир возвращает их из `revealers`:
+
+  ```kotlin
+  class Watchtower(override val position: WorldPosition) : FogRevealer {
+      override val revealsAs = FogRevealer.Kind.BUILDING // ALLY для юнита, HERO для того, кто открывает всегда, null, если сейчас не открывает
+  }
+
+  class MyWorld : GameWorld {
+      private val towers = mutableListOf<Watchtower>()
+      override val revealers: List<FogRevealer> get() = towers
+      override val fog = FogOfWar(side, settings) // FogSettings из редактора включает и выключает союзников и постройки
+  }
+  ```
+
+- На вопросы отвечают `fog.isVisible(position)` и `fog.isExplored(position)`, а `FogPainter` рисует тот же туман на ваших картах.
 - И то и другое автор настраивает в редакторе: передайте в `NarrativeEditor` параметр `play = PlaySettings()` и читайте настройки через `NarrativeStore.loadPlay()`.
 
 Вид земли настраивается в камере. Сам мир остаётся сеткой квадратов, поэтому логика не меняется:

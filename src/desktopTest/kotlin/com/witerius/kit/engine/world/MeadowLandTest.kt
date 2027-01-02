@@ -20,6 +20,7 @@ import com.witerius.kit.engine.world.meadow.MeadowWorld
 import com.witerius.kit.engine.world.meadow.drawMeadowPreview
 import com.witerius.kit.engine.world.meadow.meadowWorldTools
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -91,6 +92,20 @@ class MeadowLandTest {
         assertTrue(count(20, mapOf("SAND" to 50, "GRASS" to 50)) < count(20, grass), "otherwise only on grass")
     }
 
+    @Test
+    fun decorationsStandAmongNature() {
+        val nature = WorldBiome("a", ground = mapOf("GRASS" to 50, "WATER" to 50), nature = mapOf("FLOWERS" to 100), natureDensity = 10)
+        val empty = MeadowLand(planetOf(nature)).things().map { it.position }
+        val both = MeadowLand(planetOf(nature.copy(decor = mapOf("STUMP" to 50, "FENCE" to 50), decorDensity = 10)))
+        val things = both.things()
+        assertTrue(things.map { it.position }.containsAll(empty), "nature stays where it was")
+        val added = things.filter { it.position !in empty }
+        assertTrue(added.size > empty.size / 2)
+        assertTrue(added.none { both.groundAt(floor(it.position.x).toInt(), floor(it.position.y).toInt()) == MeadowGround.WATER }, "not in water")
+        val full = nature.copy(ground = mapOf("GRASS" to 100), natureDensity = 60, decor = mapOf("LOG" to 100), decorDensity = 60)
+        assertEquals(20 * 20, MeadowLand(planetOf(full)).things().count { it.position.x in -10f..<10f && it.position.y in -10f..<10f }, "a thing in every tile")
+    }
+
     private val stones = WorldBiome("a", ground = mapOf("GRASS" to 100), nature = mapOf("STONE" to 100), natureDensity = 3)
 
     @Test
@@ -101,7 +116,7 @@ class MeadowLandTest {
             val cat = Walker(stone)
             land.keepOut(cat, stone, .4f, mobility)
             assertEquals(stops, hypot(cat.position.x - stone.x, cat.position.y - stone.y) > .7f)
-            val cost = land.groundFor(WorldPosition(0f, 0f), .4f, mobility).costAt(kotlin.math.floor(stone.x).toInt(), kotlin.math.floor(stone.y).toInt())
+            val cost = land.groundFor(WorldPosition(0f, 0f), .4f, mobility).costAt(floor(stone.x).toInt(), floor(stone.y).toInt())
             assertEquals(stops, cost == PathGround.IMPASSABLE)
         }
     }

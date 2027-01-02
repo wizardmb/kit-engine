@@ -10,14 +10,19 @@ import androidx.compose.ui.window.*
 import com.witerius.kit.engine.fog.FogSettings
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.branding.KitStartup
+import com.witerius.kit.engine.entities.Flags
 import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.narrative.HudTools
+import com.witerius.kit.engine.narrative.ItemTarget
+import com.witerius.kit.engine.narrative.ItemTools
 import com.witerius.kit.engine.narrative.NarrativeArt
 import com.witerius.kit.engine.narrative.NarrativeEditor
 import com.witerius.kit.engine.narrative.NarrativeFolder
 import com.witerius.kit.engine.narrative.NarrativeFormatException
 import com.witerius.kit.engine.narrative.NarrativeStore
 import com.witerius.kit.engine.rendering.characters.clearCharacterBitmapCache
+import com.witerius.kit.engine.narrative.WorldTools
+import com.witerius.kit.engine.world.BiomeGroup
 import com.witerius.kit.engine.world.WorldSettings
 import com.witerius.kit.engine.world.meadow.MeadowWorld
 import com.witerius.kit.engine.world.meadow.meadowWorldTools
@@ -57,11 +62,18 @@ private fun loadPlay(): PlaySettings = try {
     null
 } ?: standardPlay
 
+/** Who can use items in the demo: KiT, whatever body it has, and everything that the author can put on the meadow. */
+internal fun demoItemTools(world: WorldTools): ItemTools {
+    val things = world.parts.filter { it.group != BiomeGroup.GROUND }.map { ItemTarget(it.id, it.name, setOf(Flags.OBJECT)) }
+    return ItemTools(targets = listOf(Kit().let { ItemTarget(it.entityId, "KiT", it.flags) }) + things)
+}
+
 fun main() = application {
     var isEditing by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(MeadowField(Meadow(loadWorld(), loadPlay()), loadHud(), onNarrative = { isEditing = true })) }
     val worldTools = remember { meadowWorldTools(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
     val hudTools = remember { HudTools(HudSettings(), demoSkins, MeadowPreview(Meadow(MeadowWorld.standard, standardPlay))) }
+    val itemTools = remember { demoItemTools(worldTools) }
     val screen = remember {
         GraphicsEnvironment.getLocalGraphicsEnvironment()
             .defaultScreenDevice.defaultConfiguration.bounds
@@ -88,7 +100,8 @@ fun main() = application {
                 arts = catArts,
                 world = worldTools,
                 hud = hudTools,
-                play = standardPlay
+                play = standardPlay,
+                items = itemTools
             )
             else field.Content(onBack = ::exitApplication)
         }

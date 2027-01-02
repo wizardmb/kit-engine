@@ -41,5 +41,9 @@ internal fun PlayPage(standard: PlaySettings, play: PlaySettings, strings: Narra
         Checkbox(strings.fogOfWar, fog.isEnabled) { onChange(play.copy(fog = fog.copy(isEnabled = it))) }
     }
     Label(strings.fogHint, color = EditorColors.muted, size = 13)
+    if (fog.isEnabled) {
+        Checkbox(strings.alliesLiftFog, fog.allies) { onChange(play.copy(fog = fog.copy(allies = it))) }
+        Checkbox(strings.buildingsLiftFog, fog.buildings) { onChange(play.copy(fog = fog.copy(buildings = it))) }
+    }
     NumberSlider(strings.sight, fog.sight, FogSettings.SIGHTS, fog.isEnabled) { onChange(play.copy(fog = fog.copy(sight = it))) }
 }

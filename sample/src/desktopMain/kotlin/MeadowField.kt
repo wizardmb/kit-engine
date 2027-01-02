@@ -21,6 +21,8 @@ import com.witerius.kit.engine.core.BaseGameField
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
+import com.witerius.kit.engine.entities.Flagged
+import com.witerius.kit.engine.entities.Flags
 import com.witerius.kit.engine.fog.FogOfWar
 import com.witerius.kit.engine.hud.Hud
 import com.witerius.kit.engine.hud.HudSettings
@@ -42,7 +44,9 @@ import java.util.Locale
 private object RobotCat : BaseCharacterType
 
 internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: KitCat = KIT_CATS.first()) :
-    BaseCharacter(position, DirectionWay.DOWN, CAT_SPEED) {
+    BaseCharacter(position, DirectionWay.DOWN, CAT_SPEED), Flagged {
+    override val entityId = Flags.PLAYER
+    override val flags = setOf(Flags.PLAYER, Flags.CREATURE)
     override val type: BaseCharacterType = RobotCat
     override var skin by mutableStateOf(skin)
     override val level = 1
@@ -52,7 +56,7 @@ internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: Ki
 /** The cat on the land from the engine. [settings] come from the editor. */
 internal class Meadow(settings: WorldSettings, val play: PlaySettings, override val player: Kit = Kit()) : GameWorld, PlanetSource {
     val land = MeadowLand(settings)
-    override val fog = if (play.fog.isEnabled) FogOfWar(land.side, play.fog.sight.toFloat()) else null
+    override val fog = if (play.fog.isEnabled) FogOfWar(land.side, play.fog) else null
     override val camera = GameCamera(settings.view.projection).apply { follow(player, instant = true) }
     override val projection get() = camera.projection
     override val side get() = land.side

@@ -57,12 +57,16 @@ internal fun ItemFields(
     UsersField(state, texts.allowed, texts.allowedHint, details.allowed, language, texts, { onPick(ItemPicker.ALLOWED) }) { onChange(details.copy(allowed = it)) }
     UsersField(state, texts.denied, texts.deniedHint, details.denied, language, texts, { onPick(ItemPicker.DENIED) }) { onChange(details.copy(denied = it)) }
     val targets = state.itemTargets(language).filter { it.entityId != id }
-    if (targets.isNotEmpty()) {
-        val rules = settings.with(id, details)
-        val users = targets.filter { rules.canUse(id, it) }
-        val shown = if (users.size == targets.size) texts.everybody else users.names().ifEmpty { texts.nobody }
-        Label(texts.usedBy(shown), color = EditorColors.start, size = 12)
+    val rules = settings.with(id, details)
+    val users = targets.filter { rules.canUse(id, it) }
+    val shown = when {
+        details.allowed == ItemUsers() && details.denied == ItemUsers() -> texts.usedBy(texts.everybody)
+        // The catalog alone has no flags of characters, so it cannot tell who is in a group.
+        state.itemTools.targets.isEmpty() -> texts.unknownUsers
+        users.size == targets.size -> texts.usedBy(texts.everybody)
+        else -> texts.usedBy(users.names().ifEmpty { texts.nobody })
     }
+    Label(shown, color = EditorColors.start, size = 12)
     FlagsField(state, details.flags, texts.itemFlagsHint, strings, texts) { onChange(details.copy(flags = it)) }
 }
 

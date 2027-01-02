@@ -276,6 +276,38 @@ class EditorLabelsTest {
         assertFalse("Чай" in labels())
     }
 
+    /** All groups together used to be "nobody" in a game that had not told who is in it. */
+    @Test
+    fun usersAreUnknownWithoutTheGame() {
+        val texts = ItemStrings.of("ru")
+        val groups = ItemUsers(groups = setOf(Flags.PLAYER, Flags.NPC, Flags.CREATURE, Flags.DEVICE, Flags.BUILDING, Flags.OBJECT))
+        store.saveItems(ItemSettings.Standard.with("tea", ItemDetails(allowed = groups)).with("gear", ItemDetails(allowed = ItemUsers(groups = setOf(Flags.DEVICE)))))
+        val catalog = NarrativeCatalogData(
+            characters = listOf(NarrativeEntryData("somebody")),
+            items = listOf("tea", "gear", "stone").map { NarrativeEntryData(it) }
+        )
+        open(tabs = 1, catalog = catalog)
+        click(strings.items)
+        click("stone")
+        assertTrue(texts.usedBy(texts.everybody) in labels(), "there are no rules")
+        click(strings.cancel)
+        click("tea")
+        assertTrue(texts.unknownUsers in labels())
+        click(strings.cancel)
+        click(texts.groups)
+        assertTrue(texts.unknownUsers in labels())
+        scene!!.close()
+
+        itemTools = ItemTools(targets = listOf(ItemTarget("player", "KiT", setOf(Flags.PLAYER, Flags.CREATURE))))
+        show()
+        click(strings.items)
+        click("tea")
+        assertTrue(texts.usedBy("KiT") in labels())
+        click(strings.cancel)
+        click("gear")
+        assertTrue(texts.usedBy(texts.nobody) in labels(), "there are no devices")
+    }
+
     /** The author sees at once who gets into a group with such flags. */
     @Test
     fun groupIsMadeOfFlags() {
@@ -533,10 +565,12 @@ class EditorLabelsTest {
         assertTrue(strings.modesCharacterHint in labels())
         described(strings.sight).config[SemanticsActions.SetProgress].action!!(14f)
         frames()
+        click(strings.buildingsLiftFog)
         click(strings.fogOfWar)
+        assertFalse(strings.alliesLiftFog in labels(), "there is nothing to lift")
         assertEquals(null, store.loadPlay(), "nothing is written until Save")
         click(strings.save)
-        assertEquals(PlaySettings(ControlModes.CHARACTER, FogSettings(isEnabled = false, sight = 20)), store.loadPlay())
+        assertEquals(PlaySettings(ControlModes.CHARACTER, FogSettings(isEnabled = false, sight = 20, buildings = false)), store.loadPlay())
 
         File(folder, "play.json").writeText("{\"fog\": {\"sight\": 500}}")
         assertFailsWith<NarrativeFormatException> { store.loadPlay() }
@@ -550,8 +584,8 @@ class EditorLabelsTest {
         map = PlanetMap.of(3) { x, _ -> if (x == 0) "desert" else "field" }
     )
 
-    private fun openWorldPage() {
-        worldTools = WorldTools(twoBiomes, listOf(
+    private fun openWorldPage(decor: List<WorldPart> = emptyList()) {
+        worldTools = WorldTools(twoBiomes, decor + listOf(
             WorldPart("GRASS", BiomeGroup.GROUND, "Трава") { ImageBitmap(8, 8) }, WorldPart("SAND", BiomeGroup.GROUND, "Песок") { ImageBitmap(8, 8) },
             WorldPart("TREE", BiomeGroup.NATURE, "Дерево") { ImageBitmap(8, 8) }, WorldPart("STONE", BiomeGroup.NATURE, "Камень") { ImageBitmap(8, 8) }
         )) { _, _, _, size, _ -> ImageBitmap(size.width, size.height) }
@@ -629,6 +663,37 @@ class EditorLabelsTest {
         val saved = store.loadWorld()!!
         assertEquals(mapOf("STONE" to ObstacleRules(ObstacleRules.WAYS - MovementType.WALK, isMovable = true)), saved.obstacles)
         assertEquals(twoBiomes.biomes, saved.biomes)
+    }
+
+    @Test
+    fun emptyGroupIsFilled() {
+        openWorldPage()
+        assertFalse(strings.decorParts in labels(), "the game has no decorations")
+        scene!!.close()
+
+        openWorldPage(listOf("COLUMN" to "Колонна", "GEAR" to "Шестерня").map { [id, name] -> WorldPart(id, BiomeGroup.DECOR, name) { ImageBitmap(8, 8) } })
+        store.saveWorld(twoBiomes.with(twoBiomes.biomes.first().copy(decorDensity = 0)))
+        scene!!.close()
+        show()
+        click(strings.settings)
+        click(strings.world)
+        assertTrue(strings.noParts in labels())
+        // Decorations are the last on the page.
+        scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 100f), timeMillis = time)
+        click("Колонна")
+        assertFalse(strings.noParts in labels())
+        assertFalse("Шестерня" in labels(), "the list is folded after the first choice")
+        click(strings.save)
+        store.loadWorld()!!.biome("field")!!.let {
+            assertEquals(mapOf("COLUMN" to 100), it.decor)
+            assertTrue(it.decorDensity > 0, "what was added can be seen")
+        }
+
+        click(strings.settings)
+        click(strings.world)
+        described("${strings.decorParts}: ${strings.density}").config[SemanticsActions.SetProgress].action!!(20f)
+        click(strings.save)
+        assertEquals(20, store.loadWorld()!!.biome("field")!!.decorDensity)
     }
 
     @Test

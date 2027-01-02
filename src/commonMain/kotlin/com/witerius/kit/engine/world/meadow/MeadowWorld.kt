@@ -2,6 +2,7 @@ package com.witerius.kit.engine.world.meadow
 
 import androidx.compose.ui.graphics.Color
 import com.witerius.kit.engine.movement.MovementType
+import com.witerius.kit.engine.world.BiomeGroup
 import com.witerius.kit.engine.world.ObstacleRules
 import com.witerius.kit.engine.world.PlanetMap
 import com.witerius.kit.engine.world.WorldBiome
@@ -17,16 +18,23 @@ enum class MeadowGround(internal val color: Color, internal val isGreen: Boolean
 }
 
 /**
- * What grows and lies on the ground. `world.json` refers to these by name, so the names must not change.
+ * What grows, lies and stands on the ground. `world.json` refers to these by name, so the names must not change.
  *
  * @param radius of the circle on the ground that it takes, in tiles
  * @param mass the heavier, the slower it is pushed. Only for things that the author has made movable
  */
-enum class MeadowThing(internal val radius: Float, internal val mass: Float, internal val isPlant: Boolean = true) {
+enum class MeadowThing(
+    internal val radius: Float, internal val mass: Float, internal val isPlant: Boolean = true, internal val group: BiomeGroup = BiomeGroup.NATURE
+) {
     FLOWERS(.15f, .3f),
     TALL_GRASS(.25f, .3f),
     BUSH(.42f, 2f),
-    STONE(.4f, 3f, isPlant = false)
+    STONE(.4f, 3f, isPlant = false),
+    STUMP(.34f, 6f, isPlant = false, BiomeGroup.DECOR),
+    LOG(.42f, 5f, isPlant = false, BiomeGroup.DECOR),
+    FENCE(.45f, 4f, isPlant = false, BiomeGroup.DECOR),
+    SIGNPOST(.16f, 3f, isPlant = false, BiomeGroup.DECOR),
+    YARN_BALL(.26f, .5f, isPlant = false, BiomeGroup.DECOR)
 }
 
 /**
@@ -68,7 +76,9 @@ object MeadowWorld {
             )
         ),
         // Everything else is in nobody's way.
-        obstacles = mapOf("STONE" to ObstacleRules(setOf(MovementType.FLY, MovementType.BURROW), isMovable = true))
+        obstacles = setOf("STONE", "STUMP", "LOG", "FENCE", "SIGNPOST", "YARN_BALL").associateWith {
+            ObstacleRules(setOf(MovementType.FLY, MovementType.BURROW), isMovable = it == "STONE" || it == "YARN_BALL")
+        }
     )
 
     private fun ground(water: Int = 0, sand: Int = 0, grass: Int = 0, lushGrass: Int = 0): Map<String, Int> =
