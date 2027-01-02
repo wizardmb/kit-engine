@@ -137,6 +137,15 @@ class EditorLabelsTest {
 
     private fun click(label: String) = click(labels().getValue(label).let { it.positionInWindow + Offset(it.size.width / 2f, it.size.height / 2f) })
 
+    /** Scrolls the page of settings until the label shows up, and clicks it. */
+    private fun clickOnPage(label: String) {
+        repeat(50) {
+            if (labels().getValue(label).positionInWindow.y < 960f) return click(label)
+            scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 1f), timeMillis = time)
+        }
+        error("The page does not scroll to: $label")
+    }
+
     /** Biomes have the same check boxes further down the page. */
     private fun clickAbove(below: String, label: String) {
         val limit = labels().getValue(below).positionInWindow.y
@@ -560,7 +569,7 @@ class EditorLabelsTest {
 
         click(strings.settings)
         click(strings.world)
-        click(strings.resetBiome)
+        clickOnPage(strings.resetBiome)
         click(strings.save)
         assertEquals(twoBiomes.biomes, store.loadWorld()!!.biomes)
     }
@@ -609,8 +618,8 @@ class EditorLabelsTest {
     @Test
     fun biomeIsClosed() {
         openWorldPage()
-        click(strings.canWalk)
-        click(strings.canFly)
+        clickOnPage(strings.canWalk)
+        clickOnPage(strings.canFly)
         click(strings.save)
         val [changed, same] = store.loadWorld()!!.biomes.partition { !it.isOpen }
         assertEquals(ObstacleRules.WAYS - MovementType.WALK - MovementType.FLY, changed.single().passableFor)
@@ -621,7 +630,7 @@ class EditorLabelsTest {
     fun deletedBiomeIsReplacedOnTheMap() {
         openWorldPage()
         click("Пустыня")
-        click(strings.deleteBiome)
+        clickOnPage(strings.deleteBiome)
         assertTrue(strings.replaceBiome("Пустыня", 3) in labels())
         // The chip of the page has the same text, and the one of the dialog comes later.
         click("Поле")

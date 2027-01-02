@@ -48,8 +48,9 @@ fun meadowWorldTools(language: String = "en"): WorldTools {
             }
             WorldPart(thing.name, BiomeGroup.NATURE, name) { MeadowArt.picture(thing) }
         },
+        { world -> MeadowLand(world).let { land -> paintPlanet(land.side) { drawMeadow(land, it) } } },
         ::drawMeadowPreview
-    ) { world -> MeadowLand(world).let { land -> paintPlanet(land.side) { drawMeadow(land, it) } } }
+    )
 }
 
 /** A piece of a planet that has no other biomes. */

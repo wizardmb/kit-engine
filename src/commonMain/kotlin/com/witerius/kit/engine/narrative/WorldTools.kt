@@ -40,4 +40,4 @@ fun interface PlanetPreview {
  * @param standard the world until the author changes it. Its biomes can be brought back later
  * @param planet shows what the seed of the world has made. Without it the editor shows only the number
  */
-class WorldTools(val standard: WorldSettings, val parts: List<WorldPart>, val preview: BiomePreview, val planet: PlanetPreview? = null)
+class WorldTools(val standard: WorldSettings, val parts: List<WorldPart>, val planet: PlanetPreview? = null, val preview: BiomePreview)
