@@ -1,6 +1,12 @@
 package com.witerius.kit.sample
 
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.fog.FogSettings
@@ -153,6 +159,19 @@ class StoryExampleTest {
         time += 16_666_667
     }
 
+    /** Clicks the topmost text like this. */
+    private fun click(label: String) {
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        val node = scene!!.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }
+            .last { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } }
+        val at = node.positionInWindow + Offset(node.size.width / 2f, node.size.height / 2f)
+        for (type in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) {
+            scene!!.sendPointerEvent(type, at, button = if (type == PointerEventType.Move) null else PointerButton.Primary)
+            frames(5)
+        }
+        frames(30)
+    }
+
     private fun shoot(name: String) {
         val image = scene!!.render(time)
         val shots = System.getenv("SHOTS")
@@ -212,5 +231,9 @@ class StoryExampleTest {
             Thread.sleep(15)
         }
         shoot("8-editor")
+        val isRussian = demoLanguage.startsWith("ru")
+        click(if (isRussian) "Предметы" else "Items")
+        click(if (isRussian) "Клубок" else "Ball of yarn")
+        shoot("9-item")
     }
 }
