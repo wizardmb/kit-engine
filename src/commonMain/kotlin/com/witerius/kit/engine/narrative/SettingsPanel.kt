@@ -26,10 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.witerius.kit.engine.hud.PlanetSource
 import com.witerius.kit.engine.world.WorldBiome
 
 /** What can be set up. Each one is an item of the menu on the left. */
-private enum class SettingsPage { RELATIONS, WORLD }
+private enum class SettingsPage { RELATIONS, WORLD, PLAY, MINIMAP, WORLD_MAP, INVENTORY, JOURNAL, TASK_LIST }
 
 /** Settings of the narrative. Nothing changes until Save. */
 @Composable
@@ -40,25 +41,44 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
     val tools = state.worldTools
     val savedWorld = state.world ?: tools?.standard
     var world by remember { mutableStateOf(savedWorld) }
+    var seed by remember { mutableStateOf(state.seed) }
+    val savedHud = state.hud ?: state.hudTools?.standard
+    var hud by remember { mutableStateOf(savedHud) }
+    val savedPlay = state.play ?: state.standardPlay
+    var play by remember { mutableStateOf(savedPlay) }
     var biomeId by remember { mutableStateOf(savedWorld?.biomes?.first()?.id.orEmpty()) }
     var deleting by remember { mutableStateOf<WorldBiome?>(null) }
     val isValid = relations.parameters.all { it.isValid }
-    fun save(): Boolean = state.saveRelations(relations) && (world == savedWorld || world?.let(state::saveWorld) != false)
+    fun save(): Boolean = state.saveRelations(relations) && (world == savedWorld || world?.let(state::saveWorld) != false) &&
+        (seed == state.seed || seed?.let(state::saveSeed) != false) &&
+        (hud == savedHud || hud?.let(state::saveHud) != false) && (play == savedPlay || play?.let(state::savePlay) != false)
 
     val shape = RoundedCornerShape(14.dp)
-    Modal({ if (relations == state.relations && world == savedWorld) onClose() }, refocus = deleting == null) {
+    Modal({ if (relations == state.relations && world == savedWorld && seed == state.seed && hud == savedHud && play == savedPlay) onClose() }, refocus = deleting == null) {
         Row(
             Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 1120.dp).fillMaxWidth().heightIn(max = 860.dp).fillMaxHeight()
                 .clip(shape).background(EditorColors.panel).border(1.dp, EditorColors.line, shape)
         ) {
             Column(Modifier.width(240.dp).fillMaxHeight().background(EditorColors.board).padding(12.dp), Arrangement.spacedBy(6.dp)) {
                 Label(strings.settings, Modifier.padding(start = 8.dp, bottom = 8.dp), size = 17, bold = true)
-                for (option in SettingsPage.entries) if (option != SettingsPage.WORLD || tools != null) {
+                for (option in SettingsPage.entries) if (when (option) {
+                        SettingsPage.RELATIONS -> true
+                        SettingsPage.WORLD -> tools != null
+                        SettingsPage.PLAY -> state.standardPlay != null
+                        SettingsPage.MINIMAP, SettingsPage.INVENTORY, SettingsPage.JOURNAL, SettingsPage.TASK_LIST -> state.hudTools != null
+                        SettingsPage.WORLD_MAP -> state.hudTools?.map is PlanetSource
+                    }) {
                     val isSelected = option == page
                     Label(
                         when (option) {
                             SettingsPage.RELATIONS -> strings.relations
                             SettingsPage.WORLD -> strings.world
+                            SettingsPage.PLAY -> strings.play
+                            SettingsPage.MINIMAP -> strings.minimap
+                            SettingsPage.WORLD_MAP -> strings.worldMap
+                            SettingsPage.INVENTORY -> HudPageStrings.of(strings.code).inventory
+                            SettingsPage.JOURNAL -> HudPageStrings.of(strings.code).journal
+                            SettingsPage.TASK_LIST -> HudPageStrings.of(strings.code).taskList
                         },
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (isSelected) EditorColors.accent else Color.Transparent)
                             .clickable { page = option }.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -68,7 +88,8 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(Modifier.weight(1f)) {
-                    LanguageList(
+                    // Nothing on the other pages has names.
+                    if (page == SettingsPage.RELATIONS || page == SettingsPage.WORLD) LanguageList(
                         state.languages, language.code, { language = it },
                         Modifier.width(160.dp).fillMaxHeight().border(1.dp, EditorColors.board).padding(8.dp)
                     )
@@ -78,8 +99,27 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                             SettingsPage.WORLD -> if (tools != null) world?.let { current ->
                                 WorldPage(
                                     tools, current, language, state.codes(language.code), strings, biomeId, { biomeId = it }, { deleting = it },
-                                    onPlanet = { if (isValid && save()) onPlanet() }
+                                    onPlanet = { if (isValid && save()) onPlanet() }, seed = seed, onSeed = { seed = it }
                                 ) { world = it }
+                            }
+                            SettingsPage.PLAY -> state.standardPlay?.let { standard ->
+                                play?.let { current -> PlayPage(standard, current, strings) { play = it } }
+                            }
+                            SettingsPage.MINIMAP -> state.hudTools?.let { hudTools ->
+                                hud?.let { current -> MinimapPage(hudTools, current.minimap, strings) { hud = current.copy(minimap = it) } }
+                            }
+                            SettingsPage.WORLD_MAP -> state.hudTools?.let { hudTools ->
+                                val planet = hudTools.map as? PlanetSource
+                                hud?.let { current -> if (planet != null) WorldMapPage(hudTools, planet, current.map, play?.modes?.isCameraFree == true, strings) { hud = current.copy(map = it) } }
+                            }
+                            SettingsPage.INVENTORY -> state.hudTools?.let { hudTools ->
+                                hud?.let { current -> InventoryPage(state, hudTools, current.inventory, strings) { hud = current.copy(inventory = it) } }
+                            }
+                            SettingsPage.JOURNAL -> state.hudTools?.let { hudTools ->
+                                hud?.let { current -> JournalPageSettings(hudTools, current.journal, strings) { hud = current.copy(journal = it) } }
+                            }
+                            SettingsPage.TASK_LIST -> state.hudTools?.let { hudTools ->
+                                hud?.let { current -> TaskListPage(hudTools, current.tasks, strings) { hud = current.copy(tasks = it) } }
                             }
                         }
                     }

@@ -41,7 +41,9 @@ data class NarrativeCard(
      * Numbers of meetings with cards of their own, usually only the first one. Empty if the start does not tell meetings apart.
      * Otherwise it shows nothing by itself: every time its event happens, it opens the card for this number or the one for all the other numbers.
      */
-    val meetings: List<Long> = emptyList()
+    val meetings: List<Long> = emptyList(),
+    /** What the player gets or gives away when the card is passed, with any answer. A start that tells meetings apart does not do it. */
+    val itemChanges: List<NarrativeItemAmount> = emptyList()
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
         NarrativeKind.CHARACTER -> (listOf(dialogue?.speakerId.orEmpty()) + characters).filter { it.isNotEmpty() }.distinct()
@@ -66,8 +68,14 @@ data class NarrativeOutcome(
     val id: String,
     val text: String = "",
     /** What the answer changes in the character of the card. */
-    val effects: List<NarrativeEffect> = emptyList()
+    val effects: List<NarrativeEffect> = emptyList(),
+    /** What the player gets or gives away with the answer. */
+    val itemChanges: List<NarrativeItemAmount> = emptyList()
 )
+
+/** The player gets [amount] of the item, or gives it away if the number is below zero. */
+@Serializable
+data class NarrativeItemAmount(val item: String, val amount: Int = 1)
 
 /** Leads from a card, or from one of its outcomes, to another card. */
 @Serializable

@@ -44,7 +44,10 @@ data class NarrativeCardData(
     /** See [NarrativeCard.isRepeatable]. */
     val isRepeatable: Boolean = false,
     /** See [NarrativeCard.meetings]. */
-    val meetings: List<Long> = emptyList()
+    val meetings: List<Long> = emptyList(),
+    val itemChanges: List<NarrativeItemAmount> = emptyList(),
+    /** By ids of outcomes, see [NarrativeOutcome.itemChanges]. */
+    val outcomeItems: Map<String, List<NarrativeItemAmount>> = emptyMap()
 ) {
     fun references(kind: NarrativeKind): List<String> = when (kind) {
         NarrativeKind.CHARACTER -> (listOf(speakerId) + characters).filter { it.isNotEmpty() }.distinct()
@@ -57,6 +60,18 @@ data class NarrativeCardData(
         NarrativeKind.CHARACTER -> (if (speakerId.isEmpty() || speakerId in ids) this else withoutSpeaker()).copy(characters = ids)
         NarrativeKind.ITEM -> copy(items = ids)
         NarrativeKind.LOCATION -> copy(locations = ids)
+    }
+
+    /** The card mentions the entry, gives it or takes it. */
+    internal fun uses(kind: NarrativeKind, id: String): Boolean =
+        id in references(kind) || kind == NarrativeKind.ITEM && (itemChanges + outcomeItems.values.flatten()).any { it.item == id }
+
+    internal fun without(kind: NarrativeKind, id: String): NarrativeCardData {
+        val card = withReferences(kind, references(kind) - id)
+        return if (kind != NarrativeKind.ITEM) card else card.copy(
+            itemChanges = itemChanges.filter { it.item != id },
+            outcomeItems = outcomeItems.mapValues { [_, list] -> list.filter { it.item != id } }.filterValues { it.isNotEmpty() }
+        )
     }
 
     /** Fills the id and the name of the speaker in all languages at once. The previous speaker leaves the card. */
@@ -96,8 +111,8 @@ data class NarrativeCardData(
         return NarrativeCard(
             title, type, separateStart, startCondition, eventId, text { it.description },
             dialogue.takeIf { it != NarrativeDialogue() },
-            outcomes.map { id -> NarrativeOutcome(id, text { it.outcomes[id] }, effects[id].orEmpty()) },
-            characters, items, locations, text { it.task }, requirements, isFallback, isRepeatable, meetings
+            outcomes.map { id -> NarrativeOutcome(id, text { it.outcomes[id] }, effects[id].orEmpty(), outcomeItems[id].orEmpty()) },
+            characters, items, locations, text { it.task }, requirements, isFallback, isRepeatable, meetings, itemChanges
         )
     }
 
@@ -112,7 +127,8 @@ data class NarrativeCardData(
         return NarrativeCardData(
             card.title, card.type, card.separateStart, card.startCondition, card.eventId, card.dialogue?.speakerId.orEmpty(), ids,
             card.characters, card.items, card.locations, if (text == NarrativeCardText()) others else others + (code to text),
-            card.outcomes.filter { it.effects.isNotEmpty() }.associate { it.id to it.effects }, card.requirements, card.isFallback, card.isRepeatable, card.meetings
+            card.outcomes.filter { it.effects.isNotEmpty() }.associate { it.id to it.effects }, card.requirements, card.isFallback, card.isRepeatable, card.meetings,
+            card.itemChanges, card.outcomes.filter { it.itemChanges.isNotEmpty() }.associate { it.id to it.itemChanges }
         )
     }
 }

@@ -9,6 +9,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.decodeToImageBitmap
+import com.witerius.kit.engine.controls.PlaySettings
+import com.witerius.kit.engine.hud.HudSettings
+import com.witerius.kit.engine.items.ItemDetails
+import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.world.WorldSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +43,8 @@ internal enum class TabNameCheck { FREE, INVALID, TAKEN }
  * The files are written in such an order that a failure in between leaves them readable.
  */
 internal class NarrativeEditorState(
-    private val store: NarrativeStore, project: NarrativeProject, languageCode: String, world: WorldSettings? = null
+    private val store: NarrativeStore, project: NarrativeProject, languageCode: String, world: WorldSettings? = null, hud: HudSettings? = null,
+    play: PlaySettings? = null, items: ItemSettings? = null, seed: Long? = null
 ) {
 
     /** Languages the game is translated to, at least one. They have nothing to do with the language of the editor. */
@@ -73,6 +78,20 @@ internal class NarrativeEditorState(
     /** Null until the author changes the world of the game. */
     var world by mutableStateOf(world)
         private set
+    /** What the world grows from. Null until the first start of the game. */
+    var seed by mutableStateOf(seed)
+        private set
+    /** Null until the author changes the interface of the game. */
+    var hud by mutableStateOf(hud)
+        private set
+    /** Null until the author changes the rules of playing. */
+    var play by mutableStateOf(play)
+        private set
+    /** Null until the author changes something about items. */
+    private var savedItems by mutableStateOf(items)
+    var itemTools by mutableStateOf(ItemTools())
+    /** Kinds of items and rules for them. Names and pictures of the items are in the catalog. */
+    val items: ItemSettings get() = savedItems ?: itemTools.standard
     var mode by mutableStateOf<BoardMode>(BoardMode.Browse)
     /** What [paste] adds to the board. */
     var copied by mutableStateOf<CopiedCards?>(null)
@@ -97,6 +116,12 @@ internal class NarrativeEditorState(
 
     /** Null if the game does not let the author set up its world. */
     var worldTools by mutableStateOf<WorldTools?>(null)
+
+    /** Null if the game does not let the author set up its interface. */
+    var hudTools by mutableStateOf<HudTools?>(null)
+
+    /** The rules of playing until the author changes them. Null if the game does not let the author do it. */
+    var standardPlay by mutableStateOf<PlaySettings?>(null)
 
     /** What the game tells about its characters. */
     var gameEvents by mutableStateOf(emptyList<NarrativeGameEvent>())
@@ -202,6 +227,14 @@ internal class NarrativeEditorState(
         fun NarrativeGameEvent.fits() = listOf(id, name, characterName).any { it.contains(text, ignoreCase = true) } ||
             catalogData.find(NarrativeKind.CHARACTER, characterId)?.texts.orEmpty().values.any { it.name.contains(text, ignoreCase = true) }
         return gameEvents.filter { it.fits() }.sortedBy { it.characterId != first }
+    }
+
+    /** Tabs with [query] in the name, by the alphabet. The files keep the order in which the tabs were added. */
+    fun tabsByName(query: String = ""): List<NarrativeBoard> {
+        // Otherwise the Russian letter would come after all the others.
+        fun String.key() = lowercase().replace('ё', 'е')
+        val text = query.trim().key()
+        return boards.filter { text in it.name.key() }.sortedBy { it.name.key() }
     }
 
     private fun translatedCatalog() = catalogIn(language.code)
@@ -368,9 +401,9 @@ internal class NarrativeEditorState(
     /** The last tab stays. */
     fun deleteTab(removed: NarrativeBoard) {
         if (boards.size == 1) return
-        val index = boards.indexOf(removed)
+        val index = tabsByName().indexOf(removed)
         boards = boards - removed
-        if (board === removed) select(boards[index.coerceAtMost(boards.lastIndex)])
+        if (board === removed) select(tabsByName()[index.coerceAtMost(boards.lastIndex)])
         changed()
         write {
             store.saveTabs(boards.map { it.name })
@@ -389,6 +422,9 @@ internal class NarrativeEditorState(
         write {
             store.saveAll(project())
             world?.let(store::saveWorld)
+            hud?.let(store::saveHud)
+            play?.let(store::savePlay)
+            savedItems?.let(store::saveItems)
         }
     }
 
@@ -442,10 +478,50 @@ internal class NarrativeEditorState(
         return saved
     }
 
+    fun saveHud(updated: HudSettings): Boolean {
+        if (!write { store.saveHud(updated) }) return false
+        hud = updated
+        return true
+    }
+
+    fun savePlay(updated: PlaySettings): Boolean {
+        if (!write { store.savePlay(updated) }) return false
+        play = updated
+        return true
+    }
+
     fun saveWorld(updated: WorldSettings): Boolean {
         if (!write { store.saveWorld(updated) }) return false
         world = updated
         return true
+    }
+
+    fun saveSeed(updated: Long): Boolean {
+        if (!write { store.saveSeed(updated) }) return false
+        seed = updated
+        return true
+    }
+
+    /** Writes nothing if nothing has changed. */
+    fun saveItems(updated: ItemSettings): Boolean {
+        if (updated == items) return true
+        if (!write { store.saveItems(updated) }) return false
+        savedItems = updated
+        return true
+    }
+
+    /** Saves an item of the catalog along with its [details]. They go first: without an entry they do no harm. */
+    fun saveItem(entry: NarrativeEntryData, details: ItemDetails): Boolean =
+        (details == items.details(entry.id) || saveItems(items.with(entry.id, details))) && saveEntry(NarrativeKind.ITEM, entry)
+
+    /** Everybody and everything that can use items, with names in the language [code]: what the game knows, then the rest of the catalog. */
+    fun itemTargets(code: String): List<ItemTarget> {
+        val catalog = catalogIn(code)
+        fun nameOf(kind: NarrativeKind, id: String) = catalog.find(kind, id)?.name?.takeIf { it.isNotBlank() }
+        val known = itemTools.targets.map { ItemTarget(it.entityId, nameOf(NarrativeKind.CHARACTER, it.entityId) ?: it.name, it.flags) }
+        val ids = known.mapTo(HashSet()) { it.entityId }
+        return known + catalog.characters.filter { it.id !in ids }.map { ItemTarget(it.id, it.name.ifBlank { it.id }, emptySet()) } +
+            catalog.items.filter { it.id !in ids }.map { ItemTarget(it.id, it.name.ifBlank { it.id }, items.item(it.id).flags) }
     }
 
     /** Other cards that wait for the same event, with the names of their tabs. */
@@ -499,23 +575,23 @@ internal class NarrativeEditorState(
     }
 
     fun cardsWith(kind: NarrativeKind, id: String): Int =
-        boards.sumOf { board -> board.cards.count { id in it.data.references(kind) } }
+        boards.sumOf { board -> board.cards.count { it.data.uses(kind, id) } }
 
     /** Copies of pictures go with the entry. A picture of the game stays, because it may be in use elsewhere. */
     fun deleteEntry(kind: NarrativeKind, entry: NarrativeEntry) {
         val old = catalogData.find(kind, entry.id)
         val saved = write {
             for (board in boards) for (node in board.cards) {
-                val ids = node.data.references(kind)
-                if (entry.id !in ids) continue
-                val card = node.data.withReferences(kind, ids - entry.id)
+                if (!node.data.uses(kind, entry.id)) continue
+                val card = node.data.without(kind, entry.id)
                 store.saveCard(board.name, node.id, card, codes())
                 board.update(node.id, card)
             }
             saveCatalog(catalogData.with(kind, catalogData.entries(kind).filter { it.id != entry.id }))
-            copied = copied?.map { it.withReferences(kind, it.references(kind) - entry.id) }
+            copied = copied?.map { it.without(kind, entry.id) }
         }
         if (saved && old != null) write { store.pictures.deleteUnused(kind, old, catalogData) }
+        if (saved && kind == NarrativeKind.ITEM) saveItems(items.withoutItem(entry.id))
         forgetTexts()
     }
 
@@ -597,7 +673,7 @@ internal class NarrativeEditorState(
             }
             return NarrativeEditorState(
                 store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, project.relations, recreated = project.recreated), languageCode,
-                store.loadWorld()
+                store.loadWorld(), store.loadHud(), store.loadPlay(), store.loadItems(), store.loadSeed()
             )
         }
     }

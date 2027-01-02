@@ -26,7 +26,7 @@ fun handleGameKeyEvent(
             true
         }
 
-        event.key == bindings.switchMode -> {
+        controlManager.modes == ControlModes.BOTH && event.key == bindings.switchMode -> {
             if (event.type == KeyEventType.KeyUp) {
                 controlManager.toggle()
             }

@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
+import com.witerius.kit.engine.controls.PlaySettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -68,6 +69,7 @@ private sealed interface Popup {
     data object LastLanguage : Popup
     data object Settings : Popup
     data object Planet : Popup
+    data object Items : Popup
 }
 
 /** Stays collapsed when the editor is opened again, until the program is closed. */
@@ -89,7 +91,10 @@ private val TOAST_TIME = 4.seconds
  * [arts] are pictures that the game draws with code. They can be chosen instead of files.
  * [events] are what the game tells about its characters. The author picks an id of an event from them.
  * With [world] the author can also set up biomes and the map of the planet.
+ * With [hud] the author can also set up the interface of the game, see [HudTools].
+ * With [play], the standard rules of playing, the author can also choose modes of control and set up the fog of war.
  * With [progress] the author can reset cards that the player has passed.
+ * [items] tell what items begin with and who can use them, see [ItemTools].
  */
 @Composable
 fun NarrativeEditor(
@@ -100,7 +105,10 @@ fun NarrativeEditor(
     arts: List<NarrativeArt> = emptyList(),
     events: List<NarrativeGameEvent> = emptyList(),
     world: WorldTools? = null,
-    progress: NarrativeProgress? = null
+    progress: NarrativeProgress? = null,
+    hud: HudTools? = null,
+    play: PlaySettings? = null,
+    items: ItemTools = remember { ItemTools() }
 ) {
     val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
@@ -131,7 +139,10 @@ fun NarrativeEditor(
                     current.state.arts = arts
                     current.state.gameEvents = events
                     current.state.worldTools = world
+                    current.state.hudTools = hud
+                    current.state.standardPlay = play
                     current.state.progress = progress
+                    current.state.itemTools = items
                 }
                 Editor(current.state, strings, pickPicture, onBack)
             }
@@ -255,6 +266,7 @@ private fun Editor(
             }
             Popup.LastLanguage -> MessageDialog(strings.lastLanguage, strings, close)
             Popup.Settings -> SettingsPanel(state, strings, onPlanet = { popup = Popup.Planet }, close)
+            Popup.Items -> ItemsPanel(state, strings, pickPicture, close)
             Popup.Planet -> state.worldTools?.let { PlanetEditor(state, it, strings, close) }
         }
     }
@@ -276,6 +288,7 @@ private fun BoxScope.TopBar(
             state, strings, onNew = { onPopup(Popup.TabName(null)) }, onRename = { onPopup(Popup.TabName(it)) },
             onDelete = { onPopup(Popup.DeleteTab(it)) }, Modifier.weight(1f)
         )
+        TextButton(strings.items, { onPopup(Popup.Items) })
         TextButton(strings.settings, { onPopup(Popup.Settings) })
         TextButton(strings.toStart, {
             state.board.lookAtStart()

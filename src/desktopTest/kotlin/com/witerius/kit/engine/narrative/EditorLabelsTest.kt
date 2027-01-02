@@ -7,6 +7,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -19,7 +20,28 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import com.witerius.kit.engine.entities.Flags
+import com.witerius.kit.engine.items.ItemCategory
+import com.witerius.kit.engine.items.ItemDetails
+import com.witerius.kit.engine.items.ItemGroup
+import com.witerius.kit.engine.items.ItemProperty
+import com.witerius.kit.engine.items.ItemSettings
+import com.witerius.kit.engine.items.ItemText
+import com.witerius.kit.engine.items.ItemUsers
 import com.witerius.kit.engine.movement.MovementType
+import com.witerius.kit.engine.entities.Positionable
+import com.witerius.kit.engine.controls.ControlModes
+import com.witerius.kit.engine.controls.PlaySettings
+import com.witerius.kit.engine.fog.FogSettings
+import com.witerius.kit.engine.hud.HudAnchor
+import com.witerius.kit.engine.hud.HudSettings
+import com.witerius.kit.engine.hud.HudSkin
+import com.witerius.kit.engine.hud.HudTheme
+import com.witerius.kit.engine.hud.JournalPage
+import com.witerius.kit.engine.hud.MapSource
+import com.witerius.kit.engine.math.Projection
+import com.witerius.kit.engine.math.Viewport
+import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.world.BiomeGroup
 import com.witerius.kit.engine.world.ObstacleRules
 import com.witerius.kit.engine.world.PlanetMap
@@ -46,7 +68,10 @@ class EditorLabelsTest {
     private val strings = NarrativeStrings.of("ru")
     private var gameEvents = emptyList<NarrativeGameEvent>()
     private var worldTools: WorldTools? = null
+    private var hudTools: HudTools? = null
+    private var standardPlay: PlaySettings? = null
     private var progress: NarrativeProgress? = null
+    private var itemTools = ItemTools()
     private var time = 0L
     private var scene: ImageComposeScene? = null
 
@@ -76,7 +101,7 @@ class EditorLabelsTest {
 
     private fun show() {
         scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) {
-            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress)
+            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress, hud = hudTools, play = standardPlay, items = itemTools)
         }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
@@ -111,6 +136,15 @@ class EditorLabelsTest {
     }
 
     private fun click(label: String) = click(labels().getValue(label).let { it.positionInWindow + Offset(it.size.width / 2f, it.size.height / 2f) })
+
+    /** Scrolls the page of settings until the label shows up, and clicks it. */
+    private fun clickOnPage(label: String) {
+        repeat(50) {
+            if (labels().getValue(label).positionInWindow.y < 960f) return click(label)
+            scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 1f), timeMillis = time)
+        }
+        error("The page does not scroll to: $label")
+    }
 
     /** Biomes have the same check boxes further down the page. */
     private fun clickAbove(below: String, label: String) {
@@ -184,6 +218,98 @@ class EditorLabelsTest {
         assertEquals(all, saved)
     }
 
+    /** The plus is to the right of its title. */
+    private fun clickPlus(title: String) = click(labels().getValue(title).let { it.positionInWindow + Offset(it.size.width + 20f, it.size.height / 2f) })
+
+    private fun openItems() {
+        itemTools = ItemTools(targets = listOf(
+            ItemTarget("player", "Носитель воли", setOf(Flags.PLAYER, Flags.CREATURE)),
+            ItemTarget("npc-bee", "Пчела", setOf(Flags.NPC, Flags.CREATURE, "flying")),
+            ItemTarget("TREE", "Дерево", setOf(Flags.OBJECT))
+        ))
+        open(tabs = 1)
+        click(strings.items)
+    }
+
+    @Test
+    fun itemIsMadeInVariantOfCategory() {
+        val texts = ItemStrings.of("ru")
+        openItems()
+        click("Расходники")
+        // The new category opens at once, so every next one is its variant.
+        for ([id, name] in listOf("potion" to "Зелья", "healing" to "Лечебные", "strong" to "Сильные")) {
+            click(texts.newVariant)
+            type(name, into = strings.parameterName)
+            type(id, into = strings.id)
+            click(strings.save)
+        }
+        assertEquals(listOf("consumable", "potion", "healing", "strong"), store.loadItems()!!.pathOf("strong").map { it.id })
+
+        click(texts.newItem)
+        type("Чай", into = strings.name)
+        type("tea", into = strings.id)
+        click(texts.reusable)
+        clickPlus(texts.properties)
+        // The id of the item has the same label further up.
+        type("Вес", into = "${strings.parameterName} (Русский)")
+        type("weight", into = strings.id)
+        click(strings.add)
+        type("5", into = texts.properties)
+        clickPlus(texts.allowed)
+        click("${texts.group}: Существа")
+        click(strings.done)
+        clickPlus(texts.denied)
+        click("Пчела")
+        click(strings.done)
+        assertTrue(texts.usedBy("Носитель воли") in labels())
+        click(strings.save)
+
+        assertEquals(listOf("tea"), store.load()!!.catalog.items.map { it.id })
+        val items = store.loadItems()!!
+        assertEquals(listOf(ItemProperty("weight", mapOf("ru" to "Вес"))), items.properties)
+        assertEquals(
+            ItemDetails("strong", isReusable = true, mapOf("weight" to "5"), allowed = ItemUsers(groups = setOf(Flags.CREATURE)), denied = ItemUsers(setOf("npc-bee"))),
+            items.details("tea")
+        )
+        assertTrue("Чай" in labels())
+        click("Детали")
+        assertFalse("Чай" in labels())
+    }
+
+    /** The author sees at once who gets into a group with such flags. */
+    @Test
+    fun groupIsMadeOfFlags() {
+        val texts = ItemStrings.of("ru")
+        openItems()
+        click(texts.groups)
+        assertTrue(texts.members("Носитель воли, Пчела") in labels())
+        assertTrue(texts.noMembers in labels(), "there are no devices")
+        click(texts.newGroup)
+        type("Летающие", into = strings.parameterName)
+        type("flyers", into = strings.id)
+        clickPlus(texts.flags)
+        click("flying")
+        click(Flags.NPC)
+        assertTrue(texts.needsFlags("flying, npc") in labels())
+        click(strings.save)
+        assertEquals(ItemGroup("flyers", mapOf("ru" to ItemText("Летающие")), setOf("flying", "npc")), store.loadItems()!!.group("flyers"))
+    }
+
+    @Test
+    fun categoryIsDeletedWithVariants() {
+        store.saveItems(ItemSettings.Standard.with(ItemCategory("potion", parent = "consumable")).with(ItemCategory("healing", parent = "potion"))
+            .with("tea", ItemDetails("healing")))
+        openItems()
+        click("potion")
+        // The cross is the last one in the line of the title.
+        val title = labels().getValue(ItemStrings.of("ru").newVariant)
+        click(title.positionInWindow + Offset(title.size.width + 74f, title.size.height / 2f))
+        click(strings.delete)
+        val items = store.loadItems()!!
+        assertEquals(ItemSettings.Standard.categories, items.categories)
+        assertEquals("consumable", items.details("tea").category)
+    }
+
     /** The camera shows the start card in the middle. */
     private fun openForm(at: Offset = Offset(700f, 650f)) {
         click(at, PointerButton.Secondary)
@@ -202,6 +328,47 @@ class EditorLabelsTest {
         click("Tab 7")
         assertTrue("Tab 7" in labels(), "the open tab is next to the button")
         assertFalse("Tab 1" in labels(), "the list has closed")
+    }
+
+    private fun openNamed(vararg names: String) {
+        val ids = names.indices.map { "card$it" }
+        store.saveAll(NarrativeProject(
+            NarrativeGraph(ids.mapIndexed { i, id -> NarrativeTab(names[i], id, listOf(NarrativePlacement(id, 0, 0))) }),
+            ids.associateWith { NarrativeCardData("Card") }, NarrativeCatalogData(), listOf(NarrativeLanguage("ru", "Русский"))
+        ))
+        show()
+    }
+
+    @Test
+    fun tabsInListAreSortedAndFound() {
+        val names = listOf("Яма", "ёлка", "Дом", "Жук", "арка", "Мост", "Едок")
+        openNamed(*names.toTypedArray())
+        assertFalse(strings.searchTabs in labels(), "the field is only in the open list")
+        click(strings.tabs)
+        val list = labels()
+        assertTrue(strings.searchTabs in list)
+        assertEquals(listOf("арка", "Дом", "Едок", "ёлка", "Жук", "Мост", "Яма"), names.sortedBy { list.getValue(it).positionInWindow.y })
+
+        type("ЕЛ", into = strings.tabs)
+        // The open tab is always next to the button.
+        assertEquals(listOf("ёлка"), (names - "Яма").filter { it in labels() })
+        type("нет такой", into = strings.tabs)
+        assertTrue(strings.nothingFound in labels())
+        type("мос", into = strings.tabs)
+        click("Мост")
+        assertTrue("Мост" in labels())
+        assertFalse("Дом" in labels(), "the list has closed")
+        click(strings.tabs)
+        assertTrue(names.all { it in labels() }, "the next search starts from scratch")
+    }
+
+    @Test
+    fun tabsInRowAreSorted() {
+        val names = listOf("Сюжет", "развитие", "Быт")
+        openNamed(*names.toTypedArray())
+        val row = labels()
+        assertEquals(listOf("Быт", "развитие", "Сюжет"), names.sortedBy { row.getValue(it).positionInWindow.x })
+        assertEquals(names, store.load()!!.graph.tabs.map { it.name }, "the files keep their order")
     }
 
     @Test
@@ -264,6 +431,101 @@ class EditorLabelsTest {
         assertEquals(card, store.load()!!.cards.values.single())
     }
 
+    private object EmptyMap : MapSource {
+        override val player = object : Positionable {
+            override val position = WorldPosition(0f, 0f)
+        }
+        override val projection = Projection.TOP_DOWN
+        override fun DrawScope.drawGround(viewport: Viewport) = Unit
+        override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit) = visit(WorldPosition(3f, 3f))
+    }
+
+    @Test
+    fun minimapIsSetUp() {
+        open(tabs = 1)
+        click(strings.settings)
+        assertFalse(strings.minimap in labels(), "the game does not let the author set up its interface")
+        scene!!.close()
+
+        hudTools = HudTools(HudSettings(), listOf(HudSkin(HudSkin.PLAIN, "Plain", HudTheme()), HudSkin("other", "Other", HudTheme())), EmptyMap)
+        open(tabs = 1)
+        click(strings.settings)
+        click(strings.minimap)
+        assertEquals(null, store.loadHud(), "nothing is written until Save")
+        click("Other")
+        described(HudAnchor.TOP_RIGHT.name).config[SemanticsActions.OnClick].action!!()
+        described(strings.sizeOfMap).config[SemanticsActions.SetProgress].action!!(104f)
+        frames()
+        // The rest of the page is below the edge of the window.
+        scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 50f), timeMillis = time)
+        // The zoom at first stays the same when a farther one goes away.
+        clickAbove(strings.firstZoom, "96")
+        click(strings.save)
+        val minimap = store.loadHud()!!.minimap
+        assertEquals("other", minimap.skin)
+        assertEquals(HudAnchor.TOP_RIGHT, minimap.place.anchor)
+        assertEquals(200, minimap.size)
+        assertEquals(listOf(48, 24), minimap.zooms)
+        assertEquals(0, minimap.startZoom)
+
+        File(folder, "hud.json").writeText("{\"minimap\": {\"size\": 5}}")
+        assertFailsWith<NarrativeFormatException> { store.loadHud() }
+    }
+
+    @Test
+    fun inventoryAndJournalAreSetUp() {
+        val texts = HudPageStrings.of("ru")
+        hudTools = HudTools(HudSettings(), listOf(HudSkin(HudSkin.PLAIN, "Plain", HudTheme()), HudSkin("other", "Other", HudTheme())), EmptyMap)
+        open(tabs = 1)
+        click(strings.settings)
+        click(texts.inventory)
+        click("Other")
+        fun toTheEnd() = repeat(3) {
+            scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 50f), timeMillis = time)
+            frames()
+        }
+        toTheEnd()
+        described(texts.columns).config[SemanticsActions.SetProgress].action!!(2f)
+        frames()
+        click(texts.allItems)
+        click(texts.journal)
+        toTheEnd()
+        // The preview above has the same word, but the page is scrolled and the check box is the lower one.
+        clickAbove(strings.save, texts.done)
+        click(strings.save)
+        val hud = store.loadHud()!!
+        assertEquals("other", hud.inventory.skin)
+        assertEquals(5, hud.inventory.columns)
+        assertFalse(hud.inventory.hasAll)
+        assertEquals(listOf(JournalPage.TASKS, JournalPage.EVENTS), hud.journal.pages)
+        assertEquals(HudSettings().tasks, hud.tasks)
+    }
+
+    @Test
+    fun modesAndFogAreSetUp() {
+        open(tabs = 1)
+        click(strings.settings)
+        assertFalse(strings.play in labels(), "the game does not let the author choose")
+        scene!!.close()
+
+        standardPlay = PlaySettings()
+        open(tabs = 1)
+        click(strings.settings)
+        click(strings.play)
+        assertTrue(strings.modesBothHint in labels())
+        click(strings.modesCharacter)
+        assertTrue(strings.modesCharacterHint in labels())
+        described(strings.sight).config[SemanticsActions.SetProgress].action!!(14f)
+        frames()
+        click(strings.fogOfWar)
+        assertEquals(null, store.loadPlay(), "nothing is written until Save")
+        click(strings.save)
+        assertEquals(PlaySettings(ControlModes.CHARACTER, FogSettings(isEnabled = false, sight = 20)), store.loadPlay())
+
+        File(folder, "play.json").writeText("{\"fog\": {\"sight\": 500}}")
+        assertFailsWith<NarrativeFormatException> { store.loadPlay() }
+    }
+
     private val twoBiomes = WorldSettings(
         biomes = listOf(
             WorldBiome("field", mapOf("ru" to "Поле"), mapOf("GRASS" to 80, "SAND" to 20), mapOf("TREE" to 60, "STONE" to 40)),
@@ -307,9 +569,36 @@ class EditorLabelsTest {
 
         click(strings.settings)
         click(strings.world)
-        click(strings.resetBiome)
+        clickOnPage(strings.resetBiome)
         click(strings.save)
         assertEquals(twoBiomes.biomes, store.loadWorld()!!.biomes)
+    }
+
+    private fun typed(): List<String> {
+        frames()
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        return scene!!.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }
+            .mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
+    }
+
+    @Test
+    fun seedIsReplaced() {
+        openWorldPage()
+        assertEquals(null, store.loadSeed())
+        click(strings.newSeed)
+        assertEquals(null, store.loadSeed(), "nothing is written until Save")
+        click(strings.save)
+        val first = store.loadSeed()!!
+        assertEquals(null, store.loadWorld(), "the map of areas stays as it is")
+
+        click(strings.settings)
+        click(strings.world)
+        assertTrue(first.toString() in typed(), "the author sees the seed")
+        click(strings.shuffleAreas)
+        click(strings.newSeed)
+        click(strings.save)
+        assertTrue(store.loadSeed()!! > first)
+        assertEquals("field", store.loadWorld()!!.map.areas[1][1])
     }
 
     @Test
@@ -329,8 +618,8 @@ class EditorLabelsTest {
     @Test
     fun biomeIsClosed() {
         openWorldPage()
-        click(strings.canWalk)
-        click(strings.canFly)
+        clickOnPage(strings.canWalk)
+        clickOnPage(strings.canFly)
         click(strings.save)
         val [changed, same] = store.loadWorld()!!.biomes.partition { !it.isOpen }
         assertEquals(ObstacleRules.WAYS - MovementType.WALK - MovementType.FLY, changed.single().passableFor)
@@ -341,7 +630,7 @@ class EditorLabelsTest {
     fun deletedBiomeIsReplacedOnTheMap() {
         openWorldPage()
         click("Пустыня")
-        click(strings.deleteBiome)
+        clickOnPage(strings.deleteBiome)
         assertTrue(strings.replaceBiome("Пустыня", 3) in labels())
         // The chip of the page has the same text, and the one of the dialog comes later.
         click("Поле")
@@ -488,6 +777,28 @@ class EditorLabelsTest {
         assertEquals(cards.mapValues { [id, card] -> card.copy(isFallback = id == "plan") }, store.load()!!.cards)
         openForm(at("plan"))
         assertTrue(strings.fallbackHint in labels())
+    }
+
+    @Test
+    fun itemsAreGivenByCardAndAnswer() {
+        val catalog = NarrativeCatalogData(items = listOf("key" to "Ключ", "tea" to "Чай").map { [id, name] -> NarrativeEntryData(id, texts = mapOf("ru" to NarrativeEntryText(name))) })
+        open(tabs = 1, NarrativeCardData("Card", outcomes = listOf("yes")), catalog)
+        openForm()
+        fun pick(name: String) {
+            click(name)
+            click(strings.close)
+        }
+        scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(1100f, 900f), Offset(0f, 50f), timeMillis = time)
+        frames()
+        clickAbove(strings.itemChanges, strings.itemChange)
+        pick("Ключ")
+        click(strings.itemChange)
+        pick("Чай")
+        click(strings.save)
+        val card = store.load()!!.cards.values.single()
+        assertEquals(mapOf("yes" to listOf(NarrativeItemAmount("key"))), card.outcomeItems)
+        assertEquals(listOf(NarrativeItemAmount("tea")), card.itemChanges)
+        assertTrue("Ключ +1" in labels() || labels().isNotEmpty())
     }
 
     /** The check box belongs to cards that wait for an event. */

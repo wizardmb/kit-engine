@@ -8,7 +8,7 @@ data class KeyBindings(
     val down: Key = Key.S,
     val left: Key = Key.A,
     val right: Key = Key.D,
-    /** Switches between the character and the free camera. */
+    /** Switches between the character and the free camera. Not taken if the game has only one of the modes. */
     val switchMode: Key = Key.Q
 ) {
     internal fun moves(key: Key) = key == up || key == down || key == left || key == right

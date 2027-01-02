@@ -1,7 +1,11 @@
 package com.witerius.kit.engine.narrative
 
+import com.witerius.kit.engine.controls.PlaySettings
+import com.witerius.kit.engine.hud.HudSettings
+import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.world.WorldSettings
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -65,6 +69,10 @@ class NarrativeProject(
  * - `events.json`: parts to build event ids from
  * - `relations.json`: what characters may feel for the main character
  * - `world.json`: biomes and the map of the planet, only after the author has changed them
+ * - `seed.json`: the seed of the world, made at the first start of the game
+ * - `hud.json`: how the interface of the game looks, only after the author has changed it
+ * - `play.json`: modes of control and the fog of war, only after the author has changed them
+ * - `items.json`: kinds of items, their properties and who can use them, only after the author has changed something
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
 class NarrativeStore(private val files: NarrativeFiles) {
@@ -399,6 +407,59 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun saveWorld(world: WorldSettings) = write(WORLD, WorldSettings.serializer(), world)
 
+    /** Returns null if the game has not started yet. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadSeed(): Long? = read(SEED, SeedFile.serializer())?.seed
+
+    fun saveSeed(seed: Long) = write(SEED, SeedFile.serializer(), SeedFile(seed))
+
+    /**
+     * The world for the game to build: the one of the author, or [standard] until there is one, with its seed.
+     * At the first start the seed is made from the current time and saved, so later the world is the same.
+     * If the folder cannot be written, for example in resources of a built game, the seed stays 0: otherwise every start
+     * would give another world.
+     */
+    fun openWorld(standard: WorldSettings): WorldSettings {
+        val world = loadWorld() ?: standard
+        val seed = loadSeed() ?: newSeed().let { made ->
+            try {
+                saveSeed(made)
+                made
+            } catch (_: Exception) {
+                0
+            }
+        }
+        return world.copy(seed = seed)
+    }
+
+    /** Returns null if the interface was never set up. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadHud(): HudSettings? {
+        val hud = read(HUD, HudSettings.serializer()) ?: return null
+        hud.problem()?.let { throw NarrativeFormatException("$HUD: $it") }
+        return hud
+    }
+
+    fun saveHud(hud: HudSettings) = write(HUD, HudSettings.serializer(), hud)
+
+    /** Returns null if the rules of playing were never set up. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadPlay(): PlaySettings? {
+        val play = read(PLAY, PlaySettings.serializer()) ?: return null
+        play.problem()?.let { throw NarrativeFormatException("$PLAY: $it") }
+        return play
+    }
+
+    fun savePlay(play: PlaySettings) = write(PLAY, PlaySettings.serializer(), play)
+
+    /** Returns null if items were never set up. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadItems(): ItemSettings? {
+        val items = read(ITEMS, ItemSettings.serializer()) ?: return null
+        val ids = items.categories.map { it.id } + items.groups.map { it.id } + items.properties.map { it.id } + items.items.keys
+        val problem = items.problem() ?: ids.find { !isValidId(it) }?.let { "invalid id \"$it\"" }
+        if (problem != null) throw NarrativeFormatException("$ITEMS: $problem")
+        return items
+    }
+
+    fun saveItems(items: ItemSettings) = write(ITEMS, ItemSettings.serializer(), items)
+
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
     internal val pictures = PictureCopies(files)
@@ -449,6 +510,9 @@ class NarrativeStore(private val files: NarrativeFiles) {
         files.write(path, (json.encodeToString(serializer, value) + "\n").encodeToByteArray())
 
     @Serializable
+    private class SeedFile(val seed: Long)
+
+    @Serializable
     private class TabList(val tabs: List<String>)
 
     @Serializable
@@ -479,12 +543,15 @@ class NarrativeStore(private val files: NarrativeFiles) {
         val isFallback: Boolean = false,
         val isRepeatable: Boolean = false,
         val meetings: List<Long> = emptyList(),
+        val itemChanges: List<NarrativeItemAmount> = emptyList(),
+        val outcomeItems: Map<String, List<NarrativeItemAmount>> = emptyMap(),
         /** Codes that have files, including the languages that were taken off the list. */
         val languages: List<String> = emptyList()
     ) {
         constructor(card: NarrativeCardData, languages: List<String>) : this(
             card.title, card.type, card.separateStart, card.startCondition, card.eventId, card.speakerId, card.outcomes,
             card.characters, card.items, card.locations, card.effects, card.requirements, card.isFallback, card.isRepeatable, card.meetings,
+            card.itemChanges, card.outcomeItems,
             languages
         )
 
@@ -492,7 +559,8 @@ class NarrativeStore(private val files: NarrativeFiles) {
             title, type, separateStart, startCondition, eventId, speakerId, outcomes, characters, items, locations,
             texts.mapValues { [_, text] -> text.copy(outcomes = text.outcomes.filter { it.key in outcomes && it.value.isNotBlank() }) }
                 .filterValues { it != NarrativeCardText() },
-            effects.filter { [id, list] -> id in outcomes && list.isNotEmpty() }, requirements, isFallback, isRepeatable, meetings
+            effects.filter { [id, list] -> id in outcomes && list.isNotEmpty() }, requirements, isFallback, isRepeatable, meetings,
+            itemChanges, outcomeItems.filter { [id, list] -> id in outcomes && list.isNotEmpty() }
         )
     }
 
@@ -503,6 +571,10 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val EVENTS = "events.json"
         private const val RELATIONS = "relations.json"
         private const val WORLD = "world.json"
+        private const val SEED = "seed.json"
+        private const val HUD = "hud.json"
+        private const val PLAY = "play.json"
+        private const val ITEMS = "items.json"
         private const val CATALOG = "catalog.json"
         private const val LANGUAGES = "languages.json"
         /** From a card to the one created next to it. */
@@ -510,6 +582,9 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
         /** A new narrative starts with these. */
         val DEFAULT_LANGUAGES = listOf(NarrativeLanguage("en", "English"), NarrativeLanguage("ru", "Русский"))
+
+        /** Another seed of the world every millisecond. */
+        internal fun newSeed(): Long = Clock.System.now().toEpochMilliseconds()
 
         /** Ids become names of files and folders. */
         fun isValidId(id: String): Boolean =

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -84,5 +85,28 @@ internal fun Effects(state: NarrativeEditorState, effects: List<NarrativeEffect>
             added = relation.id
             onChange(effects + NarrativeEffect(relation.id))
         }
+    }
+}
+
+/** What the player gets or gives away. */
+@Composable
+internal fun ItemChanges(
+    state: NarrativeEditorState, changes: List<NarrativeItemAmount>, language: String, strings: NarrativeStrings,
+    onPick: () -> Unit, modifier: Modifier = Modifier, onChange: (List<NarrativeItemAmount>) -> Unit
+) {
+    val catalog = state.catalogIn(language)
+    FlowRow(modifier, Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        for (change in changes) key(change.item) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val name = catalog.find(NarrativeKind.ITEM, change.item)?.name?.ifBlank { null } ?: change.item
+                Label(name, color = EditorColors.start, size = 13, maxLines = 1)
+                NumberField(
+                    "", change.amount, { amount -> onChange(changes.map { if (it.item == change.item) it.copy(amount = amount ?: 0) else it }) },
+                    Modifier.width(70.dp)
+                )
+                GlyphButton(Glyph.MINUS, { onChange(changes - change) }, size = 22.dp)
+            }
+        }
+        Chip(strings.itemChange, EditorColors.muted, onPick)
     }
 }

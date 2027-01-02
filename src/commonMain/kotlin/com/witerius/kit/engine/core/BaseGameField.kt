@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.controls.handleGameKeyEvent
 import com.witerius.kit.engine.controls.handleGamePointerInput
 import com.witerius.kit.engine.debug.PerformanceMonitor
+import com.witerius.kit.engine.fog.FogPainter
 import com.witerius.kit.engine.input.InputManager
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.math.WorldPosition
@@ -52,7 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlin.time.measureTime
 
 /**
- * Game field: loop, input, camera and draw order (terrain, characters, HUD).
+ * Game field: loop, input, camera and draw order (terrain, characters, fog, HUD).
  *
  * A game extends this class and must define the world, tile size, terrain, visible characters,
  * their appearance and the update step. Override the rest as needed.
@@ -74,6 +76,8 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     private val spriteBatch = SpriteBatch()
     private val terrainCache by lazy { TerrainCache(dispatcher = if (paintGroundInBackground) Dispatchers.Default else null) }
 
+    private val fogPainter = FogPainter()
+
     /** What the player sees now, in draw order. */
     private var drawnCharacters = emptyList<CharacterInt>()
 
@@ -92,7 +96,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
      */
     protected open fun DrawScope.drawUnderCharacters(viewport: Viewport, characters: List<CharacterInt>) {}
 
-    /** Characters to draw, in draw order. */
+    /** Characters to draw, in draw order. The engine itself leaves out those hidden by the fog of the world. */
     protected abstract fun charactersIn(viewport: Viewport): List<CharacterInt>
 
     /**
@@ -103,6 +107,9 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
 
     /** Flying characters, for example. They are drawn over all [sceneryIn] and must be the last in [charactersIn]. */
     protected open fun isAboveScenery(character: CharacterInt): Boolean = false
+
+    /** From where the fog of the world is lifted: the player and, for example, its soldiers. The camera itself sees nothing. */
+    protected open fun eyes(): List<WorldPosition> = listOf(world.player.position)
 
     protected abstract fun artOf(character: CharacterInt): CharacterArt
 
@@ -197,6 +204,8 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
     @Composable
     fun Content(onBack: () -> Unit, modifier: Modifier = Modifier) = key(this) {
         val currentOnBack by rememberUpdatedState(onBack)
+        // The first picture is drawn before the first step.
+        remember { world.fog?.look(eyes()) }
 
         Box(modifier.fillMaxSize()) {
             Canvas(
@@ -226,6 +235,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
                 controls.update(deltaTime)
                 update(deltaTime)
             }
+            world.fog?.look(eyes())
             world.camera.update(deltaTime)
         }
 
@@ -255,7 +265,10 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
         }
 
         val charactersDuration = measureTime {
-            val characters = charactersIn(viewport)
+            val fog = world.fog
+            val characters = charactersIn(viewport).let { all ->
+                if (fog == null) all else all.filter { it === world.player || fog.isVisible(it.position) }
+            }
             drawnCharacters = characters
             drawUnderCharacters(viewport, characters)
             val cache = spriteCache
@@ -269,7 +282,11 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             fun depthOfScenery(index: Int) = if (index == scenery.size) Float.POSITIVE_INFINITY else
                 scenery[index].position.let { viewport.projection.depthOf(it.x, it.y) }
             var nextDepth = depthOfScenery(0)
-            fun drawScenery(item: Scenery) = spriteBatch.draw(this, item, viewport, fadeOf(item, viewport))
+            fun drawScenery(item: Scenery) {
+                // The top of a tree would stick out of the fog where the tree itself is still covered.
+                if (fog?.isNoticed(item.position) == false) item.opacity = 0f
+                else spriteBatch.draw(this, item, viewport, fadeOf(item, viewport))
+            }
             characters.forEach { character ->
                 if (nextScenery < scenery.size) {
                     val depth = if (isAboveScenery(character)) Float.POSITIVE_INFINITY else
@@ -296,6 +313,7 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
             }
             while (nextScenery < scenery.size) drawScenery(scenery[nextScenery++])
             spriteBatch.flush(this)
+            if (fog != null) fogPainter.draw(this, fog, viewport)
             monitor.spriteCalls = spriteBatch.calls
             monitor.visibleObjects = characters.size
             monitor.spriteBytes = cache.usedBytes
@@ -315,7 +333,9 @@ abstract class BaseGameField<W : GameWorld>(val world: W) {
         val side = player.scale * viewport.cellSize
         val middle = viewport.worldToScreen(player.position) - Offset(0f, groundOffsetOf(player) * side)
         val covers = isNearer && item.sprite.boundsOnScreen(item, viewport).deflate(side * .2f).contains(middle)
-        item.opacity = (item.opacity + if (covers) -FADE_STEP else FADE_STEP).coerceIn(HIDING_OPACITY, 1f)
+        // One that has just come out of the fog starts from zero.
+        item.opacity = if (covers && item.opacity > HIDING_OPACITY) (item.opacity - FADE_STEP).coerceAtLeast(HIDING_OPACITY)
+        else (item.opacity + FADE_STEP).coerceAtMost(if (covers) HIDING_OPACITY else 1f)
         return item.opacity
     }
 

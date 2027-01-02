@@ -219,6 +219,7 @@ catalog.json                        characters, items and locations
 languages.json                      languages of the game
 events.json                         buttons for event ids
 relations.json                      what characters may feel for the main character
+items.json                          categories, properties, groups of users and rules of items
 tabs/<tab name>/tab.json            places of the cards and links
 tabs/<tab name>/cards/<title>_<id>/
     card.json                       everything common to all languages
@@ -251,6 +252,8 @@ tabs/<tab name>/cards/<title>_<id>/
   The languages are on the left, as in the form of a card: every parameter has a name in each of them.
 - An answer whose next cards may all fail their conditions is marked on the board. Add a card with "Open if the others did not fit" there, or the dialogue stops.
   Every character has values of its own. An answer has effects on the character of the card, such as "respect -10", and a card may open only if a value is within limits.
+- A card and every answer may give items to the player or take them: "-1" takes one. The runner reports it as [NarrativeItemChange](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) right before the step of the card,
+  and the game changes the inventory. Resetting a card takes these items back.
 - The labels of the editor are in the language of the system. If your game has a language setting, pass the selected code, and the editor follows it.
   There are labels in English and Russian, all other languages get English.
 
@@ -284,6 +287,32 @@ Events that the code sends about its characters can be picked too, so nobody has
 NarrativeEditor(folder, onBack, events = listOf(NarrativeGameEvent("event:player:meet:rhino", characterId = "rhino", name = "The player came up")))
 ```
 
+The button **Items** opens the editor of items. An item has a category, a description, any properties, and rules who can use it:
+
+- Categories are a tree of any depth. Consumables, parts and quest items are there from the start, and they can be renamed or deleted.
+  Deleting a category deletes its variants, and its items move one level up.
+- Properties are added with the plus: first what it is, such as weight, then the value of the item. An item is single-use or reusable.
+- Rules take certain characters, objects and buildings, or groups of them. If nobody is allowed by name or group, everybody is.
+  A ban is stronger than a permission, and a rule about a certain character is stronger than a rule about a group.
+- A group is everybody and everything with all of its flags. The flags come from the code, from the interface
+  [Flagged](src/commonMain/kotlin/com/witerius/kit/engine/entities/Flagged.kt). Characters, items, buildings, devices and objects can all implement it.
+
+Pass everybody in the game to the editor, and it shows who is in a group and who can use an item:
+
+```kotlin
+class Bee : BaseCharacter(...), Flagged {
+    override val entityId = "npc-bee"
+    override val flags = setOf(Flags.NPC, Flags.CREATURE, "flying")
+}
+
+NarrativeEditor(folder, onBack, items = ItemTools(targets = listOf(ItemTarget("npc-bee", "Bee", setOf(Flags.NPC, Flags.CREATURE, "flying")))))
+
+val items = NarrativeStore(files).loadItems() ?: ItemSettings.Standard
+items.canUse("tea", bee)
+items.details("tea").number("weight")
+items.isIn("tea", "consumable")         // in this category or in any of its variants
+```
+
 [NarrativeRunner](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) plays the cards in the game:
 
 ```kotlin
@@ -311,7 +340,7 @@ Any game can take it as it is, and its author can change the biomes and the map 
 ```kotlin
 NarrativeEditor(folder, onBack, world = meadowWorldTools("en"))
 
-val settings = NarrativeStore(NarrativeFolder(folder)).loadWorld() ?: MeadowWorld.standard
+val settings = NarrativeStore(NarrativeFolder(folder)).openWorld(MeadowWorld.standard)
 val land = MeadowLand(settings)
 ```
 
@@ -319,7 +348,85 @@ val land = MeadowLand(settings)
 - In the world, `groundFor` returns `land.groundFor(...)`, and `land.keepOut(...)` after every step keeps a character out of closed biomes and stones.
 - The camera takes `settings.view.projection`.
 - Biomes consist of water, sand, two kinds of grass, flowers, tall grass, bushes and stones. The last three are only in the editor until the author adds them.
+- At the first start `openWorld` makes a seed from the current time and saves it to `seed.json` next to the narrative. What grows where and how borders wind depends on it, so later the world is the same. A button in **Settings → World** makes a new one. Put `seed.json` into the built game along with the narrative: a game that cannot write the file and does not have it uses 0.
 - To use pictures of your own, pass your own `WorldTools` to the editor.
+
+### Interface of the game
+
+The package [hud](src/commonMain/kotlin/com/witerius/kit/engine/hud) has a minimap, a map of the planet, an inventory, a journal of tasks and events, and a list of tasks that stays on the screen.
+They work in any game and look plain until a theme changes them.
+
+```kotlin
+class MyField(world: MyWorld, hud: HudSettings) : BaseGameField<MyWorld>(world) {
+    private val parts = HudState(world, hud, mySkins::themeOf, isMapAllowed = { !controls.modes.isCameraFree })
+
+    override val isPaused get() = parts.window != null
+
+    override fun onKey(event: KeyEvent): Boolean {
+        if (event.key != Key.I) return false
+        if (event.type == KeyEventType.KeyUp) parts.toggle(HudWindow.INVENTORY)
+        return true
+    }
+
+    @Composable
+    override fun BoxScope.Hud() = Hud(parts)
+}
+```
+
+- The maps need a world that implements `MapSource`, and the map of the planet needs its extension `PlanetSource` with `side`. Both hide what is in the fog of war.
+- The game puts items into `parts.inventory.items` and its tabs into `parts.inventory.sections`. `ItemSettings.inventoryItem(...)` and `inventorySections(codes)` make them from the editor of items.
+- `parts.journal` has `tasks`, `done` and `events`. The tasks are also the ones on the screen.
+- Texts are in `parts.strings`. `HudStrings.of(code)` knows English and Russian, and for other languages a game makes its own `HudStrings`.
+
+#### How to change the look
+
+Extend [HudTheme](src/commonMain/kotlin/com/witerius/kit/engine/hud/HudTheme.kt) and override only what has to look different. Everything else stays plain, in your colors.
+
+```kotlin
+object WoodenTheme : HudTheme() {
+    // Colors alone are often enough.
+    override val colors = HudColors(background = Color(0xFF3B2716), cell = Color(0xFF54391F), accent = Color(0xFFE8B04A))
+
+    // A frame of your own around every window.
+    override val windowPadding = 28.dp
+
+    @Composable
+    override fun Window(title: String, strings: HudStrings, onClose: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) =
+        Column(modifier.woodenFrame().padding(windowPadding), Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                BasicText(title, Modifier.weight(1f), titleStyle.copy(colors.title))
+                CloseButton(strings, onClose)
+            }
+            content()
+        }
+}
+```
+
+| Override | What changes |
+| --- | --- |
+| `colors`, `titleStyle`, `textStyle` | colors and fonts everywhere |
+| `Window`, `windowPadding`, `CloseButton` | the frame of the map, the inventory and the journal |
+| `Tabs`, `Tab` | tabs of the inventory and the journal, buttons of an item |
+| `Cell`, `ItemDetails` | a cell of the inventory and what is written about the selected item |
+| `Entry`, `TaskList` | a record of the journal and the tasks on the screen |
+| `Minimap`, `WorldMap`, `Inventory`, `Journal` | the whole part. `MinimapView`, `WorldMapView` and `InventoryGrid` are ready pieces for it |
+
+`Window` gets its full size in `modifier`. For the inventory the size comes from the cells and `windowPadding`, so put exactly this padding inside. Buttons of your own need `Modifier.focusProperties { canFocus = false }`, otherwise the field stops getting keys after a click.
+
+#### Skins and the editor
+
+A skin is a theme with an id and a name. Pass all skins to the narrative editor, and its settings get pages for every part of the interface: the skin, the place, the sizes, the number of cells, the sections of the inventory and the pages of the journal.
+
+```kotlin
+val mySkins = listOf(HudSkin("wood", "Wooden", WoodenTheme), HudSkin(HudSkin.PLAIN, "Plain", HudTheme()))
+
+NarrativeEditor(folder, onBack, hud = HudTools(standard = HudSettings(), skins = mySkins, map = previewWorld))
+
+val hud = NarrativeStore(files).loadHud() ?: HudSettings()
+```
+
+- The choice is saved to `hud.json` by the id of the skin, so do not change ids. If there is no such skin any more, the first one of the list is used.
+- Every part has a skin of its own, so a wooden inventory can go with a plain minimap.
 
 ### Your own game field
 
@@ -335,6 +442,11 @@ and drawing order. Subclass it, create it with `remember` and show it with `fiel
   `PathWalker` leads any other character the same way.
 - `field.keyBindings = KeyBindings(up = Key.DirectionUp)` changes the movement keys and the key of the free camera, also during the game.
   After a menu over the field closes, call `field.requestFocus()` so that it gets the keys again.
+- `field.controls.modes = ControlModes.CHARACTER` leaves only the character, and `STRATEGY` only the free camera. The key that switches them is then free for the game.
+- For a fog of war return `FogOfWar(side, sight)` from `fog` of your world, where `side` is the length of the closed world in tiles.
+  The field lifts it around `eyes()`, by default around the player, and hides characters out of sight. `toBytes()` and `restore()` are for saves.
+  `isVisible(position)` and `isExplored(position)` answer questions, and `FogPainter` draws the same fog over your own maps.
+- The author sets up both in the editor: pass `play = PlaySettings()` to `NarrativeEditor` and read them with `NarrativeStore.loadPlay()`.
 
 The look of the ground is a setting of the camera. The world itself stays a square grid, so the logic does not change:
 
@@ -674,6 +786,7 @@ catalog.json                            персонажи, предметы и 
 languages.json                          языки локализации игры
 events.json                             кнопки для id событий
 relations.json                          отношение персонажей к главному герою
+items.json                              категории, свойства, группы и ограничения предметов
 tabs/<название вкладки>/tab.json        места карточек и связи
 tabs/<название вкладки>/cards/<название>_<id>/
     card.json                           всё общее для всех языков
@@ -706,6 +819,8 @@ tabs/<название вкладки>/cards/<название>_<id>/
   Слева список языков, как в окне карточки: у каждого параметра своё название на каждом языке.
 - Если после ответа могут не подойти условия всех карточек, на схеме у него появляется предупреждение. Добавьте туда карточку с галочкой «Открыть, если остальные не подошли», иначе диалог оборвётся.
   У каждого персонажа свои значения. У ответа есть последствия для персонажа карточки, например «Уважение -10», а карточка может открываться, только если значение в заданных пределах.
+- Карточка и каждый ответ могут дать герою предметы или забрать их: «-1» забирает один. Движок сообщает об этом записью [NarrativeItemChange](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) прямо перед шагом карточки,
+  а игра меняет инвентарь. Сброс карточки возвращает всё как было.
 - Подписи редактора на языке системы. Если в игре есть настройка языка, передайте выбранный код, и редактор будет следовать за ней.
   Подписи есть на русском и английском, для остальных языков английские.
 
@@ -739,6 +854,32 @@ NarrativeEditor(
 NarrativeEditor(folder, onBack, events = listOf(NarrativeGameEvent("event:player:meet:rhino", characterId = "rhino", name = "Герой подошёл")))
 ```
 
+Кнопка **Предметы** открывает редактор предметов. У предмета есть категория, описание, любые свойства и ограничения, кто может его использовать:
+
+- Категории образуют дерево любой глубины. Расходники, детали и квестовые есть сразу, их можно переименовать или удалить.
+  Вместе с категорией удаляются её варианты, а предметы переходят на уровень выше.
+- Свойства добавляются плюсом: сначала само свойство, например вес, потом значение у предмета. Предмет одноразовый или многоразовый.
+- В ограничениях выбирают конкретных персонажей, объекты и строения или их группы. Если никто не разрешён ни сам, ни через группу, использовать могут все.
+  Запрет сильнее разрешения, а правило про конкретного персонажа важнее правила про группу.
+- Группа это все, у кого есть каждый из её флагов. Флаги приходят из кода, из интерфейса
+  [Flagged](src/commonMain/kotlin/com/witerius/kit/engine/entities/Flagged.kt). Его могут реализовать и персонажи, и предметы, и строения, и устройства, и объекты.
+
+Передайте редактору всех, кто есть в игре, и он покажет, кто попал в группу и кто может использовать предмет:
+
+```kotlin
+class Bee : BaseCharacter(...), Flagged {
+    override val entityId = "npc-bee"
+    override val flags = setOf(Flags.NPC, Flags.CREATURE, "flying")
+}
+
+NarrativeEditor(folder, onBack, items = ItemTools(targets = listOf(ItemTarget("npc-bee", "Пчела", setOf(Flags.NPC, Flags.CREATURE, "flying")))))
+
+val items = NarrativeStore(files).loadItems() ?: ItemSettings.Standard
+items.canUse("tea", bee)
+items.details("tea").number("weight")
+items.isIn("tea", "consumable")         // in this category or in any of its variants
+```
+
 [NarrativeRunner](src/commonMain/kotlin/com/witerius/kit/engine/narrative/NarrativeRunner.kt) проходит карточки в игре:
 
 ```kotlin
@@ -766,7 +907,7 @@ runner.tasks                            // what the player has to do
 ```kotlin
 NarrativeEditor(folder, onBack, world = meadowWorldTools("ru"))
 
-val settings = NarrativeStore(NarrativeFolder(folder)).loadWorld() ?: MeadowWorld.standard
+val settings = NarrativeStore(NarrativeFolder(folder)).openWorld(MeadowWorld.standard)
 val land = MeadowLand(settings)
 ```
 
@@ -774,7 +915,85 @@ val land = MeadowLand(settings)
 - В мире `groundFor` возвращает `land.groundFor(...)`, а `land.keepOut(...)` после каждого шага не пускает персонажа в закрытые биомы и сквозь камни.
 - Камера получает `settings.view.projection`.
 - Биомы состоят из воды, песка, двух видов травы, цветов, высокой травы, кустов и камней. Последние три есть только в редакторе, пока автор их не добавит.
+- При первом запуске `openWorld` создаёт сид из текущего времени и сохраняет его в `seed.json` рядом с нарративом. От него зависят предметы и края биомов, поэтому потом мир остаётся тем же. Кнопка в **Настройки → Мир** создаёт новый. Кладите `seed.json` в собранную игру вместе с нарративом: если файла нет и записать его нельзя, сид равен 0.
 - Чтобы использовать свои рисунки, передайте редактору свой `WorldTools`.
+
+### Интерфейс игры
+
+В пакете [hud](src/commonMain/kotlin/com/witerius/kit/engine/hud) есть миникарта, карта планеты, инвентарь, журнал заданий и событий и список заданий, который всегда на экране.
+Они работают в любой игре и выглядят просто, пока их не изменит тема.
+
+```kotlin
+class MyField(world: MyWorld, hud: HudSettings) : BaseGameField<MyWorld>(world) {
+    private val parts = HudState(world, hud, mySkins::themeOf, isMapAllowed = { !controls.modes.isCameraFree })
+
+    override val isPaused get() = parts.window != null
+
+    override fun onKey(event: KeyEvent): Boolean {
+        if (event.key != Key.I) return false
+        if (event.type == KeyEventType.KeyUp) parts.toggle(HudWindow.INVENTORY)
+        return true
+    }
+
+    @Composable
+    override fun BoxScope.Hud() = Hud(parts)
+}
+```
+
+- Картам нужен мир с интерфейсом `MapSource`, а карте планеты его расширение `PlanetSource` со стороной планеты `side`. Обе скрывают то, что в тумане войны.
+- Предметы игра кладёт в `parts.inventory.items`, вкладки в `parts.inventory.sections`. Из редактора предметов их делают `ItemSettings.inventoryItem(...)` и `inventorySections(codes)`.
+- В `parts.journal` есть `tasks`, `done` и `events`. Задания на экране берутся из тех же `tasks`.
+- Тексты лежат в `parts.strings`. `HudStrings.of(code)` знает английский и русский, для других языков игра создаёт свой `HudStrings`.
+
+#### Как изменить внешний вид
+
+Унаследуйте [HudTheme](src/commonMain/kotlin/com/witerius/kit/engine/hud/HudTheme.kt) и переопределите только то, что должно выглядеть иначе. Остальное останется простым, но в ваших цветах.
+
+```kotlin
+object WoodenTheme : HudTheme() {
+    // Часто хватает одних цветов.
+    override val colors = HudColors(background = Color(0xFF3B2716), cell = Color(0xFF54391F), accent = Color(0xFFE8B04A))
+
+    // Своя рамка вокруг всех окон.
+    override val windowPadding = 28.dp
+
+    @Composable
+    override fun Window(title: String, strings: HudStrings, onClose: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) =
+        Column(modifier.woodenFrame().padding(windowPadding), Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                BasicText(title, Modifier.weight(1f), titleStyle.copy(colors.title))
+                CloseButton(strings, onClose)
+            }
+            content()
+        }
+}
+```
+
+| Что переопределить | Что изменится |
+| --- | --- |
+| `colors`, `titleStyle`, `textStyle` | цвета и шрифты везде |
+| `Window`, `windowPadding`, `CloseButton` | рамка карты, инвентаря и журнала |
+| `Tabs`, `Tab` | вкладки инвентаря и журнала, кнопки предмета |
+| `Cell`, `ItemDetails` | ячейка инвентаря и рассказ о выбранном предмете |
+| `Entry`, `TaskList` | запись журнала и задания на экране |
+| `Minimap`, `WorldMap`, `Inventory`, `Journal` | вся часть целиком. Для неё есть готовые `MinimapView`, `WorldMapView` и `InventoryGrid` |
+
+`Window` получает полный размер в `modifier`. Размер инвентаря складывается из ячеек и `windowPadding`, поэтому отступ внутри должен быть ровно таким. Своим кнопкам нужен `Modifier.focusProperties { canFocus = false }`, иначе после щелчка поле перестанет получать клавиши.
+
+#### Скины и редактор
+
+Скин это тема с id и названием. Передайте все скины в редактор нарратива, и в его настройках появятся страницы для каждой части интерфейса: скин, место, размеры, количество ячеек, разделы инвентаря и страницы журнала.
+
+```kotlin
+val mySkins = listOf(HudSkin("wood", "Дерево", WoodenTheme), HudSkin(HudSkin.PLAIN, "Без оформления", HudTheme()))
+
+NarrativeEditor(folder, onBack, hud = HudTools(standard = HudSettings(), skins = mySkins, map = previewWorld))
+
+val hud = NarrativeStore(files).loadHud() ?: HudSettings()
+```
+
+- Выбор хранится в `hud.json` по id скина, поэтому id не меняйте. Если такого скина больше нет, берётся первый из списка.
+- У каждой части свой скин: деревянный инвентарь может быть рядом с простой миникартой.
 
 ### Своё игровое поле
 
@@ -790,6 +1009,11 @@ val land = MeadowLand(settings)
   Любого другого персонажа так же ведёт `PathWalker`.
 - `field.keyBindings = KeyBindings(up = Key.DirectionUp)` меняет клавиши движения и свободной камеры, в том числе во время игры.
   Когда меню поверх поля закрылось, вызовите `field.requestFocus()`, чтобы клавиши снова доставались полю.
+- `field.controls.modes = ControlModes.CHARACTER` оставляет только героя, а `STRATEGY` только свободную камеру. Клавиша переключения тогда свободна для игры.
+- Для тумана войны верните `FogOfWar(side, sight)` из `fog` своего мира, где `side` это длина замкнутого мира в клетках.
+  Поле открывает туман вокруг `eyes()`, по умолчанию вокруг героя, и прячет персонажей, которых не видно. Для сохранений есть `toBytes()` и `restore()`.
+  На вопросы отвечают `isVisible(position)` и `isExplored(position)`, а `FogPainter` рисует тот же туман на ваших картах.
+- И то и другое автор настраивает в редакторе: передайте в `NarrativeEditor` параметр `play = PlaySettings()` и читайте настройки через `NarrativeStore.loadPlay()`.
 
 Вид земли настраивается в камере. Сам мир остаётся сеткой квадратов, поэтому логика не меняется:
 

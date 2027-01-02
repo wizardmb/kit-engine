@@ -25,9 +25,13 @@ internal class NarrativeReset private constructor(
     /** Cards that are no longer passed, or are passed fewer times, in the order the player came to them. */
     val cards: Set<String>,
     val relations: List<RelationReset>,
+    val items: List<ItemReset>,
     val next: Next
 ) {
     class RelationReset(val characterId: String, val relationId: String, val from: Int, val to: Int)
+
+    /** The player gets [amount] of the item back, or loses them if the number is below zero. */
+    class ItemReset(val itemId: String, val amount: Int)
 
     /** What the card does when the game goes on. */
     enum class Next { OPENS, WAITS, UNKNOWN }
@@ -39,6 +43,7 @@ internal class NarrativeReset private constructor(
          * Takes back all the times the player passed the card, and everything that could not have happened without them:
          * - the cards it led to, unless the player also came to them by a way that stays;
          * - changes of relations by the answers in all these cards, and the cards that opened only thanks to those changes;
+         * - items that these cards gave or took;
          * - cards that would now lead somewhere else because of those changes, otherwise that place would open out of nowhere;
          * - counts of the events of these cards, otherwise the first meeting would never happen again.
          *   A count stays if a card that is still passed uses the same event, unless the number of the event matters to a reset card.
@@ -73,25 +78,33 @@ internal class NarrativeReset private constructor(
                 kept += record
             }
 
+            val lostItems = ArrayList<NarrativeItemChange>()
             val changes = ArrayList<NarrativeRelationChange>()
+            val itemChanges = ArrayList<NarrativeItemChange>()
             for (record in history) when (record) {
                 is NarrativeEventCount -> kept += record
                 is NarrativeRelationChange -> {
                     old.replay(record)
                     changes += record
                 }
+                is NarrativeItemChange -> itemChanges += record
                 is NarrativeStep -> {
                     val own = if (record.outcome == null) 0 else changes.ownCount()
                     changes.dropLast(own).forEach(::keep)
+                    val [ownItems, otherItems] = itemChanges.partition { it.cardId == record.cardId }
+                    otherItems.forEach(::keep)
                     val isKept = stays(record.cardId) && old.nextAfter(record).containsAll(new.nextAfter(record, changes.takeLast(own)))
                     if (isKept) {
                         changes.takeLast(own).forEach(::keep)
+                        ownItems.forEach(::keep)
                         keep(record)
                     } else {
                         lost += changes.takeLast(own)
+                        lostItems += ownItems
                         removed += record.cardId
                     }
                     changes.clear()
+                    itemChanges.clear()
                     old.replay(record)
                     for (link in links[record.cardId].orEmpty()) if (link.outcome == null || link.outcome == record.outcome) {
                         oldTargets += link.to
@@ -100,19 +113,21 @@ internal class NarrativeReset private constructor(
                 }
             }
             changes.forEach(::keep)
+            itemChanges.forEach(::keep)
 
             val after = withoutCounts(project, kept, removed + cardId)
             val relations = lost.map { it.characterId to it.relationId }.distinct().mapNotNull { [character, relation] ->
                 val from = old.relation(character, relation) ?: return@mapNotNull null
                 RelationReset(character, relation, from, new.relation(character, relation) ?: from).takeIf { it.from != it.to }
             }
+            val items = lostItems.groupBy { it.itemId }.map { [item, list] -> ItemReset(item, -list.sumOf { it.amount }) }.filter { it.amount != 0 }
             val game = NarrativeRunner(project, after)
             val next = when {
                 game.isOpen(cardId) -> Next.OPENS
                 project.cards[cardId]?.eventId.orEmpty().isNotEmpty() && game.isExpected(cardId) -> Next.WAITS
                 else -> Next.UNKNOWN
             }
-            return NarrativeReset(cardId, history, after, removed, relations, next)
+            return NarrativeReset(cardId, history, after, removed, relations, items, next)
         }
 
         /** An answer changes every relation of one character at most once, right before its step. */

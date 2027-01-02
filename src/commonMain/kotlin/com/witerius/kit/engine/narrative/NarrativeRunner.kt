@@ -12,6 +12,12 @@ data class NarrativeStep(val tab: String, val cardId: String, val outcome: Strin
 /** The value [relationId] of the character changed by [amount]. */
 data class NarrativeRelationChange(val characterId: String, val relationId: String, val amount: Int) : NarrativeRecord
 
+/**
+ * The card gave the player [amount] of the item, or took them if the number is below zero. Comes right before the step of the card.
+ * The runner does not know how many the player has, so the game decides what to do if there are too few.
+ */
+data class NarrativeItemChange(val cardId: String, val itemId: String, val amount: Int) : NarrativeRecord
+
 /** The event happened [count] times by now. Only the last record of every event is needed, its place among the others does not matter. */
 data class NarrativeEventCount(val eventId: String, val count: Long) : NarrativeRecord
 
@@ -33,6 +39,7 @@ class NarrativeRunningCard internal constructor(val tab: String, val id: String,
  *
  * - An answer changes relations of the character of the card. A card whose requirements are not met does not open:
  *   a linked one is skipped, and one with an event waits for the event to happen again. A task checks them when it is given.
+ * - A card and its answers may give items and take them, see [NarrativeItemChange].
  * - A fallback card opens only if none of the other cards after the same answer does. Cards that wait for their events do not count.
  *
  * Not thread-safe, use it on the UI thread. [current], [tasks] and [relation] are Compose state.
@@ -94,6 +101,7 @@ class NarrativeRunner(
         when (record) {
             is NarrativeEventCount -> counts[record.eventId] = record.count
             is NarrativeRelationChange -> change(record.characterId, record.relationId, record.amount)
+            is NarrativeItemChange -> Unit
             is NarrativeStep -> {
                 // Cards may have been deleted since the steps were saved.
                 val card = cards[record.cardId] ?: return
@@ -189,8 +197,15 @@ class NarrativeRunner(
 
     private fun pass(card: NarrativeRunningCard, outcome: String?, silent: MutableSet<String>) {
         passedIds += card.id
+        for (change in itemChanges(card, outcome)) onRecord(change)
         onRecord(NarrativeStep(card.tab, card.id, outcome))
         follow(nextOf(card, outcome), silent)
+    }
+
+    private fun itemChanges(card: NarrativeRunningCard, outcome: String?): List<NarrativeItemChange> {
+        if (card.data.meetings.isNotEmpty()) return emptyList()
+        val all = card.data.itemChanges + card.data.outcomeItems[outcome].orEmpty()
+        return all.groupBy { it.item }.map { [item, changes] -> NarrativeItemChange(card.id, item, changes.sumOf { it.amount }) }.filter { it.amount != 0 }
     }
 
     private fun follow(next: Collection<NarrativeRunningCard>, silent: MutableSet<String>) {

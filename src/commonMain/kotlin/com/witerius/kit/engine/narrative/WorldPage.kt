@@ -56,6 +56,11 @@ private val PREVIEW_SIZE = IntSize(1360, 480)
 /** A drag of a slider changes the biome many times a second. */
 private val DRAWING_PAUSE = 60.milliseconds
 
+private val PLANET_PAUSE = 200.milliseconds
+
+/** Digits that always fit into a Long. */
+private const val SEED_LENGTH = 18
+
 /** Above this nature and decorations would leave no room to walk. */
 private const val MAX_DENSITY = 60
 
@@ -86,7 +91,7 @@ internal fun Thumbnail(image: ImageBitmap?, side: Dp) =
 @Composable
 internal fun WorldPage(
     tools: WorldTools, world: WorldSettings, language: NarrativeLanguage, codes: List<String>, strings: NarrativeStrings,
-    selectedId: String, onSelect: (String) -> Unit, onDelete: (WorldBiome) -> Unit, onPlanet: () -> Unit, onChange: (WorldSettings) -> Unit
+    selectedId: String, onSelect: (String) -> Unit, onDelete: (WorldBiome) -> Unit, onPlanet: () -> Unit, seed: Long?, onSeed: (Long?) -> Unit, onChange: (WorldSettings) -> Unit
 ) {
     Label(strings.worldHint, color = EditorColors.muted, size = 13)
     TextButton(strings.openPlanet, onPlanet, primary = true)
@@ -101,6 +106,7 @@ internal fun WorldPage(
         }, { EditorColors.of(NarrativeCardType.DIALOGUE) }, { onChange(world.copy(view = it)) }, Modifier.fillMaxWidth())
     }
 
+    SeedFields(tools, world, seed, strings, onSeed, onChange)
     ObstacleFields(tools, world, strings, onChange)
 
     val biome = world.biome(selectedId) ?: world.biomes.first()
@@ -121,6 +127,41 @@ internal fun WorldPage(
     }
 
     key(biome.id) { BiomeFields(tools, world, biome, language, codes, strings, onDelete) { onChange(world.with(it)) } }
+}
+
+/** The number that the world grows from, and what has grown. */
+@Composable
+private fun SeedFields(
+    tools: WorldTools, world: WorldSettings, seed: Long?, strings: NarrativeStrings, onSeed: (Long?) -> Unit, onChange: (WorldSettings) -> Unit
+) = Row(
+    Modifier.fillMaxWidth().background(EditorColors.board, RoundedCornerShape(8.dp)).padding(12.dp), Arrangement.spacedBy(12.dp)
+) {
+    var isShuffled by remember { mutableStateOf(false) }
+    Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+        Label(strings.seed, size = 16, bold = true)
+        Label(strings.seedHint, color = EditorColors.muted, size = 12)
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InputField(
+                "", seed?.toString().orEmpty(), { text -> onSeed(text.filter { it in '0'..'9' }.take(SEED_LENGTH).toLongOrNull()) },
+                Modifier.weight(1f), placeholder = strings.noSeed
+            )
+            TextButton(strings.newSeed, {
+                onSeed(NarrativeStore.newSeed())
+                if (isShuffled) onChange(world.shuffled())
+            })
+        }
+        Checkbox(strings.shuffleAreas, isShuffled, small = true) { isShuffled = it }
+    }
+    val preview = tools.planet
+    if (preview != null && seed != null) {
+        // Nothing else changes the ground, and painting the planet takes a while.
+        val look = WorldSettings(biomes = world.biomes.map { WorldBiome(it.id, ground = it.ground) }, map = world.map, seed = seed)
+        val picture by produceState<ImageBitmap?>(null, preview, look) {
+            delay(PLANET_PAUSE)
+            value = withContext(Dispatchers.Default) { preview.draw(look) }
+        }
+        Thumbnail(picture, 220.dp)
+    }
 }
 
 /** Whom each tree, stone and so on lets through. The list is long, so it is folded at first. */

@@ -11,22 +11,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.witerius.kit.engine.animation.AnimationController
 import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
+import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
+import com.witerius.kit.engine.fog.FogOfWar
+import com.witerius.kit.engine.hud.Hud
+import com.witerius.kit.engine.hud.HudSettings
+import com.witerius.kit.engine.hud.HudSkin
+import com.witerius.kit.engine.hud.HudTheme
+import com.witerius.kit.engine.hud.HudState
+import com.witerius.kit.engine.hud.HudStrings
+import com.witerius.kit.engine.hud.HudWindow
+import com.witerius.kit.engine.hud.PlanetSource
 import com.witerius.kit.engine.math.*
 import com.witerius.kit.engine.movement.MovementType
+import com.witerius.kit.engine.narrative.themeOf
 import com.witerius.kit.engine.rendering.characters.*
 import com.witerius.kit.engine.rendering.terrain.terrainResolution
 import com.witerius.kit.engine.world.GameWorld
 import com.witerius.kit.engine.world.WorldSettings
 import com.witerius.kit.engine.world.meadow.MeadowLand
 import com.witerius.kit.engine.world.meadow.drawMeadow
+import java.util.Locale
+
+/** The demo has only the plain look of the engine. */
+internal val demoSkins = listOf(HudSkin(HudSkin.PLAIN, "KiT", HudTheme()))
 
 private object RobotCat : BaseCharacterType
 
@@ -39,9 +55,12 @@ internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: Ki
 }
 
 /** The cat on the land from the engine. [settings] come from the editor. */
-internal class Meadow(settings: WorldSettings, override val player: Kit = Kit()) : GameWorld {
+internal class Meadow(settings: WorldSettings, val play: PlaySettings, override val player: Kit = Kit()) : GameWorld, PlanetSource {
     val land = MeadowLand(settings)
+    override val fog = if (play.fog.isEnabled) FogOfWar(land.side, play.fog.sight.toFloat()) else null
     override val camera = GameCamera(settings.view.projection).apply { follow(player, instant = true) }
+    override val projection get() = camera.projection
+    override val side get() = land.side
 
     /** Where the cat was after the last step. */
     private var stood = player.position
@@ -53,10 +72,35 @@ internal class Meadow(settings: WorldSettings, override val player: Kit = Kit())
     }
 
     override fun groundFor(character: CharacterInt) = land.groundFor(character.position, CAT_RADIUS, player.skin.mobility)
+
+    override fun DrawScope.drawGround(viewport: Viewport) = drawMeadow(land, viewport)
+
+    /** The cat is alone. */
+    override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit) = Unit
 }
 
-internal class MeadowField(world: Meadow, private val onNarrative: () -> Unit) : BaseGameField<Meadow>(world) {
+internal class MeadowField(world: Meadow, private val hud: HudSettings, private val onNarrative: () -> Unit) : BaseGameField<Meadow>(world) {
     private val animation = AnimationController()
+    private val parts = HudState(world, hud, demoSkins::themeOf, isMapAllowed = { !controls.modes.isCameraFree }).apply { strings = HudStrings.of(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
+
+    override val isPaused get() = parts.window != null
+
+    /** Every window opens and closes with its own key, and Esc closes any of them. */
+    override fun onKey(event: KeyEvent): Boolean {
+        val window = when (event.key) {
+            Key.M -> HudWindow.MAP
+            Key.I -> HudWindow.INVENTORY
+            Key.J -> HudWindow.JOURNAL
+            Key.Escape -> parts.window ?: return false
+            else -> return false
+        }
+        if (event.type == KeyEventType.KeyUp) parts.toggle(window)
+        return true
+    }
+
+    init {
+        controls.modes = world.play.modes
+    }
 
     override val cellSize = 76.dp
 
@@ -90,7 +134,7 @@ internal class MeadowField(world: Meadow, private val onNarrative: () -> Unit) :
         val lod = terrainResolution(tilePx)
         Column(Modifier.align(Alignment.TopStart)) {
             BasicText(
-                "${controls.mode}   |   WASD · Click · Q · Scroll · Esc   |   Terrain ${lod} px/tile",
+                "${controls.mode}   |   WASD · Click · Q · M · I · J · Scroll · Esc   |   Terrain ${lod} px/tile",
                 Modifier
                     .blocksField()
                     .background(Color(0xB3100F25))
@@ -103,6 +147,7 @@ internal class MeadowField(world: Meadow, private val onNarrative: () -> Unit) :
             CatButton(world.player.skin, { world.player.skin = it })
             DemoButton("Narrative editor", onNarrative)
         }
+        Hud(parts)
     }
 
     override fun DrawScope.drawGround(viewport: Viewport) = drawMeadow(world.land, viewport)
@@ -113,7 +158,8 @@ internal class MeadowField(world: Meadow, private val onNarrative: () -> Unit) :
 
     override fun groundOffsetOf(character: CharacterInt) = world.player.skin.groundOffset
 
-    /** The same cat in the same place, but in a world with other [settings]. */
-    fun reopened(settings: WorldSettings): MeadowField =
-        if (settings == world.land.settings) this else MeadowField(Meadow(settings, Kit(world.player.position, world.player.skin)), onNarrative)
+    /** The same cat in the same place, but in a world with other [settings], [hud] and [play]. */
+    fun reopened(settings: WorldSettings, hud: HudSettings, play: PlaySettings): MeadowField =
+        if (settings == world.land.settings && hud == this.hud && play == world.play) this
+        else MeadowField(Meadow(settings, play, Kit(world.player.position, world.player.skin)), hud, onNarrative)
 }

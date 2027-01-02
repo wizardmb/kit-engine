@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import com.witerius.kit.engine.hud.paintPlanet
 import com.witerius.kit.engine.math.Viewport
 import com.witerius.kit.engine.narrative.WorldPart
 import com.witerius.kit.engine.narrative.WorldTools
@@ -47,6 +48,7 @@ fun meadowWorldTools(language: String = "en"): WorldTools {
             }
             WorldPart(thing.name, BiomeGroup.NATURE, name) { MeadowArt.picture(thing) }
         },
+        { world -> MeadowLand(world).let { land -> paintPlanet(land.side) { drawMeadow(land, it) } } },
         ::drawMeadowPreview
     )
 }
