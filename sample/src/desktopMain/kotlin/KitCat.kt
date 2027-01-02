@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import com.witerius.kit.engine.animation.CharacterAnimation
 import com.witerius.kit.engine.animation.CharacterAnimation.WALK
 import com.witerius.kit.engine.mascot.KitArt
+import com.witerius.kit.engine.movement.Mobility
 import com.witerius.kit.engine.rendering.characters.AtlasArt
 import com.witerius.kit.engine.rendering.characters.BaseCharacterSkin
 import com.witerius.kit.engine.rendering.characters.CharacterArt
@@ -25,16 +26,21 @@ import com.witerius.kit.engine.rendering.characters.toAtlasArt
  *
  * @param name shown on the button
  * @param scale size in tiles
+ * @param groundOffset how far below the middle of the picture it stands, as a share of [scale]
+ * @param mobility decides which biomes and things of the meadow let it through
  * @param progressAt phase from 0 to 1 after the given number of seconds of an animation
  */
 internal class KitCat(
     val name: String,
     val art: CharacterArt,
     val scale: Float,
+    val groundOffset: Float,
+    val mobility: Mobility = Mobility.WALKER,
     val progressAt: (CharacterAnimation, seconds: Float) -> Float
 ) : BaseCharacterSkin {
     /** Sprite sheets and everything that went through [toAtlasArt] count the phase themselves. */
-    constructor(name: String, art: AtlasArt, scale: Float) : this(name, art, scale, art::progressAt)
+    constructor(name: String, art: AtlasArt, scale: Float, groundOffset: Float, mobility: Mobility = Mobility.WALKER) :
+        this(name, art, scale, groundOffset, mobility, art::progressAt)
 
     /** The cat the button selects after this one. */
     val next: KitCat get() = KIT_CATS[(KIT_CATS.indexOf(this) + 1) % KIT_CATS.size]
@@ -43,9 +49,15 @@ internal class KitCat(
 /** Tiles per second. */
 internal const val CAT_SPEED = 4f
 
+/** Of the body on the ground, in tiles. The same for all cats. */
+internal const val CAT_RADIUS = .4f
+
+/** Decides how fast it pushes things aside. */
+internal const val CAT_MASS = 1.5f
+
 /** The button goes through these cats in a circle. To add another one, add it here. */
 internal val KIT_CATS = listOf(
-    KitCat("Classic", KitArt, 1.65f) { animation, seconds ->
+    KitCat("Classic", KitArt, 1.65f, groundOffset = .36f) { animation, seconds ->
         if (animation == WALK) seconds * KitArt.cyclesPerSecond(CAT_SPEED, 1.65f) % 1f else 0f
     },
     KitCat(
@@ -53,17 +65,19 @@ internal val KIT_CATS = listOf(
         HumanoidKitArt().toAtlasArt(
             frameCount = HumanoidKitArt.FRAMES, idleFramesPerSecond = 9f, walkFramesPerSecond = HumanoidKitArt.WALK_FPS, keepSharp = true
         ),
-        HumanoidKitArt.SCALE
+        HumanoidKitArt.SCALE,
+        groundOffset = .4f
     ),
     segmented("Ball", BallKitArt(), 1.7f),
-    segmented("Snake", SnakeKitArt(), 2.4f),
+    segmented("Snake", SnakeKitArt(), 2.4f, groundOffset = .145f),
     segmented("Six legs", SixLeggedKitArt(), 2.2f),
-    segmented("Flying", FlyingKitArt(), 2.2f),
-    segmented("Jumping", JumpingKitArt(), 2.2f)
+    segmented("Flying", FlyingKitArt(), 2.2f, mobility = Mobility.FLYER),
+    segmented("Jumping", JumpingKitArt(), 2.2f, mobility = Mobility.JUMPER)
 )
 
-private fun segmented(name: String, art: SegmentedKitArt, scale: Float) =
-    KitCat(name, art.toAtlas(CAT_SPEED, scale, frameCount = 16, keepSharp = true), scale)
+private fun segmented(
+    name: String, art: SegmentedKitArt, scale: Float, groundOffset: Float = .28f, mobility: Mobility = Mobility.WALKER
+) = KitCat(name, art.toAtlas(CAT_SPEED, scale, frameCount = 16, keepSharp = true), scale, groundOffset, mobility)
 
 /** Shows the current cat, a click selects the next one. */
 @Composable

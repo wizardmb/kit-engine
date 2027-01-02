@@ -10,9 +10,16 @@ import androidx.compose.ui.window.*
 import com.witerius.kit.engine.branding.KitStartup
 import com.witerius.kit.engine.narrative.NarrativeArt
 import com.witerius.kit.engine.narrative.NarrativeEditor
+import com.witerius.kit.engine.narrative.NarrativeFolder
+import com.witerius.kit.engine.narrative.NarrativeFormatException
+import com.witerius.kit.engine.narrative.NarrativeStore
 import com.witerius.kit.engine.rendering.characters.clearCharacterBitmapCache
+import com.witerius.kit.engine.world.WorldSettings
+import com.witerius.kit.engine.world.meadow.MeadowWorld
+import com.witerius.kit.engine.world.meadow.meadowWorldTools
 import java.awt.GraphicsEnvironment
 import java.io.File
+import java.util.Locale
 
 /** Gradle passes the folder of the sample. Without Gradle it is in the working directory. */
 private val narrativeFolder = File(System.getProperty("kit.narrative") ?: "narrative")
@@ -20,9 +27,18 @@ private val narrativeFolder = File(System.getProperty("kit.narrative") ?: "narra
 /** The cats can be pictures of characters in the narrative. */
 private val catArts = KIT_CATS.map { NarrativeArt("KIT_${it.name.uppercase().replace(' ', '_')}", "KiT: ${it.name}", it.art) }
 
+/** The world that the author has set up in the editor. A damaged file must not keep the demo from starting. */
+private fun loadWorld(): WorldSettings = try {
+    NarrativeStore(NarrativeFolder(narrativeFolder)).loadWorld()
+} catch (e: NarrativeFormatException) {
+    System.err.println("The demo shows its standard world: ${e.message}")
+    null
+} ?: MeadowWorld.standard
+
 fun main() = application {
     var isEditing by remember { mutableStateOf(false) }
-    val field = remember { MeadowField(onNarrative = { isEditing = true }) }
+    var field by remember { mutableStateOf(MeadowField(Meadow(loadWorld()), onNarrative = { isEditing = true })) }
+    val worldTools = remember { meadowWorldTools(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
     val screen = remember {
         GraphicsEnvironment.getLocalGraphicsEnvironment()
             .defaultScreenDevice.defaultConfiguration.bounds
@@ -40,7 +56,15 @@ fun main() = application {
     ) {
         DisposableEffect(Unit) { onDispose { clearCharacterBitmapCache() } }
         KitStartup {
-            if (isEditing) NarrativeEditor(narrativeFolder, onBack = { isEditing = false }, arts = catArts)
+            if (isEditing) NarrativeEditor(
+                narrativeFolder,
+                onBack = {
+                    field = field.reopened(loadWorld())
+                    isEditing = false
+                },
+                arts = catArts,
+                world = worldTools
+            )
             else field.Content(onBack = ::exitApplication)
         }
     }

@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextStyle
@@ -20,29 +19,43 @@ import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
-import com.witerius.kit.engine.generation.ValueNoise
 import com.witerius.kit.engine.math.*
+import com.witerius.kit.engine.movement.MovementType
 import com.witerius.kit.engine.rendering.characters.*
-import com.witerius.kit.engine.rendering.terrain.drawTerrain
 import com.witerius.kit.engine.rendering.terrain.terrainResolution
 import com.witerius.kit.engine.world.GameWorld
+import com.witerius.kit.engine.world.WorldSettings
+import com.witerius.kit.engine.world.meadow.MeadowLand
+import com.witerius.kit.engine.world.meadow.drawMeadow
 
 private object RobotCat : BaseCharacterType
 
-internal class Kit : BaseCharacter(WorldPosition(-4.5f, .5f), DirectionWay.DOWN, CAT_SPEED) {
+internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: KitCat = KIT_CATS.first()) :
+    BaseCharacter(position, DirectionWay.DOWN, CAT_SPEED) {
     override val type: BaseCharacterType = RobotCat
-    override var skin by mutableStateOf(KIT_CATS.first())
+    override var skin by mutableStateOf(skin)
     override val level = 1
     override val scale get() = skin.scale
 }
 
-internal class Meadow : GameWorld {
-    override val player = Kit()
-    override val camera = GameCamera().apply { follow(player, instant = true) }
-    val terrain = ValueNoise(42L)
+/** The cat on the land from the engine. [settings] come from the editor. */
+internal class Meadow(settings: WorldSettings, override val player: Kit = Kit()) : GameWorld {
+    val land = MeadowLand(settings)
+    override val camera = GameCamera(settings.view.projection).apply { follow(player, instant = true) }
+
+    /** Where the cat was after the last step. */
+    private var stood = player.position
+
+    /** The controls have already moved the cat. */
+    fun update() {
+        land.keepOut(player, stood, CAT_RADIUS, player.skin.mobility, if (player.isMoving) CAT_MASS else 0f)
+        stood = player.position
+    }
+
+    override fun groundFor(character: CharacterInt) = land.groundFor(character.position, CAT_RADIUS, player.skin.mobility)
 }
 
-internal class MeadowField(private val onNarrative: () -> Unit) : BaseGameField<Meadow>(Meadow()) {
+internal class MeadowField(world: Meadow, private val onNarrative: () -> Unit) : BaseGameField<Meadow>(world) {
     private val animation = AnimationController()
 
     override val cellSize = 76.dp
@@ -50,6 +63,7 @@ internal class MeadowField(private val onNarrative: () -> Unit) : BaseGameField<
     override fun terrainPixelsPerTile(viewport: Viewport) = terrainResolution(viewport.cellSize)
 
     override fun update(deltaTime: Float) {
+        world.update()
         val cat = world.player.skin
         animation.update(cat.art, world.player.isMoving, deltaTime, cat.progressAt)
         monitor.totalObjects = 1
@@ -91,32 +105,15 @@ internal class MeadowField(private val onNarrative: () -> Unit) : BaseGameField<
         }
     }
 
-    override fun DrawScope.drawGround(viewport: Viewport) = drawTerrain(viewport) { x, y, origin, tile ->
-        val h = world.terrain.noise(x / 8.0, y / 8.0)
-        val color = when {
-            h < .26 -> Color(0xFF79CAD2)
-            h < .34 -> Color(0xFFFFE0A6)
-            h < .64 -> Color(0xFFB1DFAC)
-            else -> Color(0xFF8DCEAB)
-        }
-        drawRect(color, origin, tile)
-        if ((x xor y) and 1 == 0) drawRect(Color(0x0DFFFFFF), origin, tile)
-        val step = tile.width
-        if (step < 12f) return@drawTerrain
-        val point = origin + Offset(.25f, .68f) * step
-        if (h > .36) {
-            drawLine(Color(0x5571A379), point, point + Offset(-.05f, -.09f) * step, step * .03f)
-            drawLine(Color(0x5571A379), point, point + Offset(.06f, -.07f) * step, step * .03f)
-            if (step >= 64f) {
-                drawLine(Color(0x88639664), point, point + Offset(.01f, -.13f) * step, step * .018f)
-            }
-            if (step >= 32f && (31 * x + 7 * y) % 9 == 0) {
-                val flower = point - Offset(0f, step * .1f)
-                drawCircle(Color(0xFFFFFADE), step * .046f, flower)
-                if (step >= 128f) drawCircle(Color(0xFFFFBA45), step * .019f, flower)
-            }
-        } else if (h < .26) {
-            drawLine(Color(0x66FFFFFF), point, point + Offset(step * .24f, 0f), step * .024f)
-        }
-    }
+    override fun DrawScope.drawGround(viewport: Viewport) = drawMeadow(world.land, viewport)
+
+    override fun sceneryIn(viewport: Viewport) = world.land.thingsIn(viewport)
+
+    override fun isAboveScenery(character: CharacterInt) = world.player.skin.mobility.usual == MovementType.FLY
+
+    override fun groundOffsetOf(character: CharacterInt) = world.player.skin.groundOffset
+
+    /** The same cat in the same place, but in a world with other [settings]. */
+    fun reopened(settings: WorldSettings): MeadowField =
+        if (settings == world.land.settings) this else MeadowField(Meadow(settings, Kit(world.player.position, world.player.skin)), onNarrative)
 }

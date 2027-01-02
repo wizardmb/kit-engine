@@ -25,11 +25,12 @@ Control KiT the robot cat on a meadow with sandy shores and water.
 - **Mouse wheel** — zoom from 0.5× to 2×. **Esc** — exit.
 - **The button in the top-right corner** — switch between KiT's bodies: the classic one and the humanoid one.
 - **Narrative editor** — opens the [editor](#narrative-editor). The demo keeps its cards in `sample/narrative`, which is not in Git. **Back** returns to the meadow.
+  **Settings → World** changes its [biomes](#ready-biomes), and the meadow shows the changes right after **Back**.
 - The demo runs full screen. The top-left corner shows the control mode, keys and FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) draws the cat with curves and gradients.
 At rest the cat sits and the engine caches the frame. To walk, it stands up on four paws, see [below](#four-legged-characters).
-All tiles are walkable, including water. To add your own character, implement CharacterArt,
+All tiles are walkable, including water, until you close a biome in the editor. To add your own character, implement CharacterArt,
 create a subclass of BaseCharacter and return the art from artOf.
 
 ### Sprite sheet characters
@@ -302,6 +303,24 @@ runner.tasks                            // what the player has to do
 - The saved steps are enough to restore everything. In BaseGameField, override `isPaused` to stop the world behind a dialogue and `onKey` for its keys.
 - `runner.relation("npc-unical_sharokid", "trust")` reads the attitude of a character, `runner.changeRelation(...)` changes it from the code. Changes are saved as records, in one order with the steps.
 
+### Ready biomes
+
+The package [world.meadow](src/commonMain/kotlin/com/witerius/kit/engine/world/meadow) has the land where KiT walks: a meadow, a lake, a sandy shore and lush grass.
+Any game can take it as it is, and its author can change the biomes and the map of the planet in the editor:
+
+```kotlin
+NarrativeEditor(folder, onBack, world = meadowWorldTools("en"))
+
+val settings = NarrativeStore(NarrativeFolder(folder)).loadWorld() ?: MeadowWorld.standard
+val land = MeadowLand(settings)
+```
+
+- In the field, `drawGround` calls `drawMeadow(land, viewport)`, and `sceneryIn` returns `land.thingsIn(viewport)`.
+- In the world, `groundFor` returns `land.groundFor(...)`, and `land.keepOut(...)` after every step keeps a character out of closed biomes and stones.
+- The camera takes `settings.view.projection`.
+- Biomes consist of water, sand, two kinds of grass, flowers, tall grass, bushes and stones. The last three are only in the editor until the author adds them.
+- To use pictures of your own, pass your own `WorldTools` to the editor.
+
 ### Your own game field
 
 [BaseGameField](src/commonMain/kotlin/com/witerius/kit/engine/core/BaseGameField.kt) owns the game loop, input, camera
@@ -389,6 +408,7 @@ Compare it with the library and carry over any newer changes before deleting the
 - [x] Collisions: characters softly push each other apart, flyers pass over walkers.
 - [x] Tile pathfinding: the player walks to a left click around obstacles and other characters.
 - [x] Closed land: every biome and every thing on the map tells who can walk, swim, fly or dig through it.
+- [x] Ready biomes of the demo, which the editor can change.
 - [x] Narrative editor with tabs, linked cards and JSON files.
 - [x] Standalone Gradle build and a Desktop sample.
 
@@ -457,11 +477,12 @@ The vector cat is available through com.witerius.kit.engine.mascot.KitArt. The d
 - **Колесо** — масштаб от 0,5× до 2×. **Esc** — выход.
 - **Кнопка в правом верхнем углу** — смена тела KiT: обычное или гуманоидное.
 - **Narrative editor** — открывает [редактор нарратива](#редактор-нарратива). Карточки демо лежат в `sample/narrative` и не попадают в Git. Кнопка «Назад» возвращает на луг.
+  В **Настройки → Мир** меняются [биомы](#готовые-биомы), и луг показывает изменения сразу после «Назад».
 - Демо открывается на весь экран. В левом верхнем углу видны режим управления, клавиши и FPS.
 
 [KitArt.kt](src/commonMain/kotlin/com/witerius/kit/engine/mascot/KitArt.kt) рисует кота кривыми и градиентами.
 В покое кот сидит, и движок кэширует кадр. Для ходьбы он встаёт на четыре лапы, см. [ниже](#четвероногие-персонажи).
-Все клетки проходимы, включая воду. Для своего персонажа реализуйте CharacterArt,
+Все клетки проходимы, включая воду, пока вы не закроете биом в редакторе. Для своего персонажа реализуйте CharacterArt,
 создайте наследника BaseCharacter и верните рисунок из artOf.
 
 ### Персонажи из атласов
@@ -735,6 +756,24 @@ runner.tasks                            // what the player has to do
 - Чтобы всё восстановить, достаточно сохранённых шагов. В BaseGameField `isPaused` останавливает мир на время диалога, а `onKey` получает клавиши для него.
 - `runner.relation("npc-unical_sharokid", "trust")` читает отношение персонажа, `runner.changeRelation(...)` меняет его из кода. Изменения сохраняются записями, в одном порядке с шагами.
 
+### Готовые биомы
+
+В пакете [world.meadow](src/commonMain/kotlin/com/witerius/kit/engine/world/meadow) лежит земля, по которой ходит KiT: луг, озеро, песчаный берег и густая трава.
+Её можно взять в любую игру, а биомы и карту планеты автор меняет в редакторе:
+
+```kotlin
+NarrativeEditor(folder, onBack, world = meadowWorldTools("ru"))
+
+val settings = NarrativeStore(NarrativeFolder(folder)).loadWorld() ?: MeadowWorld.standard
+val land = MeadowLand(settings)
+```
+
+- В поле `drawGround` вызывает `drawMeadow(land, viewport)`, а `sceneryIn` возвращает `land.thingsIn(viewport)`.
+- В мире `groundFor` возвращает `land.groundFor(...)`, а `land.keepOut(...)` после каждого шага не пускает персонажа в закрытые биомы и сквозь камни.
+- Камера получает `settings.view.projection`.
+- Биомы состоят из воды, песка, двух видов травы, цветов, высокой травы, кустов и камней. Последние три есть только в редакторе, пока автор их не добавит.
+- Чтобы использовать свои рисунки, передайте редактору свой `WorldTools`.
+
 ### Своё игровое поле
 
 [BaseGameField](src/commonMain/kotlin/com/witerius/kit/engine/core/BaseGameField.kt) отвечает за игровой цикл, ввод, камеру
@@ -822,6 +861,7 @@ git apply ../willbearer.patch
 - [x] Столкновения: персонажи мягко расталкивают друг друга, летающие проходят над наземными.
 - [x] Поиск пути по клеткам: герой идёт к точке по левой кнопке мыши, обходя препятствия и персонажей.
 - [x] Закрытые места: у каждого биома и предмета на карте настраивается, кто может пройти, проплыть, пролететь или прокопать.
+- [x] Готовые биомы из демо, которые можно менять в редакторе.
 - [x] Редактор нарратива с вкладками, связанными карточками и файлами JSON.
 - [x] Самостоятельная сборка Gradle и пример Desktop.
 
