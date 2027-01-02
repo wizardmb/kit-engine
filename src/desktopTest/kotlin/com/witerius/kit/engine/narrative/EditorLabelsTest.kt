@@ -534,8 +534,8 @@ class EditorLabelsTest {
         map = PlanetMap.of(3) { x, _ -> if (x == 0) "desert" else "field" }
     )
 
-    private fun openWorldPage() {
-        worldTools = WorldTools(twoBiomes, listOf(
+    private fun openWorldPage(decor: List<WorldPart> = emptyList()) {
+        worldTools = WorldTools(twoBiomes, decor + listOf(
             WorldPart("GRASS", BiomeGroup.GROUND, "Трава") { ImageBitmap(8, 8) }, WorldPart("SAND", BiomeGroup.GROUND, "Песок") { ImageBitmap(8, 8) },
             WorldPart("TREE", BiomeGroup.NATURE, "Дерево") { ImageBitmap(8, 8) }, WorldPart("STONE", BiomeGroup.NATURE, "Камень") { ImageBitmap(8, 8) }
         )) { _, _, _, size, _ -> ImageBitmap(size.width, size.height) }
@@ -613,6 +613,37 @@ class EditorLabelsTest {
         val saved = store.loadWorld()!!
         assertEquals(mapOf("STONE" to ObstacleRules(ObstacleRules.WAYS - MovementType.WALK, isMovable = true)), saved.obstacles)
         assertEquals(twoBiomes.biomes, saved.biomes)
+    }
+
+    @Test
+    fun emptyGroupIsFilled() {
+        openWorldPage()
+        assertFalse(strings.decorParts in labels(), "the game has no decorations")
+        scene!!.close()
+
+        openWorldPage(listOf("COLUMN" to "Колонна", "GEAR" to "Шестерня").map { [id, name] -> WorldPart(id, BiomeGroup.DECOR, name) { ImageBitmap(8, 8) } })
+        store.saveWorld(twoBiomes.with(twoBiomes.biomes.first().copy(decorDensity = 0)))
+        scene!!.close()
+        show()
+        click(strings.settings)
+        click(strings.world)
+        assertTrue(strings.noParts in labels())
+        // Decorations are the last on the page.
+        scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 100f), timeMillis = time)
+        click("Колонна")
+        assertFalse(strings.noParts in labels())
+        assertFalse("Шестерня" in labels(), "the list is folded after the first choice")
+        click(strings.save)
+        store.loadWorld()!!.biome("field")!!.let {
+            assertEquals(mapOf("COLUMN" to 100), it.decor)
+            assertTrue(it.decorDensity > 0, "what was added can be seen")
+        }
+
+        click(strings.settings)
+        click(strings.world)
+        described("${strings.decorParts}: ${strings.density}").config[SemanticsActions.SetProgress].action!!(20f)
+        click(strings.save)
+        assertEquals(20, store.loadWorld()!!.biome("field")!!.decorDensity)
     }
 
     @Test
