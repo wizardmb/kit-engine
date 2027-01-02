@@ -22,6 +22,8 @@ internal sealed interface BoardMode {
     data class Linking(val from: CardNode, val outcome: String?) : BoardMode
     /** A frame chooses cards to copy. */
     data object Copying : BoardMode
+    /** Shows what the reset of a card takes back, until the author agrees. */
+    data class Resetting(val reset: NarrativeReset) : BoardMode
 }
 
 /** From a card to the next one on the right, when the editor places it. */
@@ -46,6 +48,11 @@ internal class NarrativeEditorState(
     /** The one the board shows now. */
     var language by mutableStateOf(languages.pick(languageCode))
         private set
+
+    /** Null if the game does not let the author reset cards. */
+    var progress by mutableStateOf<NarrativeProgress?>(null)
+    /** The last reset, while it can be taken back. */
+    var lastReset by mutableStateOf<NarrativeReset?>(null)
 
     /** Grows with every change of a board, which is not observable by itself. */
     var revision by mutableIntStateOf(0)
@@ -104,8 +111,38 @@ internal class NarrativeEditorState(
     }
 
     fun select(board: NarrativeBoard) {
-        mode = BoardMode.Browse
+        // The reset may reach other tabs.
+        if (mode !is BoardMode.Resetting) mode = BoardMode.Browse
         this.board = board
+    }
+
+    fun find(cardId: String): Pair<NarrativeBoard, CardNode>? = boards.firstNotNullOfOrNull { board -> board[cardId]?.let { board to it } }
+
+    fun lookAt(cardId: String) {
+        val [board, node] = find(cardId) ?: return
+        select(board)
+        board.camera = node.bounds.center
+        changed()
+    }
+
+    /** Shows what the reset of the card would do. Returns false if there is nothing to reset. Errors of [progress] go to the caller. */
+    suspend fun planReset(cardId: String): Boolean {
+        val history = progress?.load() ?: return false
+        val project = project()
+        val reset = withContext(Dispatchers.Default) { NarrativeReset.of(project, history, cardId) }
+        if (!reset.isEmpty) mode = BoardMode.Resetting(reset)
+        return !reset.isEmpty
+    }
+
+    suspend fun reset(reset: NarrativeReset) {
+        progress?.save(reset.after)
+        lastReset = reset
+        if ((mode as? BoardMode.Resetting)?.reset === reset) mode = BoardMode.Browse
+    }
+
+    suspend fun undoReset() {
+        progress?.save((lastReset ?: return).before)
+        lastReset = null
     }
 
     fun selectLanguage(language: NarrativeLanguage) {
@@ -350,10 +387,14 @@ internal class NarrativeEditorState(
     /** Writes everything again after a failure. */
     fun saveAll() {
         write {
-            store.saveAll(NarrativeProject(NarrativeGraph(boards.map { it.toTab() }), boards.flatMap { it.cards }.associate { it.id to it.data }, catalogData, languages, eventParts, relations))
+            store.saveAll(project())
             world?.let(store::saveWorld)
         }
     }
+
+    private fun project() = NarrativeProject(
+        NarrativeGraph(boards.map { it.toTab() }), boards.flatMap { it.cards }.associate { it.id to it.data }, catalogData, languages, eventParts, relations
+    )
 
     /** Returns false if there is such a part in the group or it could not be written. */
     fun addEventPart(group: NarrativePartGroup, text: String): Boolean {

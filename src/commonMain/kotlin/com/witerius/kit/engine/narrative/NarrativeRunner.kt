@@ -62,6 +62,9 @@ class NarrativeRunner(
     /** Repeatable cards that the story has come to, the latest at the end. */
     private val repeated = LinkedHashSet<NarrativeRunningCard>()
 
+    /** Cards that the steps of the history lead to. They open or begin to wait when all of it is restored. */
+    private val expected = LinkedHashSet<NarrativeRunningCard>()
+
     /** The card to show, or null if there is none. */
     val current: NarrativeRunningCard? get() = opened.firstOrNull()
 
@@ -79,24 +82,46 @@ class NarrativeRunner(
             }
             links += tab.links.groupBy { it.from }
         }
-        // Cards may have been deleted since the steps were saved.
-        val next = LinkedHashSet<NarrativeRunningCard>()
+        history.forEach(::replay)
         // The progress may be older than the counts.
-        val opened = HashMap<String, Long>()
-        for (record in history) when (record) {
+        val opened = history.mapNotNull { (it as? NarrativeStep)?.let { step -> cards[step.cardId] }?.data?.eventId }.filter { it.isNotEmpty() }
+        for ([eventId, count] in opened.groupingBy { it }.eachCount()) if (eventId !in counts) counts[eventId] = count.toLong()
+        follow(expected.toList(), HashSet())
+    }
+
+    /** Repeats what happened before. Nothing opens, see [isExpected]. */
+    internal fun replay(record: NarrativeRecord) {
+        when (record) {
             is NarrativeEventCount -> counts[record.eventId] = record.count
             is NarrativeRelationChange -> change(record.characterId, record.relationId, record.amount)
             is NarrativeStep -> {
-                val card = cards[record.cardId] ?: continue
+                // Cards may have been deleted since the steps were saved.
+                val card = cards[record.cardId] ?: return
                 passedIds += card.id
-                if (card.data.eventId.isNotEmpty()) opened[card.data.eventId] = (opened[card.data.eventId] ?: 0) + 1
-                next -= card
-                next += withoutRepeated(nextOf(card, record.outcome))
+                expected -= card
+                expected += withoutRepeated(nextOf(card, record.outcome))
             }
         }
-        for ([eventId, count] in opened) if (eventId !in counts) counts[eventId] = count
-        follow(next, HashSet())
     }
+
+    /** Ids of the cards that the step would lead to right after the [changes]. Nothing is replayed. */
+    internal fun nextAfter(step: NarrativeStep, changes: List<NarrativeRelationChange> = emptyList()): Set<String> {
+        val card = cards[step.cardId] ?: return emptySet()
+        val old = values.toMap()
+        changes.forEach(::replay)
+        val next = nextOf(card, step.outcome).mapTo(HashSet()) { it.id }
+        values.clear()
+        values.putAll(old)
+        return next
+    }
+
+    /** After the steps in [replay] the player could pass this card. */
+    internal fun isExpected(cardId: String): Boolean {
+        val card = cards[cardId] ?: return false
+        return card in expected || card in repeated || cardId in starts && cardId !in passedIds
+    }
+
+    internal fun isOpen(cardId: String): Boolean = opened.any { it.id == cardId }
 
     /** How many times the event has happened, whether or not any card waited for it. */
     fun count(eventId: String): Long = counts[eventId] ?: 0

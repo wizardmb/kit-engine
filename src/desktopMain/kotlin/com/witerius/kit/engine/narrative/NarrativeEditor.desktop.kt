@@ -21,15 +21,16 @@ import java.util.Locale
  * [arts] are pictures that the game draws with code, see [NarrativeArt].
  * [events] are what the game tells about its characters, see [NarrativeGameEvent].
  * With [world] the author can also set up biomes and the map of the planet, see [WorldTools].
+ * With [progress] the author can reset cards that the player has passed, see [NarrativeProgress].
  */
 @Composable
 fun NarrativeEditor(
     folder: File, onBack: () -> Unit, language: String? = null, pictures: File = folder, arts: List<NarrativeArt> = emptyList(),
-    events: List<NarrativeGameEvent> = emptyList(), world: WorldTools? = null
+    events: List<NarrativeGameEvent> = emptyList(), world: WorldTools? = null, progress: NarrativeProgress? = null
 ) {
     val files = remember(folder, pictures) { NarrativeFolder(folder, pictures) }
     val code = language ?: Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()
-    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world)
+    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world, progress)
 }
 
 private fun pickPictureFile(title: String, folder: File): String? {

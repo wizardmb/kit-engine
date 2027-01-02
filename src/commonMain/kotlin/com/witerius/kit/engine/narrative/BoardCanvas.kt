@@ -73,6 +73,7 @@ internal fun BoardCanvas(
     var frameStart by remember(board) { mutableStateOf<Offset?>(null) }
 
     val icon = when {
+        state.mode is BoardMode.Resetting -> PointerIcon.Default
         state.mode != BoardMode.Browse -> PointerIcon.Crosshair
         hover != null && hover !is BoardHit.Body && hover !is BoardHit.Input -> PointerIcon.Hand
         else -> PointerIcon.Default
@@ -122,6 +123,11 @@ internal fun BoardCanvas(
                                         state.mode = BoardMode.Browse
                                     }
                                     BoardMode.Copying -> frameStart = point
+                                    // The board only moves.
+                                    is BoardMode.Resetting -> {
+                                        pressed = at
+                                        last = at
+                                    }
                                     BoardMode.Browse -> when (hit) {
                                         is BoardHit.Plus -> state.mode = BoardMode.Linking(hit.node, hit.outcome)
                                         is BoardHit.Minus -> state.disconnect(hit.link.link)
@@ -169,7 +175,7 @@ internal fun BoardCanvas(
                             pointer = at
                             val from = pressed
                             if (from == null) {
-                                hover = board.hit(point, board.zoom >= PORTS_ZOOM)
+                                hover = if (state.mode is BoardMode.Resetting) null else board.hit(point, board.zoom >= PORTS_ZOOM)
                             } else {
                                 if (!dragging && (at - from).getDistance() > viewConfiguration.touchSlop / 4) {
                                     dragging = true
@@ -202,13 +208,18 @@ internal fun BoardCanvas(
             if (board.zoom >= PORTS_ZOOM) drawGrid(area)
             val painter = CardPainter(this, board, state, strings, measurer)
             val highlighted = (hover as? BoardHit.Minus)?.link
+            val reset = (state.mode as? BoardMode.Resetting)?.reset
             painter.drawLinks(area, highlighted)
+            if (reset != null) painter.drawResetLinks(area, reset)
             val reach = CardLayout.PORT_RADIUS
-            for (node in board.cardsIn(area.inflate(reach))) painter.drawCard(node, highlighted)
+            for (node in board.cardsIn(area.inflate(reach))) {
+                painter.drawCard(node, highlighted)
+                if (reset != null) painter.drawResetMark(node, reset)
+            }
 
             val mouse = pointer?.let { board.camera + (it - size.centerOffset()) / scale }
             when (val mode = state.mode) {
-                BoardMode.Browse -> Unit
+                BoardMode.Browse, is BoardMode.Resetting -> Unit
                 BoardMode.Copying -> {
                     val corner = frameStart
                     if (corner != null && mouse != null) {
@@ -286,6 +297,22 @@ private class CardPainter(
             drawPoints(points, PointMode.Lines, EditorColors.link, 1f / board.zoom)
         }
         if (highlighted != null) drawPath(highlighted.path, EditorColors.danger, style = Stroke(4f))
+    }
+
+    fun drawResetLinks(area: Rect, reset: NarrativeReset) = with(scope) {
+        for (link in board.linksIn(area)) if (link.from.id in reset.cards && link.to.id in reset.cards) {
+            drawPath(link.path, EditorColors.danger, style = Stroke(max(3f, 1.5f / board.zoom)))
+        }
+    }
+
+    /** A frame around a card that will be reset, the others fade. */
+    fun drawResetMark(node: CardNode, reset: NarrativeReset) = with(scope) {
+        if (node.id in reset.cards || node.id == reset.cardId) {
+            val width = if (node.id == reset.cardId) 5f else 3f
+            drawRoundRect(EditorColors.danger, node.position, node.bounds.size, CORNER, style = Stroke(max(width, width / 2 / board.zoom)))
+        } else {
+            drawRoundRect(EditorColors.board.copy(alpha = .65f), node.position, node.bounds.size, CORNER)
+        }
     }
 
     fun drawCard(node: CardNode, highlighted: LinkNode?) = with(scope) {
