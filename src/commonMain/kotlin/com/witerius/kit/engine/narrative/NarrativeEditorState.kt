@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.decodeToImageBitmap
 import com.witerius.kit.engine.controls.PlaySettings
 import com.witerius.kit.engine.hud.HudSettings
+import com.witerius.kit.engine.items.ItemDetails
+import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.world.WorldSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +44,7 @@ internal enum class TabNameCheck { FREE, INVALID, TAKEN }
  */
 internal class NarrativeEditorState(
     private val store: NarrativeStore, project: NarrativeProject, languageCode: String, world: WorldSettings? = null, hud: HudSettings? = null,
-    play: PlaySettings? = null
+    play: PlaySettings? = null, items: ItemSettings? = null
 ) {
 
     /** Languages the game is translated to, at least one. They have nothing to do with the language of the editor. */
@@ -82,6 +84,11 @@ internal class NarrativeEditorState(
     /** Null until the author changes the rules of playing. */
     var play by mutableStateOf(play)
         private set
+    /** Null until the author changes something about items. */
+    private var savedItems by mutableStateOf(items)
+    var itemTools by mutableStateOf(ItemTools())
+    /** Kinds of items and rules for them. Names and pictures of the items are in the catalog. */
+    val items: ItemSettings get() = savedItems ?: itemTools.standard
     var mode by mutableStateOf<BoardMode>(BoardMode.Browse)
     /** What [paste] adds to the board. */
     var copied by mutableStateOf<CopiedCards?>(null)
@@ -414,6 +421,7 @@ internal class NarrativeEditorState(
             world?.let(store::saveWorld)
             hud?.let(store::saveHud)
             play?.let(store::savePlay)
+            savedItems?.let(store::saveItems)
         }
     }
 
@@ -485,6 +493,28 @@ internal class NarrativeEditorState(
         return true
     }
 
+    /** Writes nothing if nothing has changed. */
+    fun saveItems(updated: ItemSettings): Boolean {
+        if (updated == items) return true
+        if (!write { store.saveItems(updated) }) return false
+        savedItems = updated
+        return true
+    }
+
+    /** Saves an item of the catalog along with its [details]. They go first: without an entry they do no harm. */
+    fun saveItem(entry: NarrativeEntryData, details: ItemDetails): Boolean =
+        (details == items.details(entry.id) || saveItems(items.with(entry.id, details))) && saveEntry(NarrativeKind.ITEM, entry)
+
+    /** Everybody and everything that can use items, with names in the language [code]: what the game knows, then the rest of the catalog. */
+    fun itemTargets(code: String): List<ItemTarget> {
+        val catalog = catalogIn(code)
+        fun nameOf(kind: NarrativeKind, id: String) = catalog.find(kind, id)?.name?.takeIf { it.isNotBlank() }
+        val known = itemTools.targets.map { ItemTarget(it.entityId, nameOf(NarrativeKind.CHARACTER, it.entityId) ?: it.name, it.flags) }
+        val ids = known.mapTo(HashSet()) { it.entityId }
+        return known + catalog.characters.filter { it.id !in ids }.map { ItemTarget(it.id, it.name.ifBlank { it.id }, emptySet()) } +
+            catalog.items.filter { it.id !in ids }.map { ItemTarget(it.id, it.name.ifBlank { it.id }, items.item(it.id).flags) }
+    }
+
     /** Other cards that wait for the same event, with the names of their tabs. */
     fun cardsWithEvent(eventId: String, except: CardNode): List<Pair<String, NarrativeCardData>> =
         if (eventId.isEmpty()) emptyList()
@@ -553,6 +583,7 @@ internal class NarrativeEditorState(
             copied = copied?.map { it.withReferences(kind, it.references(kind) - entry.id) }
         }
         if (saved && old != null) write { store.pictures.deleteUnused(kind, old, catalogData) }
+        if (saved && kind == NarrativeKind.ITEM) saveItems(items.withoutItem(entry.id))
         forgetTexts()
     }
 
@@ -634,7 +665,7 @@ internal class NarrativeEditorState(
             }
             return NarrativeEditorState(
                 store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, project.relations, recreated = project.recreated), languageCode,
-                store.loadWorld(), store.loadHud(), store.loadPlay()
+                store.loadWorld(), store.loadHud(), store.loadPlay(), store.loadItems()
             )
         }
     }

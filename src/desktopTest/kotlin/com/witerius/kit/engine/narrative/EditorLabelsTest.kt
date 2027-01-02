@@ -20,6 +20,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import com.witerius.kit.engine.entities.Flags
+import com.witerius.kit.engine.items.ItemCategory
+import com.witerius.kit.engine.items.ItemDetails
+import com.witerius.kit.engine.items.ItemGroup
+import com.witerius.kit.engine.items.ItemProperty
+import com.witerius.kit.engine.items.ItemSettings
+import com.witerius.kit.engine.items.ItemText
+import com.witerius.kit.engine.items.ItemUsers
 import com.witerius.kit.engine.movement.MovementType
 import com.witerius.kit.engine.entities.Positionable
 import com.witerius.kit.engine.controls.ControlModes
@@ -62,6 +70,7 @@ class EditorLabelsTest {
     private var hudTools: HudTools? = null
     private var standardPlay: PlaySettings? = null
     private var progress: NarrativeProgress? = null
+    private var itemTools = ItemTools()
     private var time = 0L
     private var scene: ImageComposeScene? = null
 
@@ -91,7 +100,7 @@ class EditorLabelsTest {
 
     private fun show() {
         scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) {
-            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress, hud = hudTools, play = standardPlay)
+            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress, hud = hudTools, play = standardPlay, items = itemTools)
         }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
@@ -197,6 +206,98 @@ class EditorLabelsTest {
         click(strings.undo)
         waitFor(strings.resetUndone)
         assertEquals(all, saved)
+    }
+
+    /** The plus is to the right of its title. */
+    private fun clickPlus(title: String) = click(labels().getValue(title).let { it.positionInWindow + Offset(it.size.width + 20f, it.size.height / 2f) })
+
+    private fun openItems() {
+        itemTools = ItemTools(targets = listOf(
+            ItemTarget("player", "Носитель воли", setOf(Flags.PLAYER, Flags.CREATURE)),
+            ItemTarget("npc-bee", "Пчела", setOf(Flags.NPC, Flags.CREATURE, "flying")),
+            ItemTarget("TREE", "Дерево", setOf(Flags.OBJECT))
+        ))
+        open(tabs = 1)
+        click(strings.items)
+    }
+
+    @Test
+    fun itemIsMadeInVariantOfCategory() {
+        val texts = ItemStrings.of("ru")
+        openItems()
+        click("Расходники")
+        // The new category opens at once, so every next one is its variant.
+        for ([id, name] in listOf("potion" to "Зелья", "healing" to "Лечебные", "strong" to "Сильные")) {
+            click(texts.newVariant)
+            type(name, into = strings.parameterName)
+            type(id, into = strings.id)
+            click(strings.save)
+        }
+        assertEquals(listOf("consumable", "potion", "healing", "strong"), store.loadItems()!!.pathOf("strong").map { it.id })
+
+        click(texts.newItem)
+        type("Чай", into = strings.name)
+        type("tea", into = strings.id)
+        click(texts.reusable)
+        clickPlus(texts.properties)
+        // The id of the item has the same label further up.
+        type("Вес", into = "${strings.parameterName} (Русский)")
+        type("weight", into = strings.id)
+        click(strings.add)
+        type("5", into = texts.properties)
+        clickPlus(texts.allowed)
+        click("${texts.group}: Существа")
+        click(strings.done)
+        clickPlus(texts.denied)
+        click("Пчела")
+        click(strings.done)
+        assertTrue(texts.usedBy("Носитель воли") in labels())
+        click(strings.save)
+
+        assertEquals(listOf("tea"), store.load()!!.catalog.items.map { it.id })
+        val items = store.loadItems()!!
+        assertEquals(listOf(ItemProperty("weight", mapOf("ru" to "Вес"))), items.properties)
+        assertEquals(
+            ItemDetails("strong", isReusable = true, mapOf("weight" to "5"), allowed = ItemUsers(groups = setOf(Flags.CREATURE)), denied = ItemUsers(setOf("npc-bee"))),
+            items.details("tea")
+        )
+        assertTrue("Чай" in labels())
+        click("Детали")
+        assertFalse("Чай" in labels())
+    }
+
+    /** The author sees at once who gets into a group with such flags. */
+    @Test
+    fun groupIsMadeOfFlags() {
+        val texts = ItemStrings.of("ru")
+        openItems()
+        click(texts.groups)
+        assertTrue(texts.members("Носитель воли, Пчела") in labels())
+        assertTrue(texts.noMembers in labels(), "there are no devices")
+        click(texts.newGroup)
+        type("Летающие", into = strings.parameterName)
+        type("flyers", into = strings.id)
+        clickPlus(texts.flags)
+        click("flying")
+        click(Flags.NPC)
+        assertTrue(texts.needsFlags("flying, npc") in labels())
+        click(strings.save)
+        assertEquals(ItemGroup("flyers", mapOf("ru" to ItemText("Летающие")), setOf("flying", "npc")), store.loadItems()!!.group("flyers"))
+    }
+
+    @Test
+    fun categoryIsDeletedWithVariants() {
+        store.saveItems(ItemSettings.Standard.with(ItemCategory("potion", parent = "consumable")).with(ItemCategory("healing", parent = "potion"))
+            .with("tea", ItemDetails("healing")))
+        openItems()
+        click("potion")
+        // The cross is the last one in the line of the title.
+        val title = labels().getValue(ItemStrings.of("ru").newVariant)
+        click(title.positionInWindow + Offset(title.size.width + 74f, title.size.height / 2f))
+        click(strings.delete)
+        val items = store.loadItems()!!
+        assertEquals(ItemSettings.Standard.categories, items.categories)
+        assertEquals("consumable", items.details("tea").category)
     }
 
     /** The camera shows the start card in the middle. */

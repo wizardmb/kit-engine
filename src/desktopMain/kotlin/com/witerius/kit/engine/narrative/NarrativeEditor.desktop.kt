@@ -25,16 +25,17 @@ import java.util.Locale
  * With [hud] the author can also set up the interface of the game, see [HudTools].
  * With [play], the standard rules of playing, the author can also choose modes of control and set up the fog of war.
  * With [progress] the author can reset cards that the player has passed, see [NarrativeProgress].
+ * [items] tell what items begin with and who can use them, see [ItemTools].
  */
 @Composable
 fun NarrativeEditor(
     folder: File, onBack: () -> Unit, language: String? = null, pictures: File = folder, arts: List<NarrativeArt> = emptyList(),
     events: List<NarrativeGameEvent> = emptyList(), world: WorldTools? = null, progress: NarrativeProgress? = null,
-    hud: HudTools? = null, play: PlaySettings? = null
+    hud: HudTools? = null, play: PlaySettings? = null,     items: ItemTools = remember { ItemTools() }
 ) {
     val files = remember(folder, pictures) { NarrativeFolder(folder, pictures) }
     val code = language ?: Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()
-    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world, progress, hud, play)
+    NarrativeEditor(files, { pickPictureFile(NarrativeStrings.of(code).browse, pictures) }, onBack, code, arts, events, world, progress, hud, play, items)
 }
 
 private fun pickPictureFile(title: String, folder: File): String? {
