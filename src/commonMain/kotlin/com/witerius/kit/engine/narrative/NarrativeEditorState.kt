@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.decodeToImageBitmap
+import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.world.WorldSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,7 @@ internal enum class TabNameCheck { FREE, INVALID, TAKEN }
  * The files are written in such an order that a failure in between leaves them readable.
  */
 internal class NarrativeEditorState(
-    private val store: NarrativeStore, project: NarrativeProject, languageCode: String, world: WorldSettings? = null
+    private val store: NarrativeStore, project: NarrativeProject, languageCode: String, world: WorldSettings? = null, hud: HudSettings? = null
 ) {
 
     /** Languages the game is translated to, at least one. They have nothing to do with the language of the editor. */
@@ -73,6 +74,9 @@ internal class NarrativeEditorState(
     /** Null until the author changes the world of the game. */
     var world by mutableStateOf(world)
         private set
+    /** Null until the author changes the interface of the game. */
+    var hud by mutableStateOf(hud)
+        private set
     var mode by mutableStateOf<BoardMode>(BoardMode.Browse)
     /** What [paste] adds to the board. */
     var copied by mutableStateOf<CopiedCards?>(null)
@@ -97,6 +101,9 @@ internal class NarrativeEditorState(
 
     /** Null if the game does not let the author set up its world. */
     var worldTools by mutableStateOf<WorldTools?>(null)
+
+    /** Null if the game does not let the author set up its interface. */
+    var hudTools by mutableStateOf<HudTools?>(null)
 
     /** What the game tells about its characters. */
     var gameEvents by mutableStateOf(emptyList<NarrativeGameEvent>())
@@ -397,6 +404,7 @@ internal class NarrativeEditorState(
         write {
             store.saveAll(project())
             world?.let(store::saveWorld)
+            hud?.let(store::saveHud)
         }
     }
 
@@ -448,6 +456,12 @@ internal class NarrativeEditorState(
         }
         changed()
         return saved
+    }
+
+    fun saveHud(updated: HudSettings): Boolean {
+        if (!write { store.saveHud(updated) }) return false
+        hud = updated
+        return true
     }
 
     fun saveWorld(updated: WorldSettings): Boolean {
@@ -605,7 +619,7 @@ internal class NarrativeEditorState(
             }
             return NarrativeEditorState(
                 store, NarrativeProject(project.graph, project.cards, catalog, project.languages, project.eventParts, project.relations, recreated = project.recreated), languageCode,
-                store.loadWorld()
+                store.loadWorld(), store.loadHud()
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.witerius.kit.engine.narrative
 
+import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.world.WorldSettings
 import kotlin.random.Random
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -65,6 +66,7 @@ class NarrativeProject(
  * - `events.json`: parts to build event ids from
  * - `relations.json`: what characters may feel for the main character
  * - `world.json`: biomes and the map of the planet, only after the author has changed them
+ * - `hud.json`: how the interface of the game looks, only after the author has changed it
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
  */
 class NarrativeStore(private val files: NarrativeFiles) {
@@ -399,6 +401,15 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun saveWorld(world: WorldSettings) = write(WORLD, WorldSettings.serializer(), world)
 
+    /** Returns null if the interface was never set up. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadHud(): HudSettings? {
+        val hud = read(HUD, HudSettings.serializer()) ?: return null
+        hud.problem()?.let { throw NarrativeFormatException("$HUD: $it") }
+        return hud
+    }
+
+    fun saveHud(hud: HudSettings) = write(HUD, HudSettings.serializer(), hud)
+
     fun readPicture(path: String): ByteArray? = files.readPicture(path)
 
     internal val pictures = PictureCopies(files)
@@ -503,6 +514,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val EVENTS = "events.json"
         private const val RELATIONS = "relations.json"
         private const val WORLD = "world.json"
+        private const val HUD = "hud.json"
         private const val CATALOG = "catalog.json"
         private const val LANGUAGES = "languages.json"
         /** From a card to the one created next to it. */

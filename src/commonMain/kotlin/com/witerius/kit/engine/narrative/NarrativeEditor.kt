@@ -89,6 +89,7 @@ private val TOAST_TIME = 4.seconds
  * [arts] are pictures that the game draws with code. They can be chosen instead of files.
  * [events] are what the game tells about its characters. The author picks an id of an event from them.
  * With [world] the author can also set up biomes and the map of the planet.
+ * With [hud] the author can also set up the interface of the game, see [HudTools].
  * With [progress] the author can reset cards that the player has passed.
  */
 @Composable
@@ -100,7 +101,8 @@ fun NarrativeEditor(
     arts: List<NarrativeArt> = emptyList(),
     events: List<NarrativeGameEvent> = emptyList(),
     world: WorldTools? = null,
-    progress: NarrativeProgress? = null
+    progress: NarrativeProgress? = null,
+    hud: HudTools? = null
 ) {
     val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
@@ -131,6 +133,7 @@ fun NarrativeEditor(
                     current.state.arts = arts
                     current.state.gameEvents = events
                     current.state.worldTools = world
+                    current.state.hudTools = hud
                     current.state.progress = progress
                 }
                 Editor(current.state, strings, pickPicture, onBack)

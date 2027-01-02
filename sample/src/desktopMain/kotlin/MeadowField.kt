@@ -19,14 +19,24 @@ import com.witerius.kit.engine.camera.GameCamera
 import com.witerius.kit.engine.core.BaseGameField
 import com.witerius.kit.engine.controls.blocksField
 import com.witerius.kit.engine.debug.PerformanceOverlay
+import com.witerius.kit.engine.hud.HudMinimap
+import com.witerius.kit.engine.hud.HudSettings
+import com.witerius.kit.engine.hud.HudSkin
+import com.witerius.kit.engine.hud.HudTheme
+import com.witerius.kit.engine.hud.MapSource
+import com.witerius.kit.engine.hud.MinimapState
 import com.witerius.kit.engine.math.*
 import com.witerius.kit.engine.movement.MovementType
+import com.witerius.kit.engine.narrative.themeOf
 import com.witerius.kit.engine.rendering.characters.*
 import com.witerius.kit.engine.rendering.terrain.terrainResolution
 import com.witerius.kit.engine.world.GameWorld
 import com.witerius.kit.engine.world.WorldSettings
 import com.witerius.kit.engine.world.meadow.MeadowLand
 import com.witerius.kit.engine.world.meadow.drawMeadow
+
+/** The demo has only the plain look of the engine. */
+internal val demoSkins = listOf(HudSkin(HudSkin.PLAIN, "KiT", HudTheme()))
 
 private object RobotCat : BaseCharacterType
 
@@ -39,9 +49,10 @@ internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: Ki
 }
 
 /** The cat on the land from the engine. [settings] come from the editor. */
-internal class Meadow(settings: WorldSettings, override val player: Kit = Kit()) : GameWorld {
+internal class Meadow(settings: WorldSettings, override val player: Kit = Kit()) : GameWorld, MapSource {
     val land = MeadowLand(settings)
     override val camera = GameCamera(settings.view.projection).apply { follow(player, instant = true) }
+    override val projection get() = camera.projection
 
     /** Where the cat was after the last step. */
     private var stood = player.position
@@ -53,10 +64,16 @@ internal class Meadow(settings: WorldSettings, override val player: Kit = Kit())
     }
 
     override fun groundFor(character: CharacterInt) = land.groundFor(character.position, CAT_RADIUS, player.skin.mobility)
+
+    override fun DrawScope.drawGround(viewport: Viewport) = drawMeadow(land, viewport)
+
+    /** The cat is alone. */
+    override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit) = Unit
 }
 
-internal class MeadowField(world: Meadow, private val onNarrative: () -> Unit) : BaseGameField<Meadow>(world) {
+internal class MeadowField(world: Meadow, private val hud: HudSettings, private val onNarrative: () -> Unit) : BaseGameField<Meadow>(world) {
     private val animation = AnimationController()
+    private val minimap = MinimapState(world, hud.minimap)
 
     override val cellSize = 76.dp
 
@@ -86,6 +103,7 @@ internal class MeadowField(world: Meadow, private val onNarrative: () -> Unit) :
 
     @Composable
     override fun BoxScope.Hud() {
+        HudMinimap(minimap, demoSkins.themeOf(hud.minimap.skin))
         val tilePx = with(androidx.compose.ui.platform.LocalDensity.current) { cellSize.toPx() } * world.camera.zoom
         val lod = terrainResolution(tilePx)
         Column(Modifier.align(Alignment.TopStart)) {
@@ -113,7 +131,8 @@ internal class MeadowField(world: Meadow, private val onNarrative: () -> Unit) :
 
     override fun groundOffsetOf(character: CharacterInt) = world.player.skin.groundOffset
 
-    /** The same cat in the same place, but in a world with other [settings]. */
-    fun reopened(settings: WorldSettings): MeadowField =
-        if (settings == world.land.settings) this else MeadowField(Meadow(settings, Kit(world.player.position, world.player.skin)), onNarrative)
+    /** The same cat in the same place, but in a world with other [settings] and [hud]. */
+    fun reopened(settings: WorldSettings, hud: HudSettings): MeadowField =
+        if (settings == world.land.settings && hud == this.hud) this
+        else MeadowField(Meadow(settings, Kit(world.player.position, world.player.skin)), hud, onNarrative)
 }

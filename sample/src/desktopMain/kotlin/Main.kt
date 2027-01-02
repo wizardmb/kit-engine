@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import com.witerius.kit.engine.branding.KitStartup
+import com.witerius.kit.engine.hud.HudSettings
+import com.witerius.kit.engine.narrative.HudTools
 import com.witerius.kit.engine.narrative.NarrativeArt
 import com.witerius.kit.engine.narrative.NarrativeEditor
 import com.witerius.kit.engine.narrative.NarrativeFolder
@@ -35,10 +37,19 @@ private fun loadWorld(): WorldSettings = try {
     null
 } ?: MeadowWorld.standard
 
+/** How the author has set up the interface. */
+private fun loadHud(): HudSettings = try {
+    NarrativeStore(NarrativeFolder(narrativeFolder)).loadHud()
+} catch (e: NarrativeFormatException) {
+    System.err.println("The demo shows its standard interface: ${e.message}")
+    null
+} ?: HudSettings()
+
 fun main() = application {
     var isEditing by remember { mutableStateOf(false) }
-    var field by remember { mutableStateOf(MeadowField(Meadow(loadWorld()), onNarrative = { isEditing = true })) }
+    var field by remember { mutableStateOf(MeadowField(Meadow(loadWorld()), loadHud(), onNarrative = { isEditing = true })) }
     val worldTools = remember { meadowWorldTools(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
+    val hudTools = remember { HudTools(HudSettings(), demoSkins, Meadow(MeadowWorld.standard)) }
     val screen = remember {
         GraphicsEnvironment.getLocalGraphicsEnvironment()
             .defaultScreenDevice.defaultConfiguration.bounds
@@ -59,11 +70,12 @@ fun main() = application {
             if (isEditing) NarrativeEditor(
                 narrativeFolder,
                 onBack = {
-                    field = field.reopened(loadWorld())
+                    field = field.reopened(loadWorld(), loadHud())
                     isEditing = false
                 },
                 arts = catArts,
-                world = worldTools
+                world = worldTools,
+                hud = hudTools
             )
             else field.Content(onBack = ::exitApplication)
         }

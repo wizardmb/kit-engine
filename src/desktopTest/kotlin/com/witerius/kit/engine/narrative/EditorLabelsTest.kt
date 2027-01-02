@@ -7,6 +7,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -20,6 +21,15 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import com.witerius.kit.engine.movement.MovementType
+import com.witerius.kit.engine.entities.Positionable
+import com.witerius.kit.engine.hud.HudAnchor
+import com.witerius.kit.engine.hud.HudSettings
+import com.witerius.kit.engine.hud.HudSkin
+import com.witerius.kit.engine.hud.HudTheme
+import com.witerius.kit.engine.hud.MapSource
+import com.witerius.kit.engine.math.Projection
+import com.witerius.kit.engine.math.Viewport
+import com.witerius.kit.engine.math.WorldPosition
 import com.witerius.kit.engine.world.BiomeGroup
 import com.witerius.kit.engine.world.ObstacleRules
 import com.witerius.kit.engine.world.PlanetMap
@@ -46,6 +56,7 @@ class EditorLabelsTest {
     private val strings = NarrativeStrings.of("ru")
     private var gameEvents = emptyList<NarrativeGameEvent>()
     private var worldTools: WorldTools? = null
+    private var hudTools: HudTools? = null
     private var progress: NarrativeProgress? = null
     private var time = 0L
     private var scene: ImageComposeScene? = null
@@ -76,7 +87,7 @@ class EditorLabelsTest {
 
     private fun show() {
         scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) {
-            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress)
+            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress, hud = hudTools)
         }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
@@ -303,6 +314,47 @@ class EditorLabelsTest {
         assertFalse(strings.requirements in labels() || strings.effect in labels())
         click(strings.save)
         assertEquals(card, store.load()!!.cards.values.single())
+    }
+
+    private object EmptyMap : MapSource {
+        override val player = object : Positionable {
+            override val position = WorldPosition(0f, 0f)
+        }
+        override val projection = Projection.TOP_DOWN
+        override fun DrawScope.drawGround(viewport: Viewport) = Unit
+        override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit) = visit(WorldPosition(3f, 3f))
+    }
+
+    @Test
+    fun minimapIsSetUp() {
+        open(tabs = 1)
+        click(strings.settings)
+        assertFalse(strings.minimap in labels(), "the game does not let the author set up its interface")
+        scene!!.close()
+
+        hudTools = HudTools(HudSettings(), listOf(HudSkin(HudSkin.PLAIN, "Plain", HudTheme()), HudSkin("other", "Other", HudTheme())), EmptyMap)
+        open(tabs = 1)
+        click(strings.settings)
+        click(strings.minimap)
+        assertEquals(null, store.loadHud(), "nothing is written until Save")
+        click("Other")
+        described(HudAnchor.TOP_RIGHT.name).config[SemanticsActions.OnClick].action!!()
+        described(strings.sizeOfMap).config[SemanticsActions.SetProgress].action!!(104f)
+        frames()
+        // The rest of the page is below the edge of the window.
+        scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 50f), timeMillis = time)
+        // The zoom at first stays the same when a farther one goes away.
+        clickAbove(strings.firstZoom, "96")
+        click(strings.save)
+        val minimap = store.loadHud()!!.minimap
+        assertEquals("other", minimap.skin)
+        assertEquals(HudAnchor.TOP_RIGHT, minimap.place.anchor)
+        assertEquals(200, minimap.size)
+        assertEquals(listOf(48, 24), minimap.zooms)
+        assertEquals(0, minimap.startZoom)
+
+        File(folder, "hud.json").writeText("{\"minimap\": {\"size\": 5}}")
+        assertFailsWith<NarrativeFormatException> { store.loadHud() }
     }
 
     private val twoBiomes = WorldSettings(
