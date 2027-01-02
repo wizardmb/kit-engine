@@ -59,6 +59,8 @@ data class HudColors(
     val player: Color = Color.White,
     /** Other characters on maps. */
     val character: Color = Color(0xFFFFC857),
+    /** Unique characters on maps, unless the author has chosen another color in the editor. */
+    val unique: Color = Color(0xFFFF4FD8),
     /** Around dots on maps, so that they are seen on any ground. */
     val outline: Color = Color(0xFF15161C),
     /** Covers the ground on the minimap, usually half-transparent, so that dots stand out. */

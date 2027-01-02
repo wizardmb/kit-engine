@@ -71,7 +71,16 @@ internal class Meadow(settings: WorldSettings, val play: PlaySettings, override 
     override fun DrawScope.drawGround(viewport: Viewport) = drawMeadow(land, viewport)
 
     /** The cat is alone. */
-    override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit) = Unit
+    override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition, Boolean) -> Unit) = Unit
+}
+
+/** The preview in the editor has somebody to show on the maps. The cat itself is alone. */
+internal class MeadowPreview(meadow: Meadow) : PlanetSource by meadow {
+    override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition, Boolean) -> Unit) {
+        for ([i, place] in listOf(WorldPosition(3f, 2f), WorldPosition(4f, 3f), WorldPosition(-12f, 6f), WorldPosition(5f, -8f), WorldPosition(-9f, -7f)).withIndex()) {
+            visit(place, i % 2 == 0)
+        }
+    }
 }
 
 internal class MeadowField(world: Meadow, private val hud: HudSettings, private val onNarrative: () -> Unit) : BaseGameField<Meadow>(world) {

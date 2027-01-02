@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,11 +49,13 @@ import com.witerius.kit.engine.hud.HudAnchor
 import com.witerius.kit.engine.hud.HudMinimap
 import com.witerius.kit.engine.hud.HudPlace
 import com.witerius.kit.engine.hud.HudStrings
+import com.witerius.kit.engine.hud.HudTheme
 import com.witerius.kit.engine.hud.HudWorldMap
 import com.witerius.kit.engine.hud.MapSource
 import com.witerius.kit.engine.hud.MapCharacters
 import com.witerius.kit.engine.hud.MinimapSettings
 import com.witerius.kit.engine.hud.MinimapState
+import com.witerius.kit.engine.hud.hudColorOf
 import com.witerius.kit.engine.hud.PlanetSource
 import com.witerius.kit.engine.hud.WorldMapSettings
 import com.witerius.kit.engine.hud.WorldMapState
@@ -65,16 +68,24 @@ import kotlinx.coroutines.Dispatchers
 /** Zooms that the author can choose from. */
 private val ZOOMS = listOf(192, 96, 48, 24, 12)
 
+/** They are seen on any ground and differ from the dots of the player and of the others. */
+private val UNIQUE_COLORS = listOf("#FF4FD8", "#FF4B4B", "#FF8A1F", "#B06CFF", "#3D8BFF", "#21E6E6", "#7CFF3D")
+
 /** The picture shows a screen of this size in dp. */
 private const val SCREEN_WIDTH = 1920f
 private const val SCREEN_HEIGHT = 1080f
 
 @Composable
-internal fun MinimapPage(tools: HudTools, minimap: MinimapSettings, strings: NarrativeStrings, onChange: (MinimapSettings) -> Unit) {
+internal fun MinimapPage(
+    tools: HudTools, minimap: MinimapSettings, uniqueColor: String?, strings: NarrativeStrings, onUniqueColor: (String?) -> Unit, onChange: (MinimapSettings) -> Unit
+) {
     Label(strings.minimapHint, color = EditorColors.muted, size = 13)
     VisibilityRow(strings.isShown, minimap.isVisible, { onChange(minimap.copy(isVisible = it)) }, strings, minimap != tools.standard.minimap) { onChange(tools.standard.minimap) }
 
-    val map = remember(tools) { MinimapState(tools.map, minimap) }.also { it.change(minimap) }
+    val map = remember(tools) { MinimapState(tools.map, minimap) }.also {
+        it.change(minimap)
+        it.uniqueColor = uniqueColor
+    }
     HudPreview(tools.map, minimap.place, Size(minimap.size.toFloat(), minimap.size.toFloat()), { onChange(minimap.copy(place = it)) }) { HudMinimap(map, tools.skins.themeOf(minimap.skin)) }
 
     SkinPicker(tools, minimap.skin, strings) { onChange(minimap.copy(skin = it)) }
@@ -97,21 +108,29 @@ internal fun MinimapPage(tools: HudTools, minimap: MinimapSettings, strings: Nar
         SegmentSwitch(minimap.zooms.indices.toList(), minimap.startZoom, { "${minimap.zooms[it]}" }, { selectedColor }, { onChange(minimap.copy(startZoom = it)) }, Modifier.fillMaxWidth())
     }
     CharactersPicker(minimap.characters, strings) { onChange(minimap.copy(characters = it)) }
+    if (minimap.characters != MapCharacters.NONE) UniqueColorPicker(uniqueColor, tools.skins.themeOf(minimap.skin), strings, onUniqueColor)
 }
 
 /** The map of the planet, in the preview with everybody from the preview. */
 @Composable
-internal fun WorldMapPage(tools: HudTools, source: PlanetSource, settings: WorldMapSettings, isCameraFree: Boolean, strings: NarrativeStrings, onChange: (WorldMapSettings) -> Unit) {
+internal fun WorldMapPage(
+    tools: HudTools, source: PlanetSource, settings: WorldMapSettings, uniqueColor: String?, isCameraFree: Boolean, strings: NarrativeStrings,
+    onUniqueColor: (String?) -> Unit, onChange: (WorldMapSettings) -> Unit
+) {
     Label(strings.worldMapHint, color = EditorColors.muted, size = 13)
     if (isCameraFree) Label(strings.worldMapNeedsCharacter, color = EditorColors.danger, size = 13)
     VisibilityRow(strings.canBeOpened, settings.isVisible, { onChange(settings.copy(isVisible = it)) }, strings, settings != tools.standard.map) { onChange(tools.standard.map) }
 
-    val map = remember(source) { WorldMapState(source, settings) }.also { it.change(settings) }
+    val map = remember(source) { WorldMapState(source, settings) }.also {
+        it.change(settings)
+        it.uniqueColor = uniqueColor
+    }
     HudPreview(source) { if (settings.isVisible) HudWorldMap(map, tools.skins.themeOf(settings.skin), HudStrings.of(strings.code)) {} }
 
     SkinPicker(tools, settings.skin, strings) { onChange(settings.copy(skin = it)) }
     NumberSlider(strings.sizeOfWindow, settings.size, WorldMapSettings.SIZES) { onChange(settings.copy(size = it)) }
     CharactersPicker(settings.characters, strings) { onChange(settings.copy(characters = it)) }
+    if (settings.characters != MapCharacters.NONE) UniqueColorPicker(uniqueColor, tools.skins.themeOf(settings.skin), strings, onUniqueColor)
 }
 
 @Composable
@@ -139,6 +158,26 @@ internal fun CharactersPicker(selected: MapCharacters, strings: NarrativeStrings
             MapCharacters.EVERYONE -> strings.charactersEveryone
         }
     }, { selectedColor }, onChange, Modifier.fillMaxWidth())
+}
+
+/** The first one is the color of the skin. */
+@Composable
+private fun UniqueColorPicker(selected: String?, theme: HudTheme, strings: NarrativeStrings, onChange: (String?) -> Unit) {
+    val texts = HudPageStrings.of(strings.code)
+    FieldGroup(texts.uniqueColor) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            for (color in listOf(null) + (UNIQUE_COLORS + listOfNotNull(selected)).distinct()) {
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).clickable { onChange(color) }
+                        .border(2.dp, if (color == selected) EditorColors.accent else EditorColors.line, CircleShape)
+                        .semantics { contentDescription = color ?: texts.uniqueColorOfSkin },
+                    contentAlignment = Alignment.Center
+                ) { Box(Modifier.size(20.dp).background(color?.let(::hudColorOf) ?: theme.colors.unique, CircleShape)) }
+                if (color == null) Label(texts.uniqueColorOfSkin, size = 13)
+            }
+        }
+        Label(texts.uniqueColorHint, color = EditorColors.muted, size = 12)
+    }
 }
 
 @Composable

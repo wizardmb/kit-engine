@@ -437,7 +437,7 @@ class EditorLabelsTest {
         }
         override val projection = Projection.TOP_DOWN
         override fun DrawScope.drawGround(viewport: Viewport) = Unit
-        override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition) -> Unit) = visit(WorldPosition(3f, 3f))
+        override fun forEachCharacterIn(viewport: Viewport, visit: (WorldPosition, Boolean) -> Unit) = visit(WorldPosition(3f, 3f), false)
     }
 
     @Test
@@ -460,8 +460,11 @@ class EditorLabelsTest {
         scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(900f, 900f), Offset(0f, 50f), timeMillis = time)
         // The zoom at first stays the same when a farther one goes away.
         clickAbove(strings.firstZoom, "96")
+        described("#FF4B4B").config[SemanticsActions.OnClick].action!!()
+        frames()
         click(strings.save)
         val minimap = store.loadHud()!!.minimap
+        assertEquals("#FF4B4B", store.loadHud()!!.uniqueColor)
         assertEquals("other", minimap.skin)
         assertEquals(HudAnchor.TOP_RIGHT, minimap.place.anchor)
         assertEquals(200, minimap.size)

@@ -1,6 +1,7 @@
 package com.witerius.kit.engine.hud
 
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 
 /** The edge or the corner of the screen that a part of the interface stays at, whatever the size of the screen is. */
@@ -183,14 +184,19 @@ data class TaskListSettings(
     }
 }
 
-/** How the interface of the game looks, `hud.json` of the narrative folder. The author sets it up in the editor. */
+/**
+ * How the interface of the game looks, `hud.json` of the narrative folder. The author sets it up in the editor.
+ *
+ * @param uniqueColor of unique characters on both maps, as `#RRGGBB`. Null for the color of the skin, [HudColors.unique]
+ */
 @Serializable
 data class HudSettings(
     val minimap: MinimapSettings = MinimapSettings(),
     val map: WorldMapSettings = WorldMapSettings(),
     val inventory: InventorySettings = InventorySettings(),
     val journal: JournalSettings = JournalSettings(),
-    val tasks: TaskListSettings = TaskListSettings()
+    val tasks: TaskListSettings = TaskListSettings(),
+    val uniqueColor: String? = null
 ) {
     /** What is wrong with the settings, or null. */
     fun problem(): String? = minimap.problem()?.let { "the minimap $it" }
@@ -198,4 +204,11 @@ data class HudSettings(
         ?: inventory.problem()?.let { "the inventory $it" }
         ?: journal.problem()?.let { "the journal $it" }
         ?: tasks.problem()?.let { "the list of tasks $it" }
+        ?: uniqueColor?.takeIf { hudColorOf(it) == null }?.let { "the color of unique characters \"$it\" is not like #RRGGBB" }
 }
+
+/** Null if the text is not `#RRGGBB`. */
+internal fun hudColorOf(text: String): Color? =
+    if (COLOR.matches(text)) Color(0xFF000000 or text.drop(1).toLong(16)) else null
+
+private val COLOR = Regex("#[0-9a-fA-F]{6}")

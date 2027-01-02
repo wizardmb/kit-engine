@@ -106,11 +106,13 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                                 play?.let { current -> PlayPage(standard, current, strings) { play = it } }
                             }
                             SettingsPage.MINIMAP -> state.hudTools?.let { hudTools ->
-                                hud?.let { current -> MinimapPage(hudTools, current.minimap, strings) { hud = current.copy(minimap = it) } }
+                                hud?.let { current -> MinimapPage(hudTools, current.minimap, current.uniqueColor, strings, { hud = current.copy(uniqueColor = it) }) { hud = current.copy(minimap = it) } }
                             }
                             SettingsPage.WORLD_MAP -> state.hudTools?.let { hudTools ->
                                 val planet = hudTools.map as? PlanetSource
-                                hud?.let { current -> if (planet != null) WorldMapPage(hudTools, planet, current.map, play?.modes?.isCameraFree == true, strings) { hud = current.copy(map = it) } }
+                                hud?.let { current -> if (planet != null) WorldMapPage(
+                                    hudTools, planet, current.map, current.uniqueColor, play?.modes?.isCameraFree == true, strings, { hud = current.copy(uniqueColor = it) }
+                                ) { hud = current.copy(map = it) } }
                             }
                             SettingsPage.INVENTORY -> state.hudTools?.let { hudTools ->
                                 hud?.let { current -> InventoryPage(state, hudTools, current.inventory, strings) { hud = current.copy(inventory = it) } }

@@ -61,7 +61,7 @@ fun main() = application {
     var isEditing by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf(MeadowField(Meadow(loadWorld(), loadPlay()), loadHud(), onNarrative = { isEditing = true })) }
     val worldTools = remember { meadowWorldTools(Locale.getDefault(Locale.Category.DISPLAY).toLanguageTag()) }
-    val hudTools = remember { HudTools(HudSettings(), demoSkins, Meadow(MeadowWorld.standard, standardPlay)) }
+    val hudTools = remember { HudTools(HudSettings(), demoSkins, MeadowPreview(Meadow(MeadowWorld.standard, standardPlay))) }
     val screen = remember {
         GraphicsEnvironment.getLocalGraphicsEnvironment()
             .defaultScreenDevice.defaultConfiguration.bounds

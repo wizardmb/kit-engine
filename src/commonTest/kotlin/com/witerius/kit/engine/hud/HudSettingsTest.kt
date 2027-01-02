@@ -21,6 +21,8 @@ class HudSettingsTest {
         assertNotNull(problemOf(minimap.copy(zooms = emptyList())))
         assertNotNull(problemOf(minimap.copy(zooms = listOf(24, 48, 96))))
         assertNotNull(problemOf(minimap.copy(startZoom = 3)))
+        assertNull(HudSettings(uniqueColor = "#FF4fd8").problem())
+        assertNotNull(HudSettings(uniqueColor = "pink").problem())
     }
 
     @Test

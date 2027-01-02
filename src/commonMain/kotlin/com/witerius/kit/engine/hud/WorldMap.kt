@@ -41,8 +41,14 @@ interface PlanetSource : MapSource {
     fun nameOf(place: WorldPosition, language: String): String = ""
 }
 
-/** The map of the whole planet. */
-class WorldMapState(val source: PlanetSource, settings: WorldMapSettings) {
+/**
+ * The map of the whole planet.
+ *
+ * @param uniqueColor see [HudSettings.uniqueColor]
+ */
+class WorldMapState(val source: PlanetSource, settings: WorldMapSettings, uniqueColor: String? = null) {
+    internal var uniqueColor by mutableStateOf(uniqueColor)
+
     var settings by mutableStateOf(settings)
         private set
 
@@ -56,7 +62,7 @@ class WorldMapState(val source: PlanetSource, settings: WorldMapSettings) {
     var pointed by mutableStateOf<WorldPosition?>(null)
         internal set
 
-    internal val groups = MarkerGroups()
+    internal val characterDots = CharacterDots()
     internal val fogPainter = FogPainter()
 
     /** Null until it is painted. Then it is kept while the field is open. */
@@ -157,18 +163,14 @@ fun WorldMapView(map: WorldMapState, colors: HudColors, modifier: Modifier = Mod
             val viewport = map.viewport(size)
             map.ground?.let { drawPlanet(it, map.source.side, viewport) }
             map.source.fog?.let { fog -> clipPath(planetShape(map.source.side, viewport)) { map.fogPainter.draw(this, fog, viewport) } }
-            val characters = map.settings.characters
-            if (characters != MapCharacters.NONE) {
-                val visit: ((Offset) -> Unit) -> Unit = { mark ->
-                    // All of them are not farther than half of the planet from the player.
-                    val side = map.source.side.toFloat()
-                    val around = map.source.player.position
-                    map.source.forEachVisibleIn(Viewport(Size(side, side), Offset(around.x, around.y), 1f)) {
-                        val at = viewport.worldToScreen(map.onPlanet(it.x, it.y))
-                        if (at.x >= 0f && at.y >= 0f && at.x < size.width && at.y < size.height) mark(at)
-                    }
+            map.characterDots.draw(this, map.settings.characters, colors, map.uniqueColor) { mark ->
+                // All of them are not farther than half of the planet from the player.
+                val side = map.source.side.toFloat()
+                val around = map.source.player.position
+                map.source.forEachVisibleIn(Viewport(Size(side, side), Offset(around.x, around.y), 1f)) { place, isUnique ->
+                    val at = viewport.worldToScreen(map.onPlanet(place.x, place.y))
+                    if (at.x >= 0f && at.y >= 0f && at.x < size.width && at.y < size.height) mark(at, isUnique)
                 }
-                if (characters == MapCharacters.GROUPS) map.groups.draw(this, colors, visit) else visit { drawMapDot(it, colors.character, colors.outline, 3f) }
             }
             drawMapDot(viewport.worldToScreen(map.player), colors.player, colors.outline, 6f)
         }
