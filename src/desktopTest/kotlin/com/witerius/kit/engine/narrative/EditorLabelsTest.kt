@@ -517,10 +517,12 @@ class EditorLabelsTest {
         assertTrue(strings.modesCharacterHint in labels())
         described(strings.sight).config[SemanticsActions.SetProgress].action!!(14f)
         frames()
+        click(strings.buildingsLiftFog)
         click(strings.fogOfWar)
+        assertFalse(strings.alliesLiftFog in labels(), "there is nothing to lift")
         assertEquals(null, store.loadPlay(), "nothing is written until Save")
         click(strings.save)
-        assertEquals(PlaySettings(ControlModes.CHARACTER, FogSettings(isEnabled = false, sight = 20)), store.loadPlay())
+        assertEquals(PlaySettings(ControlModes.CHARACTER, FogSettings(isEnabled = false, sight = 20, buildings = false)), store.loadPlay())
 
         File(folder, "play.json").writeText("{\"fog\": {\"sight\": 500}}")
         assertFailsWith<NarrativeFormatException> { store.loadPlay() }

@@ -57,7 +57,7 @@ internal class Kit(position: WorldPosition = WorldPosition(-4.5f, .5f), skin: Ki
 /** The cat on the land from the engine. [settings] come from the editor. */
 internal class Meadow(settings: WorldSettings, val play: PlaySettings, override val player: Kit = Kit()) : GameWorld, PlanetSource {
     val land = MeadowLand(settings)
-    override val fog = if (play.fog.isEnabled) FogOfWar(land.side, play.fog.sight.toFloat()) else null
+    override val fog = if (play.fog.isEnabled) FogOfWar(land.side, play.fog) else null
     override val camera = GameCamera(settings.view.projection).apply { follow(player, instant = true) }
     override val projection get() = camera.projection
     override val side get() = land.side
