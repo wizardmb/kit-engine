@@ -144,7 +144,12 @@ internal fun CharactersPicker(selected: MapCharacters, strings: NarrativeStrings
 @Composable
 internal fun SkinPicker(tools: HudTools, skin: String, strings: NarrativeStrings, onChange: (String) -> Unit) = FieldGroup(strings.skin) {
     val selected = tools.skins.find { it.id == skin } ?: tools.skins.first()
-    SegmentSwitch(tools.skins, selected, { it.name }, { selectedColor }, { onChange(it.id) }, Modifier.fillMaxWidth())
+    // A button that changes nothing looks broken.
+    if (tools.skins.size > 1) SegmentSwitch(tools.skins, selected, { it.name }, { selectedColor }, { onChange(it.id) }, Modifier.fillMaxWidth())
+    else {
+        Label(selected.name)
+        Label(HudPageStrings.of(strings.code).oneSkin, color = EditorColors.muted, size = 12)
+    }
 }
 
 /** Nine places of the screen and distances from its edges. */

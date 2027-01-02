@@ -501,6 +501,19 @@ class EditorLabelsTest {
         assertEquals(HudSettings().tasks, hud.tasks)
     }
 
+    /** With a single skin there is nothing to press, so the page tells where others come from. */
+    @Test
+    fun singleSkinIsExplained() {
+        val texts = HudPageStrings.of("ru")
+        hudTools = HudTools(HudSettings(), listOf(HudSkin(HudSkin.PLAIN, "Plain", HudTheme())), EmptyMap)
+        open(tabs = 1)
+        click(strings.settings)
+        for (page in listOf(strings.minimap, texts.inventory, texts.journal)) {
+            click(page)
+            assertTrue(texts.oneSkin in labels(), page)
+        }
+    }
+
     @Test
     fun modesAndFogAreSetUp() {
         open(tabs = 1)
