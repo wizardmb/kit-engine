@@ -58,8 +58,11 @@ class ScenerySheet(image: ImageBitmap, val pixelsPerTile: Float) {
  */
 class ScenerySprite(val sheet: ScenerySheet, val source: IntRect, val foot: Offset)
 
-/** A thing that stands still at [position]. */
-class Scenery(val sprite: ScenerySprite, val position: WorldPosition, val mirrored: Boolean = false) {
+/**
+ * A thing that stands still at [position]. If something moves it after all, change the position between frames
+ * and sort the list again.
+ */
+class Scenery(val sprite: ScenerySprite, var position: WorldPosition, val mirrored: Boolean = false) {
     internal var opacity = 1f
 }
 
