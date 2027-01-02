@@ -19,7 +19,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import com.witerius.kit.engine.movement.MovementType
 import com.witerius.kit.engine.world.BiomeGroup
+import com.witerius.kit.engine.world.ObstacleRules
 import com.witerius.kit.engine.world.PlanetMap
 import com.witerius.kit.engine.world.WorldBiome
 import com.witerius.kit.engine.world.WorldSettings
@@ -244,6 +246,20 @@ class EditorLabelsTest {
         click(strings.resetBiome)
         click(strings.save)
         assertEquals(twoBiomes.biomes, store.loadWorld()!!.biomes)
+    }
+
+    @Test
+    fun obstaclesAreSetUp() {
+        openWorldPage()
+        assertFalse(strings.canWalk in labels(), "the list is folded")
+        click(strings.showObstacles)
+        // The stone is the last in the list, so its check boxes are found.
+        click(strings.canWalk)
+        click(strings.canBePushed)
+        click(strings.save)
+        val saved = store.loadWorld()!!
+        assertEquals(mapOf("STONE" to ObstacleRules(ObstacleRules.WAYS - MovementType.WALK, isMovable = true)), saved.obstacles)
+        assertEquals(twoBiomes.biomes, saved.biomes)
     }
 
     @Test
