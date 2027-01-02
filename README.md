@@ -492,6 +492,7 @@ and drawing order. Subclass it, create it with `remember` and show it with `fiel
 
 - `fog.isVisible(position)` and `fog.isExplored(position)` answer questions, and `FogPainter` draws the same fog over your own maps.
 - The author sets up both in the editor: pass `play = PlaySettings()` to `NarrativeEditor` and read them with `NarrativeStore.loadPlay()`.
+- Levels of difficulty are set up on the page of the world: pass `difficulty = DifficultySettings()` along with `world` and read them with `NarrativeStore.loadDifficulty()`. The engine only keeps the list. `level(chosen)` turns the choice of the player into a level, and what the level does is up to the game.
 
 The look of the ground is a setting of the camera. The world itself stays a square grid, so the logic does not change:
 
@@ -1104,6 +1105,7 @@ val hud = NarrativeStore(files).loadHud() ?: HudSettings()
 
 - На вопросы отвечают `fog.isVisible(position)` и `fog.isExplored(position)`, а `FogPainter` рисует тот же туман на ваших картах.
 - И то и другое автор настраивает в редакторе: передайте в `NarrativeEditor` параметр `play = PlaySettings()` и читайте настройки через `NarrativeStore.loadPlay()`.
+- Уровни сложности настраиваются на странице мира: передайте `difficulty = DifficultySettings()` вместе с `world` и читайте их через `NarrativeStore.loadDifficulty()`. Движок только хранит список. `level(chosen)` находит уровень по выбору игрока, а что он меняет, решает игра.
 
 Вид земли настраивается в камере. Сам мир остаётся сеткой квадратов, поэтому логика не меняется:
 

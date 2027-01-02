@@ -138,7 +138,7 @@ internal fun Slider(
 
 private val KNOB = 8.dp
 
-internal enum class Glyph { PLUS, MINUS, CLOSE, PENCIL, ARROW, CHECK, LEFT, RIGHT }
+internal enum class Glyph { PLUS, MINUS, CLOSE, PENCIL, ARROW, CHECK, LEFT, RIGHT, UP }
 
 /** Drawn with lines, because fonts of the system may lack such symbols. */
 internal fun DrawScope.drawGlyph(glyph: Glyph, center: Offset, radius: Float, color: Color, width: Float) {
@@ -157,6 +157,10 @@ internal fun DrawScope.drawGlyph(glyph: Glyph, center: Offset, radius: Float, co
         Glyph.RIGHT -> {
             line(-.4f, -.9f, .5f, 0f)
             line(.5f, 0f, -.4f, .9f)
+        }
+        Glyph.UP -> {
+            line(-.9f, .4f, 0f, -.5f)
+            line(0f, -.5f, .9f, .4f)
         }
         Glyph.CLOSE -> {
             line(-.8f, -.8f, .8f, .8f)

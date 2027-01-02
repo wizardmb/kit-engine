@@ -94,7 +94,8 @@ internal fun Thumbnail(image: ImageBitmap?, side: Dp) =
 @Composable
 internal fun WorldPage(
     tools: WorldTools, world: WorldSettings, language: NarrativeLanguage, codes: List<String>, strings: NarrativeStrings,
-    selectedId: String, onSelect: (String) -> Unit, onDelete: (WorldBiome) -> Unit, onPlanet: () -> Unit, seed: Long?, onSeed: (Long?) -> Unit, onChange: (WorldSettings) -> Unit
+    selectedId: String, onSelect: (String) -> Unit, onDelete: (WorldBiome) -> Unit, onPlanet: () -> Unit, seed: Long?, onSeed: (Long?) -> Unit,
+    difficulty: @Composable () -> Unit, onChange: (WorldSettings) -> Unit
 ) {
     Label(strings.worldHint, color = EditorColors.muted, size = 13)
     TextButton(strings.openPlanet, onPlanet, primary = true)
@@ -109,6 +110,7 @@ internal fun WorldPage(
         }, { EditorColors.of(NarrativeCardType.DIALOGUE) }, { onChange(world.copy(view = it)) }, Modifier.fillMaxWidth())
     }
 
+    difficulty()
     SeedFields(tools, world, seed, strings, onSeed, onChange)
     ObstacleFields(tools, world, strings, onChange)
 

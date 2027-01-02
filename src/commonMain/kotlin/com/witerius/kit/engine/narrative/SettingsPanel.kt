@@ -46,16 +46,19 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
     var hud by remember { mutableStateOf(savedHud) }
     val savedPlay = state.play ?: state.standardPlay
     var play by remember { mutableStateOf(savedPlay) }
+    val savedDifficulty = state.difficulty ?: state.standardDifficulty
+    var difficulty by remember { mutableStateOf(savedDifficulty) }
     var biomeId by remember { mutableStateOf(savedWorld?.biomes?.first()?.id.orEmpty()) }
     var deleting by remember { mutableStateOf<WorldBiome?>(null) }
     val isPlayValid = play?.problem() == null
     val isValid = relations.parameters.all { it.isValid } && isPlayValid
     fun save(): Boolean = state.saveRelations(relations) && (world == savedWorld || world?.let(state::saveWorld) != false) &&
         (seed == state.seed || seed?.let(state::saveSeed) != false) &&
-        (hud == savedHud || hud?.let(state::saveHud) != false) && (play == savedPlay || play?.let(state::savePlay) != false)
+        (hud == savedHud || hud?.let(state::saveHud) != false) && (play == savedPlay || play?.let(state::savePlay) != false) &&
+        (difficulty == savedDifficulty || difficulty?.let(state::saveDifficulty) != false)
 
     val shape = RoundedCornerShape(14.dp)
-    Modal({ if (relations == state.relations && world == savedWorld && seed == state.seed && hud == savedHud && play == savedPlay) onClose() }, refocus = deleting == null) {
+    Modal({ if (relations == state.relations && world == savedWorld && seed == state.seed && hud == savedHud && play == savedPlay && difficulty == savedDifficulty) onClose() }, refocus = deleting == null) {
         Row(
             Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 1120.dp).fillMaxWidth().heightIn(max = 860.dp).fillMaxHeight()
                 .clip(shape).background(EditorColors.panel).border(1.dp, EditorColors.line, shape)
@@ -101,7 +104,12 @@ internal fun SettingsPanel(state: NarrativeEditorState, strings: NarrativeString
                             SettingsPage.WORLD -> if (tools != null) world?.let { current ->
                                 WorldPage(
                                     tools, current, language, state.codes(language.code), strings, biomeId, { biomeId = it }, { deleting = it },
-                                    onPlanet = { if (isValid && save()) onPlanet() }, seed = seed, onSeed = { seed = it }
+                                    onPlanet = { if (isValid && save()) onPlanet() }, seed = seed, onSeed = { seed = it },
+                                    difficulty = {
+                                        val standard = state.standardDifficulty
+                                        val levels = difficulty
+                                        if (standard != null && levels != null) DifficultyFields(standard, levels, language, state.codes(language.code), strings) { difficulty = it }
+                                    }
                                 ) { world = it }
                             }
                             SettingsPage.PLAY -> state.standardPlay?.let { standard ->

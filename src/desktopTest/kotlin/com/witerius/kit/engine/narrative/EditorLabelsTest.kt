@@ -47,6 +47,8 @@ import com.witerius.kit.engine.world.BiomeGroup
 import com.witerius.kit.engine.world.ObstacleRules
 import com.witerius.kit.engine.world.PlanetMap
 import com.witerius.kit.engine.world.WorldBiome
+import com.witerius.kit.engine.world.DifficultyLevel
+import com.witerius.kit.engine.world.DifficultySettings
 import com.witerius.kit.engine.world.WorldSettings
 import com.witerius.kit.engine.world.WorldView
 import java.io.File
@@ -71,6 +73,7 @@ class EditorLabelsTest {
     private var worldTools: WorldTools? = null
     private var hudTools: HudTools? = null
     private var standardPlay: PlaySettings? = null
+    private var standardDifficulty: DifficultySettings? = null
     private var progress: NarrativeProgress? = null
     private var itemTools = ItemTools()
     private var time = 0L
@@ -102,7 +105,7 @@ class EditorLabelsTest {
 
     private fun show() {
         scene = ImageComposeScene(1400, 1300, Density(1f), coroutineContext = dispatcher) {
-            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress, hud = hudTools, play = standardPlay, items = itemTools)
+            NarrativeEditor(NarrativeFolder(folder), { null }, {}, "ru", events = gameEvents, world = worldTools, progress = progress, hud = hudTools, play = standardPlay, items = itemTools, difficulty = standardDifficulty)
         }
         val deadline = System.currentTimeMillis() + 10_000
         while (strings.addCard !in labels() && System.currentTimeMillis() < deadline) Thread.sleep(10)
@@ -673,6 +676,53 @@ class EditorLabelsTest {
         clickOnPage(strings.resetBiome)
         click(strings.save)
         assertEquals(twoBiomes.biomes, store.loadWorld()!!.biomes)
+    }
+
+    @Test
+    fun levelsOfDifficultyAreSetUp() {
+        val own = DifficultyStrings.of("ru")
+        openWorldPage()
+        assertFalse(own.title in labels(), "the game does not let the author set them up")
+        scene!!.close()
+
+        val standard = DifficultySettings()
+        standardDifficulty = standard
+        openWorldPage()
+        assertFalse(own.fewest in labels())
+        fun field(id: String) = "${strings.parameterName} (Русский), id: $id"
+        type("Кошмар", into = field("hard"))
+        click(own.add)
+        type("insane", into = strings.id)
+        click(strings.add)
+        assertTrue(field("insane") in labels())
+        /** The button that deletes the last level is to the right of its check box. */
+        fun deleteLast() = click(labels().getValue(own.isDefault).let { it.positionInWindow + Offset(it.size.width + 8f + 28f + 8f + 14f, it.size.height / 2f) })
+        // The last of the check boxes is that of the new level.
+        click(own.isDefault)
+        assertEquals(null, store.loadDifficulty(), "nothing is written until Save")
+        click(strings.save)
+        val hard = standard.levels[2].let { it.copy(names = it.names + ("ru" to "Кошмар")) }
+        assertEquals(DifficultySettings(true, standard.levels.take(2) + hard + DifficultyLevel("insane"), "insane"), store.loadDifficulty())
+
+        click(strings.settings)
+        click(strings.world)
+        deleteLast()
+        deleteLast()
+        assertTrue(own.fewest in labels())
+        deleteLast()
+        click(strings.save)
+        assertEquals(DifficultySettings(true, standard.levels.take(2), "normal"), store.loadDifficulty())
+
+        click(strings.settings)
+        click(strings.world)
+        click(own.isEnabled)
+        assertTrue(own.off in labels())
+        assertFalse(own.isDefault in labels())
+        click(strings.save)
+        assertEquals(DifficultySettings(false, standard.levels.take(2), "normal"), store.loadDifficulty())
+
+        File(folder, "difficulty.json").writeText("{\"levels\": [{\"id\": \"normal\"}]}")
+        assertFailsWith<NarrativeFormatException> { store.loadDifficulty() }
     }
 
     private fun typed(): List<String> {

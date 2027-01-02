@@ -5,6 +5,7 @@ import com.witerius.kit.engine.hud.HudSettings
 import com.witerius.kit.engine.items.ItemSettings
 import com.witerius.kit.engine.items.MapItem
 import com.witerius.kit.engine.items.problem
+import com.witerius.kit.engine.world.DifficultySettings
 import com.witerius.kit.engine.world.WorldSettings
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -77,6 +78,7 @@ class NarrativeExample(val project: NarrativeProject, val items: ItemSettings? =
  * - `seed.json`: the seed of the world, made at the first start of the game
  * - `hud.json`: how the interface of the game looks, only after the author has changed it
  * - `play.json`: modes of control and the fog of war, only after the author has changed them
+ * - `difficulty.json`: levels of difficulty, only after the author has changed them
  * - `items.json`: kinds of items, their properties and who can use them, only after the author has changed something
  * - `map-items.json`: items that lie on the map, only after there is one
  * - `characters`, `items`, `locations`: copies of pictures from outside the game, see [PictureCopies]
@@ -475,6 +477,16 @@ class NarrativeStore(private val files: NarrativeFiles) {
 
     fun savePlay(play: PlaySettings) = write(PLAY, PlaySettings.serializer(), play)
 
+    /** Returns null if levels of difficulty were never set up. Throws [NarrativeFormatException] if the file is damaged. */
+    fun loadDifficulty(): DifficultySettings? {
+        val difficulty = read(DIFFICULTY, DifficultySettings.serializer()) ?: return null
+        val problem = difficulty.problem() ?: difficulty.levels.find { !isValidId(it.id) }?.let { "invalid level id \"${it.id}\"" }
+        if (problem != null) throw NarrativeFormatException("$DIFFICULTY: $problem")
+        return difficulty
+    }
+
+    fun saveDifficulty(difficulty: DifficultySettings) = write(DIFFICULTY, DifficultySettings.serializer(), difficulty)
+
     /** Returns null if items were never set up. Throws [NarrativeFormatException] if the file is damaged. */
     fun loadItems(): ItemSettings? {
         val items = read(ITEMS, ItemSettings.serializer()) ?: return null
@@ -610,6 +622,7 @@ class NarrativeStore(private val files: NarrativeFiles) {
         private const val SEED = "seed.json"
         private const val HUD = "hud.json"
         private const val PLAY = "play.json"
+        private const val DIFFICULTY = "difficulty.json"
         private const val ITEMS = "items.json"
         private const val MAP_ITEMS = "map-items.json"
         private const val CATALOG = "catalog.json"

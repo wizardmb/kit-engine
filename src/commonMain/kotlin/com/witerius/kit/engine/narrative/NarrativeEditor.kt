@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import com.witerius.kit.engine.controls.PlaySettings
+import com.witerius.kit.engine.world.DifficultySettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -94,6 +95,8 @@ private val TOAST_TIME = 4.seconds
  * With [hud] the author can also set up the interface of the game, see [HudTools].
  * With [play], the standard rules of playing, the author can also choose modes of control and set up the fog of war.
  * With [progress] the author can reset cards that the player has passed.
+ * With [difficulty], the standard levels, the author can also set up what levels of difficulty the player chooses from.
+ * They are on the page of the world, so [world] is needed too.
  * [items] tell what items begin with and who can use them, see [ItemTools].
  */
 @Composable
@@ -108,7 +111,8 @@ fun NarrativeEditor(
     progress: NarrativeProgress? = null,
     hud: HudTools? = null,
     play: PlaySettings? = null,
-    items: ItemTools = remember { ItemTools() }
+    items: ItemTools = remember { ItemTools() },
+    difficulty: DifficultySettings? = null
 ) {
     val strings = NarrativeStrings.of(language)
     var attempt by remember { mutableStateOf(0) }
@@ -141,6 +145,7 @@ fun NarrativeEditor(
                     current.state.worldTools = world
                     current.state.hudTools = hud
                     current.state.standardPlay = play
+                    current.state.standardDifficulty = difficulty
                     current.state.progress = progress
                     current.state.itemTools = items
                 }
