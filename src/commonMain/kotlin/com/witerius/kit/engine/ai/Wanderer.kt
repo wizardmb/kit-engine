@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import com.witerius.kit.engine.rendering.characters.CharacterInt
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -11,8 +12,9 @@ import kotlin.random.Random
  * Makes one character wander: it walks in a random direction and, after a random time,
  * picks a new one or pauses.
  *
- * Lets a character finish its leap first, see [CharacterInt.isBusy]. Ignores obstacles:
- * to part characters that walk into each other, use CollisionSystem after moving them all.
+ * Lets a character finish its leap first, see [CharacterInt.isBusy]. Does not see
+ * obstacles: tell it with [turnAlong] when it has walked into one. To part characters that walk into each other,
+ * use CollisionSystem after moving them all.
  *
  * Different characters may be updated on different threads, see SpatialGrid.updateAll. Do not share [random] then,
  * unless it is the default one.
@@ -40,6 +42,24 @@ class Wanderer(
         if (direction == Offset.Zero) return false
         character.move(direction, deltaTime)
         return true
+    }
+
+    /**
+     * Makes the character walk along an obstacle instead of into it.
+     *
+     * @param dx away from the obstacle together with [dy], as in ObstacleMap.Push
+     */
+    fun turnAlong(dx: Float, dy: Float) {
+        val length = hypot(dx, dy)
+        if (direction == Offset.Zero || character.isBusy || length == 0f) return
+        val away = Offset(dx / length, dy / length)
+        val towards = direction.x * away.x + direction.y * away.y
+        if (towards >= 0f) return
+        var along = direction - away * towards
+        // Head-on both ways around are equally good.
+        if (along.getDistance() < .05f) along = Offset(-away.y, away.x) * (if (random.nextBoolean()) 1f else -1f)
+        val turned = along / along.getDistance() + away * .15f
+        direction = turned / turned.getDistance()
     }
 
     private fun chooseNext() {

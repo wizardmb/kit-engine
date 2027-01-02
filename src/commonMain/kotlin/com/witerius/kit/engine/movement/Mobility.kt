@@ -12,4 +12,9 @@ enum class Mobility(
 
     /** How it moves most of the time, without jumping or burrowing. */
     val usual: MovementType get() = types.first()
+
+    /** The ways it can keep to for long. A leap is not one of them: it ends on the ground, where there must be a place to stand. */
+    val lasting: Set<MovementType> = types - MovementType.JUMP
+
+    internal val lastingBits = lasting.bits
 }

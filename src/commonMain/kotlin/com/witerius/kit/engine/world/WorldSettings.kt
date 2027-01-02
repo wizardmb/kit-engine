@@ -1,6 +1,7 @@
 package com.witerius.kit.engine.world
 
 import com.witerius.kit.engine.math.Projection
+import com.witerius.kit.engine.movement.MovementType
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.serialization.Serializable
@@ -38,8 +39,13 @@ data class WorldBiome(
     val nature: Map<String, Int> = emptyMap(),
     val decor: Map<String, Int> = emptyMap(),
     val natureDensity: Int = 15,
-    val decorDensity: Int = 3
+    val decorDensity: Int = 3,
+    /** Who can enter, some of [ObstacleRules.WAYS]. A character passes if it can move in at least one of them. */
+    val passableFor: Set<MovementType> = ObstacleRules.WAYS
 ) {
+    /** Everybody can enter. */
+    val isOpen: Boolean get() = passableFor.containsAll(ObstacleRules.WAYS)
+
     fun parts(group: BiomeGroup): Map<String, Int> = when (group) {
         BiomeGroup.GROUND -> ground
         BiomeGroup.NATURE -> nature
@@ -118,14 +124,44 @@ data class PlanetMap(val areas: List<List<String>>) {
     }
 }
 
-/** What the world looks like, `world.json` of the narrative folder. The author sets it up in the editor. */
+/**
+ * How a thing on the ground gets in the way. It is the same in all biomes.
+ *
+ * @param passableFor some of [WAYS]. A character passes if it can move in at least one of them
+ * @param isMovable the player can push it aside
+ */
 @Serializable
-data class WorldSettings(val view: WorldView = WorldView.ISOMETRIC, val biomes: List<WorldBiome>, val map: PlanetMap) {
+data class ObstacleRules(val passableFor: Set<MovementType> = WAYS, val isMovable: Boolean = false) {
+
+    /** In nobody's way. */
+    val isOpen: Boolean get() = passableFor.containsAll(WAYS)
+
+    companion object {
+        /** All ways to get through a place, see Mobility.lasting. */
+        val WAYS: Set<MovementType> = linkedSetOf(MovementType.WALK, MovementType.SWIM, MovementType.FLY, MovementType.BURROW)
+    }
+}
+
+/**
+ * What the world looks like, `world.json` of the narrative folder. The author sets it up in the editor.
+ *
+ * @param obstacles by ids of nature and decorations. Things that are not here follow the rules of the standard world
+ */
+@Serializable
+data class WorldSettings(
+    val view: WorldView = WorldView.ISOMETRIC,
+    val biomes: List<WorldBiome>,
+    val map: PlanetMap,
+    val obstacles: Map<String, ObstacleRules> = emptyMap()
+) {
 
     fun biome(id: String): WorldBiome? = biomes.find { it.id == id }
 
     /** Replaces the biome with the same id. */
     fun with(biome: WorldBiome): WorldSettings = copy(biomes = biomes.map { if (it.id == biome.id) biome else it })
+
+    /** How the thing [id] gets in the way, if [standard] is the world until the author changes it. */
+    fun rulesOf(id: String, standard: WorldSettings): ObstacleRules = obstacles[id] ?: standard.obstacles[id] ?: ObstacleRules()
 
     /** Areas of the deleted biome become [replacement]. */
     fun without(id: String, replacement: String): WorldSettings =

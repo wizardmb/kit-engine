@@ -216,7 +216,7 @@ internal fun GlyphButton(glyph: Glyph, onClick: () -> Unit, modifier: Modifier =
 }
 
 @Composable
-internal fun Checkbox(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Checkbox(text: String, checked: Boolean, small: Boolean = false, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(8.dp)).clickable { onChange(!checked) }.padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -226,7 +226,7 @@ internal fun Checkbox(text: String, checked: Boolean, onChange: (Boolean) -> Uni
             Modifier.size(20.dp).clip(shape).background(if (checked) EditorColors.accent else EditorColors.field)
                 .border(1.dp, if (checked) EditorColors.accent else EditorColors.line, shape)
         ) { if (checked) drawGlyph(Glyph.CHECK, center, 5.dp.toPx(), EditorColors.field, 2.dp.toPx()) }
-        Label(text, Modifier.padding(start = 10.dp))
+        Label(text, Modifier.padding(start = if (small) 6.dp else 10.dp), size = if (small) 12 else 14)
     }
 }
 

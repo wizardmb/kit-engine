@@ -4,6 +4,8 @@ import com.witerius.kit.engine.core.mapChunks
 import com.witerius.kit.engine.core.runParallel
 import com.witerius.kit.engine.entities.Positionable
 import com.witerius.kit.engine.movement.MovementType
+import com.witerius.kit.engine.movement.bit
+import com.witerius.kit.engine.movement.bits
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -30,13 +32,11 @@ class CollisionBody<T : Positionable>(
 
     internal val inverseMass = if (physical.isMovable) 1f / physical.mass else 0f
     internal val moves = movement.bit
-    internal val passableFor = physical.passability.types.fold(0) { bits, type -> bits or type.bit }
+    internal val passableFor = physical.passability.types.bits
 
     /** True if the two never push each other, like a flyer and a walker. */
     fun passes(other: CollisionBody<*>): Boolean =
         moves and other.passableFor != 0 || other.moves and passableFor != 0
-
-    private val MovementType.bit get() = 1 shl ordinal
 }
 
 /**

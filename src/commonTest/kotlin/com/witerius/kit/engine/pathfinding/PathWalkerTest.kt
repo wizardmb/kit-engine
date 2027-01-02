@@ -8,6 +8,7 @@ import com.witerius.kit.engine.rendering.characters.BaseCharacterSkin
 import com.witerius.kit.engine.rendering.characters.BaseCharacterType
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -121,5 +122,27 @@ class PathWalkerTest {
         while (way.update(1f / 60f)) assertTrue(++frames < 60 * 20)
         // One leap is 2/3 of a tile.
         assertTrue(distance(leaper.position, WorldPosition(6.5f, .5f)) < .7f)
+    }
+
+    /** The closest open tile changes on the way, but the character must not walk back and forth forever. */
+    @Test
+    fun alwaysStopsNearClosedTarget() {
+        val target = WorldPosition(30.5f, 12.5f)
+        for (seed in 0..<300) {
+            val random = Random(seed)
+            val closed = HashSet<Pair<Int, Int>>()
+            repeat(40) {
+                val left = random.nextInt(-5, 35)
+                val top = random.nextInt(-10, 30)
+                for (y in top..top + random.nextInt(6)) for (x in left..left + random.nextInt(6)) closed += x to y
+            }
+            closed += 30 to 12
+            closed -= 0 to 0
+            val walker = Walker()
+            val way = PathWalker(walker) { PathGround { x, y -> if ((x to y) in closed) PathGround.IMPASSABLE else 1f } }
+            way.goTo(target)
+            var frames = 0
+            while (way.update(1f / 30f)) assertTrue(++frames < 30 * 120, "seed $seed: ${walker.position}")
+        }
     }
 }

@@ -19,7 +19,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
+import com.witerius.kit.engine.movement.MovementType
 import com.witerius.kit.engine.world.BiomeGroup
+import com.witerius.kit.engine.world.ObstacleRules
 import com.witerius.kit.engine.world.PlanetMap
 import com.witerius.kit.engine.world.WorldBiome
 import com.witerius.kit.engine.world.WorldSettings
@@ -106,6 +108,16 @@ class EditorLabelsTest {
     }
 
     private fun click(label: String) = click(labels().getValue(label).let { it.positionInWindow + Offset(it.size.width / 2f, it.size.height / 2f) })
+
+    /** Biomes have the same check boxes further down the page. */
+    private fun clickAbove(below: String, label: String) {
+        val limit = labels().getValue(below).positionInWindow.y
+        fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+        val node = scene!!.semanticsOwners.flatMap { all(it.unmergedRootSemanticsNode) }.last { node ->
+            node.positionInWindow.y < limit && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
+        }
+        click(node.positionInWindow + Offset(node.size.width / 2f, node.size.height / 2f))
+    }
 
     /** Fills the field under the label. */
     private fun type(text: String, into: String) {
@@ -244,6 +256,31 @@ class EditorLabelsTest {
         click(strings.resetBiome)
         click(strings.save)
         assertEquals(twoBiomes.biomes, store.loadWorld()!!.biomes)
+    }
+
+    @Test
+    fun obstaclesAreSetUp() {
+        openWorldPage()
+        assertFalse(strings.canBePushed in labels(), "the list is folded")
+        click(strings.showObstacles)
+        // The stone is the last in the list, so its check boxes are found.
+        clickAbove(strings.biomes, strings.canWalk)
+        click(strings.canBePushed)
+        click(strings.save)
+        val saved = store.loadWorld()!!
+        assertEquals(mapOf("STONE" to ObstacleRules(ObstacleRules.WAYS - MovementType.WALK, isMovable = true)), saved.obstacles)
+        assertEquals(twoBiomes.biomes, saved.biomes)
+    }
+
+    @Test
+    fun biomeIsClosed() {
+        openWorldPage()
+        click(strings.canWalk)
+        click(strings.canFly)
+        click(strings.save)
+        val [changed, same] = store.loadWorld()!!.biomes.partition { !it.isOpen }
+        assertEquals(ObstacleRules.WAYS - MovementType.WALK - MovementType.FLY, changed.single().passableFor)
+        assertEquals(twoBiomes.biomes.size - 1, same.size)
     }
 
     @Test

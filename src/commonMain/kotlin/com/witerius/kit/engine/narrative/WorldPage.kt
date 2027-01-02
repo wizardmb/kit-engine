@@ -35,7 +35,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.witerius.kit.engine.movement.MovementType
 import com.witerius.kit.engine.world.BiomeGroup
+import com.witerius.kit.engine.world.ObstacleRules
 import com.witerius.kit.engine.world.WorldBiome
 import com.witerius.kit.engine.world.WorldSettings
 import com.witerius.kit.engine.world.WorldView
@@ -60,8 +62,8 @@ private const val MAX_DENSITY = 60
 /** Everything the biome shows, as the game draws it. While a new picture is being drawn, the last one stays. */
 @Composable
 internal fun biomePicture(tools: WorldTools, biome: WorldBiome, view: WorldView, size: IntSize, tileSize: Float, variant: Int = 0): ImageBitmap? {
-    // Names do not change the picture.
-    val look = biome.copy(names = emptyMap())
+    // Names and borders do not change the picture.
+    val look = biome.copy(names = emptyMap(), passableFor = ObstacleRules.WAYS)
     val image by produceState<ImageBitmap?>(null, tools, look, view, variant) {
         delay(DRAWING_PAUSE)
         value = withContext(Dispatchers.Default) { tools.preview.draw(look, view, variant, size, tileSize) }
@@ -99,6 +101,8 @@ internal fun WorldPage(
         }, { EditorColors.of(NarrativeCardType.DIALOGUE) }, { onChange(world.copy(view = it)) }, Modifier.fillMaxWidth())
     }
 
+    ObstacleFields(tools, world, strings, onChange)
+
     val biome = world.biome(selectedId) ?: world.biomes.first()
     var isAdding by remember { mutableStateOf(false) }
     Label(strings.biomes, size = 16, bold = true)
@@ -117,6 +121,52 @@ internal fun WorldPage(
     }
 
     key(biome.id) { BiomeFields(tools, world, biome, language, codes, strings, onDelete) { onChange(world.with(it)) } }
+}
+
+/** Whom each tree, stone and so on lets through. The list is long, so it is folded at first. */
+@Composable
+private fun ObstacleFields(tools: WorldTools, world: WorldSettings, strings: NarrativeStrings, onChange: (WorldSettings) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Label(strings.obstacles, size = 16, bold = true)
+        TextButton(if (isOpen) strings.hideObstacles else strings.showObstacles, { isOpen = !isOpen })
+    }
+    if (!isOpen) return
+    Column(
+        Modifier.fillMaxWidth().background(EditorColors.board, RoundedCornerShape(8.dp)).padding(12.dp), Arrangement.spacedBy(8.dp)
+    ) {
+        Label(strings.obstaclesHint, color = EditorColors.muted, size = 12)
+        for (part in tools.parts) if (part.group != BiomeGroup.GROUND) key(part.id) {
+            val rules = world.rulesOf(part.id, tools.standard)
+            fun change(changed: ObstacleRules) = onChange(world.copy(obstacles = world.obstacles + (part.id to changed)))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Thumbnail(partPicture(part), 36.dp)
+                Label(part.name, Modifier.width(92.dp), size = 13, maxLines = 2)
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    WayBoxes(rules.passableFor, strings) { change(rules.copy(passableFor = it)) }
+                    Checkbox(strings.canBePushed, rules.isMovable, small = true) { change(rules.copy(isMovable = it)) }
+                }
+                Box(Modifier.size(28.dp)) {
+                    if (part.id in world.obstacles && rules != tools.standard.rulesOf(part.id, tools.standard))
+                        GlyphButton(Glyph.CLOSE, { onChange(world.copy(obstacles = world.obstacles - part.id)) })
+                }
+            }
+        }
+    }
+}
+
+/** A checkbox for every way to get through a place. Put them in a row. */
+@Composable
+internal fun WayBoxes(passableFor: Set<MovementType>, strings: NarrativeStrings, onChange: (Set<MovementType>) -> Unit) {
+    for (way in ObstacleRules.WAYS) key(way) {
+        val name = when (way) {
+            MovementType.WALK -> strings.canWalk
+            MovementType.SWIM -> strings.canSwim
+            MovementType.FLY -> strings.canFly
+            else -> strings.canBurrow
+        }
+        Checkbox(name, way in passableFor, small = true) { isPassable -> onChange(ObstacleRules.WAYS.filterTo(LinkedHashSet()) { if (it == way) isPassable else it in passableFor }) }
+    }
 }
 
 @Composable
@@ -141,6 +191,15 @@ private fun BiomeFields(
         val standard = tools.standard.biome(biome.id)
         if (standard != null) TextButton(strings.resetBiome, { onChange(standard) }, enabled = standard != biome)
         if (world.biomes.size > 1) TextButton(strings.deleteBiome, { onDelete(biome) }, color = EditorColors.danger)
+    }
+    Column(
+        Modifier.fillMaxWidth().background(EditorColors.board, RoundedCornerShape(8.dp)).padding(12.dp), Arrangement.spacedBy(8.dp)
+    ) {
+        Label(strings.biomeAccess, bold = true)
+        Label(strings.biomeAccessHint, color = EditorColors.muted, size = 12)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            WayBoxes(biome.passableFor, strings) { onChange(biome.copy(passableFor = it)) }
+        }
     }
     for (group in BiomeGroup.entries) key(group) { GroupFields(tools, biome, group, strings, onChange) }
 }
