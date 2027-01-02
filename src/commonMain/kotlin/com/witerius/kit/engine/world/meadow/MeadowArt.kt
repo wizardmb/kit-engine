@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -108,6 +110,81 @@ internal object MeadowArt {
             drawPath(stone, Color(0xFF9DAAB5))
             drawLine(Color(0x99E3EAEE), Offset(-.2f, -.3f) * TILE, Offset(.06f, -.36f) * TILE, TILE * .06f, StrokeCap.Round)
         }
+        MeadowThing.STUMP -> {
+            shadow(.42f)
+            for (x in listOf(-.3f, .3f)) drawOval(BARK, Offset(x - .1f, -.06f) * TILE, Size(.2f, .12f) * TILE)
+            drawRect(BARK, Offset(-.28f, -.3f) * TILE, Size(.56f, .3f) * TILE)
+            drawOval(BARK, Offset(-.28f, -.08f) * TILE, Size(.56f, .16f) * TILE)
+            for (x in listOf(-.16f, .02f, .17f)) drawLine(DARK_BARK, Offset(x, -.18f) * TILE, Offset(x, -.02f) * TILE, TILE * .02f, StrokeCap.Round)
+            drawCut(Offset(0f, -.3f), Size(.56f, .22f))
+        }
+        MeadowThing.LOG -> {
+            shadow(.56f)
+            drawLine(BARK, Offset(-.36f, -.15f) * TILE, Offset(.34f, -.15f) * TILE, TILE * .34f)
+            drawOval(BARK, Offset(-.46f, -.32f) * TILE, Size(.2f, .34f) * TILE)
+            drawLine(Color(0xFFB98F68), Offset(-.34f, -.25f) * TILE, Offset(.2f, -.25f) * TILE, TILE * .04f, StrokeCap.Round)
+            for ([x, y] in listOf(-.24f to -.14f, 0f to -.07f)) drawLine(DARK_BARK, Offset(x, y) * TILE, Offset(x + .2f, y) * TILE, TILE * .02f, StrokeCap.Round)
+            drawCut(Offset(.34f, -.15f), Size(.2f, .34f))
+        }
+        MeadowThing.FENCE -> {
+            shadow(.6f)
+            for (y in listOf(-.42f, -.2f)) drawLine(Color(0xFFC9A57C), Offset(-.62f, y) * TILE, Offset(.62f, y) * TILE, TILE * .08f, StrokeCap.Round)
+            for (x in listOf(-.45f, 0f, .45f)) {
+                val post = Path().apply {
+                    moveTo((x - .07f) * TILE, .02f * TILE)
+                    lineTo((x - .07f) * TILE, -.52f * TILE)
+                    lineTo(x * TILE, -.62f * TILE)
+                    lineTo((x + .07f) * TILE, -.52f * TILE)
+                    lineTo((x + .07f) * TILE, .02f * TILE)
+                    close()
+                }
+                drawPath(post, Color(0xFFDDBD95))
+                drawLine(Color(0xFFB98F68), Offset(x + .05f, -.5f) * TILE, Offset(x + .05f, 0f) * TILE, TILE * .03f)
+            }
+        }
+        MeadowThing.SIGNPOST -> {
+            shadow(.22f)
+            drawLine(BARK, Offset.Zero, Offset(0f, -.85f) * TILE, TILE * .09f, StrokeCap.Round)
+            for ([y, way] in listOf(-.74f to 1f, -.48f to -1f)) {
+                val board = Path().apply {
+                    moveTo(-.26f * way * TILE, (y - .1f) * TILE)
+                    lineTo(.28f * way * TILE, (y - .1f) * TILE)
+                    lineTo(.42f * way * TILE, y * TILE)
+                    lineTo(.28f * way * TILE, (y + .1f) * TILE)
+                    lineTo(-.26f * way * TILE, (y + .1f) * TILE)
+                    close()
+                }
+                drawPath(board, Color(0xFFDDBD95))
+                drawLine(DARK_BARK, Offset(-.16f * way, y) * TILE, Offset(.2f * way, y) * TILE, TILE * .025f, StrokeCap.Round)
+            }
+        }
+        MeadowThing.YARN_BALL -> {
+            shadow(.34f)
+            val tail = Path().apply {
+                moveTo(.1f * TILE, -.02f * TILE)
+                quadraticTo(.36f * TILE, .1f * TILE, .44f * TILE, -.02f * TILE)
+                quadraticTo(.5f * TILE, -.12f * TILE, .6f * TILE, -.02f * TILE)
+            }
+            drawPath(tail, YARN, style = Stroke(TILE * .035f, cap = StrokeCap.Round))
+            val center = Offset(0f, -.25f) * TILE
+            drawCircle(YARN, TILE * .27f, center)
+            for ([turn, width] in listOf(30f to .5f, 30f to .24f, -40f to .36f)) rotate(turn, center) {
+                drawOval(Color(0xFFF7A9B5), center - Offset(.25f, width / 2) * TILE, Size(.5f, width) * TILE, style = Stroke(TILE * .022f))
+            }
+        }
+    }
+
+    private val BARK = Color(0xFF9A7352)
+    private val DARK_BARK = Color(0xFF7A5940)
+    private val YARN = Color(0xFFE8788C)
+
+    /** The end of a cut tree with its rings. */
+    private fun DrawScope.drawCut(center: Offset, size: Size) {
+        fun ring(color: Color, share: Float) = drawOval(color, (center - Offset(size.width, size.height) * (share / 2)) * TILE, size * share * TILE)
+        ring(Color(0xFFE6C79C), 1f)
+        ring(Color(0xFFCFA777), .66f)
+        ring(Color(0xFFE6C79C), .5f)
+        ring(Color(0xFFCFA777), .2f)
     }
 
     private fun DrawScope.shadow(radius: Float) =

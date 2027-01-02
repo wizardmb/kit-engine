@@ -64,6 +64,9 @@ private const val SEED_LENGTH = 18
 /** Above this nature and decorations would leave no room to walk. */
 private const val MAX_DENSITY = 60
 
+/** Of a group that had nothing to show, so that the first added part can be seen at once. */
+private const val FIRST_DENSITY = 5
+
 /** Everything the biome shows, as the game draws it. While a new picture is being drawn, the last one stays. */
 @Composable
 internal fun biomePicture(tools: WorldTools, biome: WorldBiome, view: WorldView, size: IntSize, tileSize: Float, variant: Int = 0): ImageBitmap? {
@@ -248,10 +251,17 @@ private fun BiomeFields(
 @Composable
 private fun GroupFields(tools: WorldTools, biome: WorldBiome, group: BiomeGroup, strings: NarrativeStrings, onChange: (WorldBiome) -> Unit) {
     val parts = biome.parts(group)
+    val others = tools.parts.filter { it.group == group && it.id !in parts }
+    // The game has nothing of this kind to offer.
+    if (parts.isEmpty() && others.isEmpty()) return
     var isAdding by remember { mutableStateOf(false) }
     /** A drag starts from these shares, otherwise small ones would be lost on the way to 100 and back. */
     var atStart by remember { mutableStateOf(parts) }
     fun change(changed: Map<String, Int>) = onChange(biome.with(group, changed))
+    fun add(part: WorldPart) {
+        val changed = biome.with(group, parts.withShare(part.id, 100 / (parts.size + 1)))
+        onChange(if (parts.isEmpty() && biome.density(group) == 0) changed.withDensity(group, FIRST_DENSITY) else changed)
+    }
 
     Column(
         Modifier.fillMaxWidth().background(EditorColors.board, RoundedCornerShape(8.dp)).padding(12.dp), Arrangement.spacedBy(8.dp)
@@ -263,8 +273,8 @@ private fun GroupFields(tools: WorldTools, biome: WorldBiome, group: BiomeGroup,
         }
         Label(title, bold = true)
         Label(if (group == BiomeGroup.GROUND) strings.groundHint else strings.partsHint, color = EditorColors.muted, size = 12)
-        if (group != BiomeGroup.GROUND) ShareRow(
-            null, strings.density, "$title: ${strings.density}", biome.density(group), MAX_DENSITY, parts.isNotEmpty(), {}, { onChange(biome.withDensity(group, it)) }, null
+        if (group != BiomeGroup.GROUND && parts.isNotEmpty()) ShareRow(
+            null, strings.density, "$title: ${strings.density}", biome.density(group), MAX_DENSITY, true, {}, { onChange(biome.withDensity(group, it)) }, null
         )
         if (parts.isEmpty()) Label(strings.noParts, color = EditorColors.muted, size = 13)
         for ([id, share] in parts) key(id) {
@@ -274,11 +284,10 @@ private fun GroupFields(tools: WorldTools, biome: WorldBiome, group: BiomeGroup,
                 if (group == BiomeGroup.GROUND && parts.size == 1) null else ({ change(parts.withoutPart(id)) })
             )
         }
-        val others = tools.parts.filter { it.group == group && it.id !in parts }
-        if (others.isNotEmpty()) GlyphButton(if (isAdding) Glyph.CLOSE else Glyph.PLUS, { isAdding = !isAdding })
-        if (isAdding) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (parts.isNotEmpty() && others.isNotEmpty()) GlyphButton(if (isAdding) Glyph.CLOSE else Glyph.PLUS, { isAdding = !isAdding })
+        if (isAdding || parts.isEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (part in others) key(part.id) {
-                Chip({ Thumbnail(partPicture(part), 28.dp) }, part.name, false) { change(parts.withShare(part.id, 100 / (parts.size + 1))) }
+                Chip({ Thumbnail(partPicture(part), 28.dp) }, part.name, false) { add(part) }
             }
         }
     }

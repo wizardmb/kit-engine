@@ -35,18 +35,33 @@ class MeadowLand(val settings: WorldSettings = MeadowWorld.standard) {
     private class Mix(biome: WorldBiome) {
         // The file may have parts that this version of the engine does not know.
         private val grounds = shares(biome.ground) { id -> MeadowGround.entries.find { it.name == id } }.ifEmpty { listOf(MeadowGround.GRASS to 1f) }
-        private val things = shares(biome.nature) { id -> MeadowThing.entries.find { it.name == id } }
-        private val density = biome.density(BiomeGroup.NATURE) / 100f
+        private val nature = thingsOf(biome, BiomeGroup.NATURE)
+        private val decor = thingsOf(biome, BiomeGroup.DECOR)
+        private val natureDensity = if (nature.isEmpty()) 0 else biome.natureDensity
+        private val decorDensity = if (decor.isEmpty()) 0 else biome.decorDensity
+
+        /** Only one thing fits into a tile, so together they take at most all tiles. */
+        private val room = maxOf(natureDensity + decorDensity, 100).toFloat()
+        private val natureEnd = natureDensity / room
+        private val decorEnd = (natureDensity + decorDensity) / room
 
         /** With grass around, nothing grows in water and on sand. */
         private val hasGreen = grounds.any { it.first.isGreen }
 
+        /** With dry land around, decorations do not stand in water. */
+        private val hasLand = grounds.any { it.first != MeadowGround.WATER }
+
+        private fun thingsOf(biome: WorldBiome, group: BiomeGroup) =
+            shares(biome.parts(group)) { id -> MeadowThing.entries.find { it.name == id && it.group == group } }
+
         fun groundAt(share: Float): MeadowGround = pick(grounds, share)
 
         /** What stands on a tile of [ground], or null. */
-        fun thingAt(ground: MeadowGround, chance: Float, choice: Float): MeadowThing? =
-            if (things.isEmpty() || chance >= density) null
-            else pick(things, choice).takeIf { !it.isPlant || ground.isGreen || !hasGreen }
+        fun thingAt(ground: MeadowGround, chance: Float, choice: Float): MeadowThing? = when {
+            chance < natureEnd -> pick(nature, choice).takeIf { !it.isPlant || ground.isGreen || !hasGreen }
+            chance < decorEnd -> pick(decor, choice).takeIf { ground != MeadowGround.WATER || !hasLand }
+            else -> null
+        }
 
         /** Each part with the end of its stretch. */
         private fun <T : Any> shares(parts: Map<String, Int>, find: (String) -> T?): List<Pair<T, Float>> {
